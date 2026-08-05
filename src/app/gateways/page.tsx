@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import {
-  Search,
   Plus,
   SlidersHorizontal,
   ChevronLeft,
@@ -10,9 +9,6 @@ import {
   RotateCw,
   Power,
   X,
-  Bell,
-  HelpCircle,
-  Grid
 } from 'lucide-react';
 
 interface Gateway {
@@ -113,54 +109,31 @@ export default function GatewaysPage() {
   const [selectedGateway, setSelectedGateway] = useState<Gateway | null>(mockGateways[0]);
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-100 flex flex-col">
-      {/* Top Navbar */}
-      <header className="h-16 bg-white dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 px-6 flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-xl">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search gateways, IDs, or locations..."
-            className="w-full pl-9 pr-4 py-2 text-sm bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
-          />
-        </div>
-        <div className="flex items-center gap-3">
-          <button className="p-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900">
-            <Bell className="w-5 h-5" />
-          </button>
-          <button className="p-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900">
-            <HelpCircle className="w-5 h-5" />
-          </button>
-          <button className="p-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900">
-            <Grid className="w-5 h-5" />
-          </button>
-          <button className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm px-4 py-2 rounded-lg transition-colors ml-2">
-            <Plus className="w-4 h-4" />
-            Register Gateway
-          </button>
-        </div>
-      </header>
-
+    <div className="min-h-screen bg-grey -50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-100 flex flex-col">
       {/* Main Content Area */}
       <div className="flex-1 flex overflow-hidden">
         {/* Gateway List Table View */}
         <main className="flex-1 p-6 overflow-y-auto">
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
             <div>
               <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Gateway Fleet</h1>
               <p className="text-sm text-slate-500 dark:text-zinc-400">
                 Manage and monitor LoRaWAN infrastructure assets.
               </p>
             </div>
-            <div className="flex items-center gap-3">
-              <select className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-slate-700 dark:text-zinc-300 focus:outline-none">
+            <div className="flex flex-wrap items-center gap-3">
+              <select className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 focus:outline-none">
                 <option>All Statuses</option>
                 <option>Online</option>
                 <option>Offline</option>
               </select>
-              <button className="flex items-center gap-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-sm text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800">
-                <SlidersHorizontal className="w-4 h-4" />
+              <button className="flex items-center gap-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800 transition-colors">
+                <SlidersHorizontal className="w-4 h-4 text-zinc-400" />
                 More Filters
+              </button>
+              <button className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs px-4 py-2 rounded-xl shadow-sm shadow-blue-600/20 transition-colors">
+                <Plus className="w-4 h-4" />
+                Register Gateway
               </button>
             </div>
           </div>

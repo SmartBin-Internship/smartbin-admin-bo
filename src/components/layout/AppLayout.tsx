@@ -1,9 +1,26 @@
 "use client";
-
-import { useState } from "react";
-import { usePathname } from "next/navigation";
 import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { usePathname, useRouter } from "next/navigation";
+
+import { getStoredToken, getStoredUser, isAdminRole } from "@/services/auth.service";
+
+function getAdminAuthSnapshot(): boolean | null {
+  if (typeof window === "undefined") return null;
+  const token = getStoredToken();
+  if (!token) return false;
+
+  const user = getStoredUser();
+  if (!user) return false;
+
+  return isAdminRole(user.role);
+}
+
+function subscribeAuth(callback: () => void) {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+}
 
 export default function AppLayout({
   children,
@@ -12,14 +29,39 @@ export default function AppLayout({
 }) {
   const pathname = usePathname();
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
-
-  // Check if we are on the login page
+  const router = useRouter();
   const isLoginPage = pathname === "/login";
 
+  const isAdminAuthorized = useSyncExternalStore(
+    subscribeAuth,
+    getAdminAuthSnapshot,
+    () => null
+  );
+
+  useEffect(() => {
+    if (!isLoginPage && isAdminAuthorized === false) {
+      router.replace("/login");
+    }
+  }, [isAdminAuthorized, isLoginPage, router]);
+
+  // Always render login page immediately without layout
   if (isLoginPage) {
     return <main className="min-h-screen w-full bg-white dark:bg-black">{children}</main>;
   }
 
+  // Prevent hydration mismatch & flash of protected UI while verifying session
+  if (isAdminAuthorized === null || isAdminAuthorized === false) {
+    return (
+      <div className="flex h-screen w-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+        <div className="flex flex-col items-center gap-3">
+          <div className="h-8 w-8 animate-spin rounded-full border-4 border-emerald-500 border-t-transparent" />
+          <p className="text-xs text-zinc-500 font-medium">Verifying session...</p>
+        </div>
+      </div>
+    );
+  }
+
+ // Render main layout once authorized
   return (
     <div className="flex h-screen w-screen overflow-hidden">
       {/* Sidebar Panel */}

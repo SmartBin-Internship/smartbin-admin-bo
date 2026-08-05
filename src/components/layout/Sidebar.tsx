@@ -1,7 +1,11 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import Image from "next/image";
+import LogoImg from "@/assets/images/Logo.png";
+import { logout, getStoredUser, AuthUser } from "@/services/auth.service";
 import {
   LayoutDashboard,
   Trash2,
@@ -12,6 +16,13 @@ import {
   BarChart3,
   Settings,
   X,
+  User,
+  KeyRound,
+  Camera,
+  History,
+  ShieldCheck,
+  LogOut,
+  ChevronsUpDown,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -33,7 +44,33 @@ const navItems = [
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const isExpanded = isOpen;
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
+
+  useEffect(() => {
+    const handleAuthChange = () => {
+      setUser(getStoredUser());
+    };
+    window.addEventListener("auth-change", handleAuthChange);
+    window.addEventListener("storage", handleAuthChange);
+    return () => {
+      window.removeEventListener("auth-change", handleAuthChange);
+      window.removeEventListener("storage", handleAuthChange);
+    };
+  }, []);
+
+  const handleNavigate = (tab: string) => {
+    setShowProfileMenu(false);
+    router.push(`/profile?tab=${tab}`);
+  };
+
+  const handleSignOut = () => {
+    setShowProfileMenu(false);
+    logout();
+    window.location.href = "/login";
+  };
 
   return (
     <>
@@ -56,11 +93,14 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
         {/* Sidebar Header */}
         <div className={`flex h-16 items-center border-b border-zinc-150 dark:border-zinc-900 ${isExpanded ? "justify-between px-6" : "justify-center px-3 lg:px-4"}`}>
           <Link href="/dashboard" className="flex items-center gap-2" onClick={onClose}>
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-md shadow-emerald-500/20 dark:bg-emerald-500">
-              <Trash2 className="h-5 w-5" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-md shadow-blue-500/20 dark:bg-blue-500">
+              <Image src={LogoImg} alt="logo" width={100} height={100} 
+                className="w-full h-full object-contain" 
+                priority={true}
+                />
             </div>
             <span className={`text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50 ${isExpanded ? "block" : "hidden"}`}>
-              SmartBin <span className="text-emerald-600 dark:text-emerald-500">Admin</span>
+              SmartBin <span className="text-blue-600 dark:text-blue-500">Admin</span>
             </span>
           </Link>
           <button
@@ -85,39 +125,142 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={onClose}
-                className={`flex items-center rounded-lg py-2 text-sm font-medium transition-colors ${
+                onClick={isOpen ? onClose : undefined}
+                className={`group relative flex items-center rounded-xl py-2.5 text-sm font-medium transition-all duration-200 ease-out active:scale-[0.98] ${
                   isActive
-                    ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400"
-                    : "text-zinc-600 hover:bg-zinc-50 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-900/50 dark:hover:text-zinc-50"
-                } ${isExpanded ? "gap-3 px-3 justify-start" : "justify-center px-2 lg:px-3"}`}
+                    ? "bg-blue-50/90 text-blue-600 font-semibold dark:bg-blue-950/40 dark:text-blue-400"
+                    : "text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100"
+                } ${isExpanded ? "gap-3 px-3.5 justify-start" : "justify-center px-2 lg:px-3"}`}
               >
-                <Icon
-                  className={`h-5 w-5 ${
-                    isActive ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400 dark:text-zinc-500"
+                {/* Active Left Pill Indicator */}
+                <span
+                  className={`absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-blue-600 dark:bg-blue-400 transition-all duration-300 ease-out ${
+                    isActive ? "opacity-100 scale-y-100" : "opacity-0 scale-y-50"
                   }`}
                 />
-                <span className={isExpanded ? "block" : "hidden"}>{item.name}</span>
+                <Icon
+                  className={`h-5 w-5 shrink-0 transition-transform duration-200 ease-out group-hover:scale-110 ${
+                    isActive
+                      ? "text-blue-600 dark:text-blue-400"
+                      : "text-zinc-400 group-hover:text-zinc-700 dark:text-zinc-500 dark:group-hover:text-zinc-200"
+                  }`}
+                />
+                <span
+                  className={`transition-transform duration-200 ease-out ${
+                    isExpanded ? "block group-hover:translate-x-0.5" : "hidden"
+                  }`}
+                >
+                  {item.name}
+                </span>
               </Link>
             );
           })}
         </nav>
 
-        {/* Sidebar Footer */}
-        <div className="border-t border-zinc-150 bg-zinc-50/50 p-4 dark:border-zinc-900 dark:bg-zinc-950">
-          <div className="flex items-center gap-3 px-2 py-1">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-200 text-sm font-semibold text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-              AD
+        {/* Sidebar Footer with AI-Style Profile Popover Menu */}
+        <div className="relative border-t border-zinc-150 bg-zinc-50/50 p-3 dark:border-zinc-900 dark:bg-zinc-950">
+          {/* Profile Menu Popover Overlay */}
+          {showProfileMenu && (
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setShowProfileMenu(false)}
+              />
+              <div
+                className={`absolute z-50 overflow-hidden rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 transition-all duration-150 animate-in fade-in slide-in-from-bottom-2 ${
+                  isExpanded
+                    ? "bottom-full left-3 right-3 mb-2 w-auto"
+                    : "bottom-full left-full ml-2 mb-2 w-64"
+                }`}
+              >
+                {/* Header User Email Info */}
+                <div className="border-b border-zinc-100 px-3 py-2 dark:border-zinc-900">
+                  <p className="text-xs font-semibold text-zinc-900 dark:text-white truncate">
+                    {user?.name || "Admin User"}
+                  </p>
+                  <p className="text-[11px] text-zinc-500 truncate">
+                    {user?.email || "admin@smartbin.com"}
+                  </p>
+                </div>
+
+                <div className="py-1 space-y-0.5">
+                  <button
+                    onClick={() => handleNavigate("info")}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors"
+                  >
+                    <User className="h-4 w-4 text-zinc-500" />
+                    View / Update Profile
+                  </button>
+
+                  <button
+                    onClick={() => handleNavigate("picture")}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors"
+                  >
+                    <Camera className="h-4 w-4 text-zinc-500" />
+                    Update Profile Picture
+                  </button>
+
+                  <button
+                    onClick={() => handleNavigate("password")}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors"
+                  >
+                    <KeyRound className="h-4 w-4 text-zinc-500" />
+                    Change Password
+                  </button>
+
+                  <button
+                    onClick={() => handleNavigate("history")}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors"
+                  >
+                    <History className="h-4 w-4 text-zinc-500" />
+                    View Login History
+                  </button>
+
+                  <button
+                    onClick={() => handleNavigate("security")}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors"
+                  >
+                    <ShieldCheck className="h-4 w-4 text-zinc-500" />
+                    Manage Account Security
+                  </button>
+                </div>
+
+                <div className="border-t border-zinc-100 pt-1 dark:border-zinc-900">
+                  <button
+                    onClick={handleSignOut}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/30 transition-colors"
+                  >
+                    <LogOut className="h-4 w-4 text-rose-500" />
+                    Log Out
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Profile Clickable Button */}
+          <button
+            onClick={() => setShowProfileMenu(!showProfileMenu)}
+            className="flex w-full items-center justify-between gap-3 rounded-xl p-2 text-left transition-colors hover:bg-zinc-200/60 dark:hover:bg-zinc-900"
+            aria-label="Admin Profile Menu"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-bold text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900">
+                {user?.name ? user.name.charAt(0).toUpperCase() : "A"}
+              </div>
+              <div className={`flex-1 min-w-0 ${isExpanded ? "block" : "hidden"}`}>
+                <p className="truncate text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                  {user?.name || "Admin User"}
+                </p>
+                <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {user?.email || "admin@smartbin.com"}
+                </p>
+              </div>
             </div>
-            <div className={`flex-1 min-w-0 ${isExpanded ? "block" : "hidden"}`}>
-              <p className="truncate text-sm font-medium text-zinc-800 dark:text-zinc-200">
-                Admin User
-              </p>
-              <p className="truncate text-xs text-zinc-500 dark:text-zinc-500">
-                admin@smartbin.com
-              </p>
-            </div>
-          </div>
+            {isExpanded && (
+              <ChevronsUpDown className="h-4 w-4 text-zinc-400 shrink-0" />
+            )}
+          </button>
         </div>
       </aside>
     </>

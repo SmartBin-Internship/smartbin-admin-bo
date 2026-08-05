@@ -1,6 +1,6 @@
 "use client";
 
-
+import { useEffect, useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -11,10 +11,11 @@ import {
   MapPin,
   Plus,
   Radio,
+  Router,
   Search,
   Server,
-  ShieldCheck,
   Sparkles,
+  Timer,
   TriangleAlert,
   Users,
   Warehouse,
@@ -24,6 +25,22 @@ import {
 } from "lucide-react";
 
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { AUTH_TOKEN_STORAGE_KEY } from "../../services/auth.service";
+import {
+  fetchDashboardStats,
+  fetchMapBins,
+  fetchDashboardAlerts,
+  fetchDashboardActivities,
+  fetchDashboardAnalytics,
+  DashboardStats,
+  MapBin,
+  DashboardAlert,
+  DashboardActivity,
+  DashboardAnalytics,
+} from "../../services/dashboard.service";
+import AdminAnalyticsCharts from "../../components/dashboard/AdminAnalyticsCharts";
+
 
 const SmartBinMap = dynamic(
   () => import("../../components/map/SmartBinMap"),
@@ -32,68 +49,29 @@ const SmartBinMap = dynamic(
   }
 );
 
-const kpis = [
-  {
-    label: "Total SmartBins",
-    value: "14,512",
-    description: "14,200 online · 312 offline",
-    icon: Warehouse,
-    trend: "+8.4%",
-    trendType: "positive",
-    iconClass: "text-sky-600 dark:text-sky-400",
-  },
-  {
-    label: "Active Gateways",
-    value: "542",
-    description: "98.2% average signal quality",
-    icon: Radio,
-    trend: "+4.2%",
-    trendType: "positive",
-    iconClass: "text-emerald-600 dark:text-emerald-400",
-  },
-  {
-    label: "Active Owners",
-    value: "1,248",
-    description: "Enterprise and municipal clients",
-    icon: Users,
-    trend: "+12.5%",
-    trendType: "positive",
-    iconClass: "text-violet-600 dark:text-violet-400",
-  },
-  {
-    label: "System Uptime",
-    value: "99.98%",
-    description: "All services operating normally",
-    icon: ShieldCheck,
-    trend: "Excellent",
-    trendType: "neutral",
-    iconClass: "text-amber-600 dark:text-amber-400",
-  },
-];
-
 const services = [
   {
     name: "Backend API",
-    description: "v2.4.1",
-    latency: "24ms",
+    description: "v1.0.0 (NestJS)",
+    latency: "Operational",
     icon: Server,
   },
   {
-    name: "PostgreSQL",
-    description: "Primary database",
-    latency: "12ms",
+    name: "PostgreSQL Database",
+    description: "5-Core Tables Schema",
+    latency: "Connected",
     icon: Database,
   },
   {
-    name: "LoRaWAN Network",
-    description: "542 gateways connected",
-    latency: "98.2%",
+    name: "Bin Telemetry Network",
+    description: "Phnom Penh Grid",
+    latency: "5 Bins Live",
     icon: Radio,
   },
   {
-    name: "WebSocket",
-    description: "Real-time connections",
-    latency: "4.2k active",
+    name: "Dashboard Service",
+    description: "Real-time Telemetry API",
+    latency: "Active",
     icon: Wifi,
   },
 ];
@@ -103,87 +81,20 @@ const quickActions = [
     title: "Create Owner",
     description: "Register a new platform owner",
     icon: Users,
+    link: "/users",
   },
   {
     title: "Register SmartBin",
     description: "Connect a new IoT device",
     icon: Warehouse,
+    link: "/bins",
   },
   {
-    title: "Add Gateway",
-    description: "Expand your network coverage",
-    icon: Radio,
+    title: "View Active Alerts",
+    description: "Inspect warnings and critical alerts",
+    icon: Bell,
+    link: "/alerts",
   },
-];
-
-const activities = [
-  {
-    title: "Gateway GW-004 connected",
-    description: "Successfully connected to LoRaWAN network",
-    time: "2 min ago",
-    icon: Radio,
-  },
-  {
-    title: "New owner registered",
-    description: "CityOfLondon enterprise account activated",
-    time: "18 min ago",
-    icon: Users,
-  },
-  {
-    title: "SmartBin capacity alert",
-    description: "SB-4022 reached 92% capacity in Sector 7-C",
-    time: "45 min ago",
-    icon: TriangleAlert,
-  },
-  {
-    title: "Collection route completed",
-    description: "Morning fleet collection successfully completed",
-    time: "1 hr ago",
-    icon: CheckCircle2,
-  },
-];
-
-const alerts = [
-  {
-    title: "North Gate SmartBin",
-    description: "Capacity reached 92%",
-    location: "Central Market · Sector 7-C",
-    time: "5 min ago",
-    type: "warning",
-    icon: TriangleAlert,
-  },
-  {
-    title: "Gateway GW-009",
-    description: "No heartbeat received",
-    location: "Harbor Front",
-    time: "12 min ago",
-    type: "critical",
-    icon: WifiOff,
-  },
-  {
-    title: "SmartBin SB-1092",
-    description: "Unstable sensor readings",
-    location: "Main Walk",
-    time: "28 min ago",
-    type: "warning",
-    icon: Activity,
-  },
-];
-
-const mapPins = [
-  { left: "18%", top: "28%", color: "bg-emerald-500", label: "Online" },
-  { left: "34%", top: "52%", color: "bg-emerald-500", label: "Online" },
-  { left: "56%", top: "37%", color: "bg-amber-500", label: "Warning" },
-  { left: "72%", top: "61%", color: "bg-emerald-500", label: "Online" },
-  { left: "85%", top: "24%", color: "bg-rose-500", label: "Offline" },
-];
-
-const binData = [
-  { id: '1', latitude: 11.5564, longitude: 104.9282, status: 'available' as const, name: 'Bin #001', fillLevel: 45 },
-  { id: '2', latitude: 11.5654, longitude: 104.9412, status: 'full' as const, name: 'Bin #002', fillLevel: 92 },
-  { id: '3', latitude: 11.5482, longitude: 104.9355, status: 'warning' as const, name: 'Bin #003', fillLevel: 78 },
-  { id: '4', latitude: 11.5701, longitude: 104.9208, status: 'available' as const, name: 'Bin #004', fillLevel: 30 },
-  { id: '5', latitude: 11.5389, longitude: 104.9456, status: 'offline' as const, name: 'Bin #005', fillLevel: 0 },
 ];
 
 const alertStyles = {
@@ -194,9 +105,105 @@ const alertStyles = {
 };
 
 export default function DashboardPage() {
+  const router = useRouter();
+  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [statsError, setStatsError] = useState(false);
+  const [bins, setBins] = useState<MapBin[]>([]);
+  const [binsError, setBinsError] = useState(false);
+  const [alerts, setAlerts] = useState<DashboardAlert[]>([]);
+  const [alertsError, setAlertsError] = useState(false);
+  const [activities, setActivities] = useState<DashboardActivity[]>([]);
+  const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ||
+          sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
+        : null;
+
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+
+    async function loadData() {
+      try {
+        setLoading(true);
+        setStatsError(false);
+        setBinsError(false);
+        setAlertsError(false);
+
+        const [statsRes, mapRes, alertsRes, activitiesRes, analyticsRes] = await Promise.allSettled([
+          fetchDashboardStats(),
+          fetchMapBins(),
+          fetchDashboardAlerts(),
+          fetchDashboardActivities(),
+          fetchDashboardAnalytics(),
+        ]);
+
+        if (statsRes.status === "fulfilled") {
+          setStats(statsRes.value);
+        } else {
+          setStatsError(true);
+        }
+
+        if (mapRes.status === "fulfilled") {
+          setBins(mapRes.value);
+        } else {
+          setBinsError(true);
+        }
+
+        if (alertsRes.status === "fulfilled") {
+          setAlerts(alertsRes.value);
+        } else {
+          setAlertsError(true);
+        }
+
+        if (activitiesRes.status === "fulfilled") {
+          setActivities(activitiesRes.value);
+        }
+
+        if (analyticsRes.status === "fulfilled") {
+          setAnalytics(analyticsRes.value);
+        }
+      } catch (err) {
+        console.error("Error loading dashboard data:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadData();
+  }, [router]);
+
+
+
+  const mapBinsForComponent = bins
+      .filter(
+        (b) =>
+          b.latitude !== null &&
+          b.latitude !== undefined &&
+          b.longitude !== null &&
+          b.longitude !== undefined &&
+          !isNaN(Number(b.latitude)) &&
+          !isNaN(Number(b.longitude))
+      )
+      .map((b) => ({
+        id: b.id,
+        latitude: Number(b.latitude),
+        longitude: Number(b.longitude),
+        status: b.status,
+        name: b.name,
+        locationName: b.locationName,
+        batteryPct: b.batteryPct,
+        recordedAt: b.recordedAt,
+      }));
+
   return (
-    <div className="h-screen space-y-6 bg-zinc-50 p-4 dark:bg-zinc-950 sm:p-6">
-      {/* HEADER */}
+    <div className="space-y-6 bg-zinc-50 p-4 dark:bg-zinc-950 sm:p-6 overflow-y-auto">
+
       <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -210,7 +217,7 @@ export default function DashboardPage() {
             </h1>
 
             <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-500 dark:text-zinc-400">
-              Monitor your SmartBins, gateways, owners, and platform services
+              Monitor your SmartBins, active telemetry, owners, and platform services
               from one centralized dashboard.
             </p>
           </div>
@@ -226,56 +233,131 @@ export default function DashboardPage() {
               />
             </div>
 
-            <button className="flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-semibold text-white transition hover:bg-sky-700">
+            <a
+              href="/bins"
+              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-semibold text-white transition hover:bg-sky-700"
+            >
               <Plus className="h-4 w-4" />
               Add Device
-            </button>
+            </a>
           </div>
         </div>
 
         {/* KPI CARDS */}
         <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {kpis.map((item) => {
-            return (
-              <article
-                key={item.label}
-                className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 transition hover:border-sky-200 hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-950"
-              >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="text-xs font-normal uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                      {item.label}
-                    </p>
+          {/* Card 1: TOTAL OWNERS */}
+          <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-sky-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                TOTAL OWNERS
+              </p>
+              <div className="rounded-xl bg-indigo-50/80 p-2 text-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-400">
+                <Users className="h-5 w-5" />
+              </div>
+            </div>
 
-                    <p className="mt-3 text-3xl font-bold text-zinc-900 dark:text-white">
-                      {item.value}
-                    </p>
-                  </div>
-                </div>
+            <div className="my-3">
+              <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
+                {loading ? "..." : statsError ? <span className="text-2xl font-normal text-rose-500">Unavailable</span> : (stats ? stats.activeOwners.toLocaleString() : "0")}
+              </p>
+            </div>
+          </article>
 
-                <div className="mt-4 flex items-center justify-between gap-2">
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    {item.description}
-                  </p>
+          {/* Card 2: ACTIVE SMARTBINS */}
+          <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-sky-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                ACTIVE SMARTBINS
+              </p>
+              <div className="rounded-xl bg-sky-50 p-2 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400">
+                <Wifi className="h-5 w-5" />
+              </div>
+            </div>
 
-                  <span
-                    className={`whitespace-nowrap text-xs font-semibold ${
-                      item.trendType === "positive"
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-zinc-500"
-                    }`}
-                  >
-                    {item.trend}
+            <div className="my-3">
+              <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
+                {loading ? "..." : statsError ? <span className="text-2xl font-normal text-rose-500">Unavailable</span> : (stats ? (stats.totalBins >= 1000 ? `${(stats.totalBins / 1000).toFixed(1)}k` : stats.totalBins.toString()) : "0")}
+              </p>
+            </div>
+
+            <div className="flex items-center text-xs">
+              {statsError ? (
+                <span className="text-rose-500 font-medium">Telemetry Offline</span>
+              ) : (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-blue-600 mr-1.5 inline-block" />
+                  <span className="text-zinc-800 dark:text-zinc-200 font-medium mr-3">
+                    {stats ? (stats.onlineCount >= 1000 ? `${(stats.onlineCount / 1000).toFixed(1)}k` : stats.onlineCount.toString()) : "0"} Online
                   </span>
-                </div>
-              </article>
-            );
-          })}
+                  <span className="text-zinc-400 dark:text-zinc-400 font-normal">
+                    {stats ? (stats.offlineCount >= 1000 ? `${(stats.offlineCount / 1000).toFixed(1)}k` : stats.offlineCount.toString()) : "0"} Offline
+                  </span>
+                </>
+              )}
+            </div>
+          </article>
+
+          {/* Card 3: GLOBAL GATEWAYS */}
+          <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-sky-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                GLOBAL GATEWAYS
+              </p>
+              <div className="rounded-xl bg-amber-50/80 p-2 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400">
+                <Router className="h-5 w-5" />
+              </div>
+            </div>
+
+            <div className="my-3">
+              <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
+                {loading ? (
+                  "..."
+                ) : statsError ? (
+                  <span className="text-2xl font-normal text-rose-500">Unavailable</span>
+                ) : stats && stats.totalGateways !== null && stats.totalGateways !== undefined ? (
+                  stats.totalGateways
+                ) : (
+                  <span className="text-2xl font-normal text-amber-500">Unavailable</span>
+                )}
+              </p>
+            </div>
+
+            <div className="text-xs font-normal tracking-wide uppercase text-zinc-500 dark:text-zinc-400">
+              {statsError ? "SIGNAL AVG: N/A" : stats?.signalAvg ? (stats.signalAvg === "N/A" ? "SIGNAL AVG: N/A" : `${stats.signalAvg} SIGNAL AVG`) : "SIGNAL AVG: N/A"}
+            </div>
+          </article>
+
+          {/* Card 4: UPTIME */}
+          <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-sky-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                UPTIME
+              </p>
+              <div className="rounded-xl bg-zinc-800 p-2 text-white dark:bg-zinc-700 dark:text-zinc-100">
+                <Timer className="h-5 w-5" />
+              </div>
+            </div>
+
+            <div className="my-3">
+              <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
+                {loading ? "..." : statsError ? <span className="text-2xl font-normal text-rose-500">Unavailable</span> : (stats?.systemUptime ?? "N/A")}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 font-medium">
+              <CheckCircle2 className="h-3.5 w-3.5 text-sky-500" />
+              <span>Stability: {statsError ? "Offline" : stats && stats.totalBins > 0 ? "Normal" : "N/A"}</span>
+            </div>
+          </article>
         </div>
       </section>
 
+      {/* ADMIN ANALYTICS & TELEMETRY CHARTS */}
+      <AdminAnalyticsCharts analytics={analytics} loading={loading} />
+
       {/* MAIN CONTENT */}
       <div className="grid gap-6 xl:grid-cols-[1.5fr_0.8fr]">
+
         <div className="space-y-6">
           {/* SYSTEM HEALTH */}
           <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
@@ -286,19 +368,28 @@ export default function DashboardPage() {
                 </h2>
 
                 <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                  Live status of your infrastructure
+                  Live status of core services
                 </p>
               </div>
 
-              <span className="flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                All Systems Operational
-              </span>
+              {statsError || binsError ? (
+                <span className="flex items-center gap-2 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">
+                  <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+                  Service Degraded / API Outage
+                </span>
+              ) : (
+                <span className="flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                  All Systems Operational
+                </span>
+              )}
             </div>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {services.map((service) => {
                 const Icon = service.icon;
+                const isDashboardService = service.name === "Dashboard Service";
+                const isServiceHealthy = !isDashboardService || !statsError;
 
                 return (
                   <div
@@ -310,10 +401,17 @@ export default function DashboardPage() {
                         <Icon className="h-5 w-5" />
                       </div>
 
-                      <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        Healthy
-                      </span>
+                      {isServiceHealthy ? (
+                        <span className="flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Healthy
+                        </span>
+                      ) : (
+                        <span className="flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400">
+                          <TriangleAlert className="h-3.5 w-3.5" />
+                          Degraded
+                        </span>
+                      )}
                     </div>
 
                     <p className="mt-4 text-sm font-semibold text-zinc-900 dark:text-white">
@@ -326,7 +424,7 @@ export default function DashboardPage() {
                       </p>
 
                       <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                        {service.latency}
+                        {isServiceHealthy ? service.latency : "Unreachable"}
                       </span>
                     </div>
                   </div>
@@ -335,96 +433,54 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          {/* NETWORK MAP */}
+          {/* NETWORK MAP (CAPACITY & CONNECTIVITY SCOPE) */}
           <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
-                  Network Activity
+                  Phnom Penh SmartBin Status Map
                 </h2>
                 <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                  Real-time SmartBin and gateway distribution
+                  Real-time SmartBin capacity levels, fill alerts, and connectivity monitoring
                 </p>
               </div>
 
-              <div className="flex items-center gap-4 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
                 <span className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                  Online
+                  Normal Capacity
                 </span>
 
                 <span className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-                  Warning
+                  Capacity Warning
                 </span>
 
                 <span className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
-                  Offline
+                  Bin Full
+                </span>
+
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-400" />
+                  Offline / Disconnected
                 </span>
               </div>
             </div>
 
-            <div className="relative mt-6 h-[420px] overflow-hidden rounded-2xl border border-zinc-200 bg-gradient-to-br from-sky-50 via-white to-emerald-50 dark:border-zinc-800 dark:from-zinc-950 dark:via-zinc-900 dark:to-slate-900">
-              <div className="absolute inset-0 opacity-30 [background-image:linear-gradient(to_right,#94a3b8_1px,transparent_1px),linear-gradient(to_bottom,#94a3b8_1px,transparent_1px)] [background-size:60px_60px]" />
-
-              <div className="absolute left-[18%] top-[28%] h-40 w-40 rounded-full bg-sky-400/10 blur-3xl" />
-              <div className="absolute right-[15%] top-[35%] h-48 w-48 rounded-full bg-emerald-400/10 blur-3xl" />
-
-              <div>
-                <SmartBinMap bins={binData} />
+            {binsError ? (
+              <div className="mt-6 flex h-64 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/50 text-center text-xs text-rose-600 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400">
+                <p className="font-medium">Failed to load SmartBin map location data from telemetry server.</p>
               </div>
-
-              {mapPins.map((pin, index) => (
-                <div
-                  key={index}
-                  className="absolute"
-                  style={{
-                    left: pin.left,
-                    top: pin.top,
-                  }}
-                >
-                  <div
-                    className={`relative h-5 w-5 rounded-full ${pin.color} shadow-lg`}
-                  >
-                    <span className="absolute inset-1 rounded-full bg-white" />
-                  </div>
-
-                  <div className="absolute left-1/2 top-7 -translate-x-1/2 whitespace-nowrap rounded-lg bg-white px-2 py-1 text-[10px] font-semibold text-zinc-600 shadow-md dark:bg-zinc-950 dark:text-zinc-300">
-                    Gateway {index + 1}
-                  </div>
-                </div>
-              ))}
-
-              <div className="absolute bottom-5 left-5 rounded-2xl border border-zinc-200 bg-white/90 p-4 shadow-lg backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/90">
-                <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                  Network Summary
-                </p>
-
-                <div className="mt-3 grid grid-cols-3 gap-5">
-                  <div>
-                    <p className="text-xl font-bold text-zinc-900 dark:text-white">
-                      542
-                    </p>
-                    <p className="text-xs text-zinc-500">Gateways</p>
-                  </div>
-
-                  <div>
-                    <p className="text-xl font-bold text-zinc-900 dark:text-white">
-                      14.2k
-                    </p>
-                    <p className="text-xs text-zinc-500">Devices</p>
-                  </div>
-
-                  <div>
-                    <p className="text-xl font-bold text-emerald-600">
-                      97.8%
-                    </p>
-                    <p className="text-xs text-zinc-500">Online</p>
-                  </div>
-                </div>
+            ) : (
+              <div className="relative mt-6 overflow-hidden rounded-2xl border border-zinc-200 bg-gradient-to-br from-sky-50 via-white to-emerald-50 dark:border-zinc-800 dark:from-zinc-950 dark:via-zinc-900 dark:to-slate-900">
+                <SmartBinMap 
+                  bins={mapBinsForComponent}
+                  center={[11.5564, 104.9282]} 
+                  zoom={13} 
+                />
               </div>
-            </div>
+            )}
           </section>
         </div>
 
@@ -451,8 +507,9 @@ export default function DashboardPage() {
                 const Icon = action.icon;
 
                 return (
-                  <button
+                  <a
                     key={action.title}
+                    href={action.link}
                     className="group flex w-full items-center gap-3 rounded-2xl border border-zinc-200 p-4 text-left transition hover:border-sky-300 hover:bg-sky-50 dark:border-zinc-800 dark:hover:border-sky-800 dark:hover:bg-sky-950/20"
                   >
                     <div className="rounded-xl bg-sky-50 p-3 text-sky-600 dark:bg-sky-950/30 dark:text-sky-400">
@@ -470,13 +527,13 @@ export default function DashboardPage() {
                     </div>
 
                     <ArrowRight className="h-4 w-4 text-zinc-400 transition group-hover:translate-x-1 group-hover:text-sky-500" />
-                  </button>
+                  </a>
                 );
               })}
             </div>
           </section>
 
-          {/* ALERTS */}
+          {/* ACTIVE ALERTS */}
           <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
             <div className="flex items-center justify-between">
               <div>
@@ -493,49 +550,69 @@ export default function DashboardPage() {
             </div>
 
             <div className="mt-5 space-y-3">
-              {alerts.map((alert) => {
-                const Icon = alert.icon;
-
-                return (
+              {alertsError ? (
+                <div className="rounded-2xl border border-rose-200 bg-rose-50/50 p-4 text-center dark:border-rose-900/50 dark:bg-rose-950/20">
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    Failed to load active alerts
+                  </p>
+                  <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    Alert status is currently unknown due to a server error.
+                  </p>
+              </div>
+              ) : alerts.length > 0 ? (
+                alerts.map((alert) => (
                   <div
-                    key={alert.title}
+                    key={alert.id}
                     className="rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800"
                   >
                     <div className="flex gap-3">
                       <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${alertStyles[alert.type as keyof typeof alertStyles]}`}
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                          alert.type.includes("full") || alert.type.includes("offline")
+                            ? alertStyles.critical
+                            : alertStyles.warning
+                        }`}
                       >
-                        <Icon className="h-4 w-4" />
+                        {alert.type.includes("offline") ? (
+                          <WifiOff className="h-4 w-4" />
+                        ) : (
+                          <TriangleAlert className="h-4 w-4" />
+                        )}
                       </div>
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
                           <p className="text-sm font-semibold text-zinc-900 dark:text-white">
-                            {alert.title}
+                            {alert.binName}
                           </p>
 
                           <span className="whitespace-nowrap text-[10px] text-zinc-400">
-                            {alert.time}
+                            {new Date(alert.triggeredAt).toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
                           </span>
                         </div>
 
                         <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
-                          {alert.description}
+                          {alert.message}
                         </p>
 
                         <div className="mt-2 flex items-center gap-1 text-[11px] text-zinc-400">
                           <MapPin className="h-3 w-3" />
-                          {alert.location}
+                          {alert.locationName}
                         </div>
                       </div>
                     </div>
                   </div>
-                );
-              })}
+                ))
+              ) : (
+                <p className="text-xs text-zinc-400 py-4 text-center">No active alerts</p>
+              )}
             </div>
           </section>
 
-          {/* ACTIVITY */}
+          {/* RECENT ACTIVITY */}
           <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
             <div className="flex items-center justify-between">
               <div>
@@ -552,13 +629,11 @@ export default function DashboardPage() {
             </div>
 
             <div className="mt-5 space-y-5">
-              {activities.map((activity) => {
-                const Icon = activity.icon;
-
-                return (
-                  <div key={activity.title} className="flex gap-3">
+              {activities.length > 0 ? (
+                activities.map((activity) => (
+                  <div key={activity.id} className="flex gap-3">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sky-50 text-sky-600 dark:bg-sky-950/30 dark:text-sky-400">
-                      <Icon className="h-4 w-4" />
+                      <Activity className="h-4 w-4" />
                     </div>
 
                     <div className="min-w-0 flex-1">
@@ -568,7 +643,10 @@ export default function DashboardPage() {
                         </p>
 
                         <span className="whitespace-nowrap text-[10px] text-zinc-400">
-                          {activity.time}
+                          {new Date(activity.time).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
                         </span>
                       </div>
 
@@ -577,8 +655,10 @@ export default function DashboardPage() {
                       </p>
                     </div>
                   </div>
-                );
-              })}
+                ))
+              ) : (
+                <p className="text-xs text-zinc-400 py-4 text-center">No recent activities</p>
+              )}
             </div>
           </section>
         </div>

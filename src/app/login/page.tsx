@@ -1,39 +1,29 @@
 'use client';
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import Image from "next/image";
 import { BadgeCheck, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import loginBackground from "@/assets/images/Bg_Log.jpg";
-import { login as loginRequest } from "@/services/auth.service";
+import { login as loginRequest, isAdminRole } from "@/services/auth.service";
 
 const TOKEN_STORAGE_KEY = "smartbin-auth-token";
 const USER_STORAGE_KEY = "smartbin-auth-user";
 const REMEMBER_ME_KEY = "smartbin-auth-remember-me";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(() => {
     if (typeof window === "undefined") {
-      return true;
+      return false;
     }
 
     const savedRememberMe = window.localStorage.getItem(REMEMBER_ME_KEY);
-    return savedRememberMe === null ? true : savedRememberMe === "true";
+    return savedRememberMe === null ? false : savedRememberMe === "true";
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-
-  useEffect(() => {
-    const existingToken = window.localStorage.getItem(TOKEN_STORAGE_KEY) ?? window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
-
-    if (existingToken) {
-      router.replace("/dashboard");
-    }
-  }, [router]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -42,6 +32,11 @@ export default function LoginPage() {
 
     try {
       const result = await loginRequest({ email, password });
+
+      if (!isAdminRole(result.user?.role)) {
+        throw new Error("Access denied. Only administrator accounts can sign in to this portal.");
+      }
+
       const storage = rememberMe ? window.localStorage : window.sessionStorage;
 
       storage.setItem(TOKEN_STORAGE_KEY, result.accessToken);
@@ -56,7 +51,7 @@ export default function LoginPage() {
         window.localStorage.removeItem(USER_STORAGE_KEY);
       }
 
-      router.replace("/dashboard");
+      window.location.href = "/dashboard";
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to sign in";
       setErrorMessage(message);
@@ -75,6 +70,7 @@ export default function LoginPage() {
               alt="SmartBin login background"
               fill
               priority
+              sizes="(max-width: 1024px) 100vw, 50vw"
               className="object-cover"
             />
             <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(15,23,42,0.92),rgba(15,118,110,0.55))]" />
@@ -167,20 +163,16 @@ export default function LoginPage() {
                   </div>
                 </label>
 
-                <div className="flex items-center justify-between gap-4">
-                  <label className="flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+                <div className="flex items-center justify-between text-xs">
+                  <label className="flex items-center gap-2 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={rememberMe}
-                      onChange={(event) => setRememberMe(event.target.checked)}
+                      onChange={(e) => setRememberMe(e.target.checked)}
                       className="h-4 w-4 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
                     />
-                    Remember Me
+                    <span className="text-zinc-600 dark:text-zinc-400">Remember session</span>
                   </label>
-{/* 
-                  <button type="button" className="text-sm font-medium text-emerald-600 transition-colors hover:text-emerald-700 dark:text-emerald-400">
-                    Forgot Password?
-                  </button> */}
                 </div>
 
                 <button

@@ -3,20 +3,13 @@
 import { useState } from 'react';
 import Image from "next/image";
 import { 
-  Search, 
-  HelpCircle, 
-  Grid, 
   AlertCircle, 
   AlertTriangle, 
   Info, 
-  Clock, 
+  Clock,
   ChevronLeft, 
   ChevronRight, 
   Plus,
-  // UserCheck,
-  // UserX,
-  // Radio,
-  Bell
 } from 'lucide-react';
 
 interface AlertItem {
@@ -100,29 +93,6 @@ export default function SystemAlertsPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-100 flex flex-col">
-      {/* Top Navbar */}
-      <header className="h-16 bg-white dark:bg-zinc-950 border-b border-slate-200 dark:border-zinc-800 px-6 flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-xl">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search pages, content, or assets..."
-            className="w-full pl-9 pr-4 py-2 text-sm bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
-          />
-        </div>
-        <div className="flex items-center gap-3">
-          <button className="p-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900">
-            <Bell className="w-5 h-5" />
-          </button>
-          <button className="p-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900">
-            <HelpCircle className="w-5 h-5" />
-          </button>
-          <button className="p-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-900">
-            <Grid className="w-5 h-5" />
-          </button>
-        </div>
-      </header>
-
       <main className="flex-1 p-6 space-y-6 overflow-y-auto">
         {/* Header & Filter Tabs */}
         <div className="flex items-center justify-between">
@@ -348,7 +318,7 @@ export default function SystemAlertsPage() {
                 {mockTechnicians.map((tech) => (
                   <div key={tech.id} className="flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                   <img 
+                   <Image 
                     src={tech.avatar}
                     alt={tech.name}
                     width={36}

@@ -1,0 +1,116 @@
+import { authenticatedFetch } from "./api";
+
+export interface DashboardStats {
+  totalBins: number;
+  onlineCount: number;
+  offlineCount: number;
+  availableCount: number;
+  warningCount: number;
+  fullCount: number;
+  activeOwners: number;
+  activeAlerts: number;
+  systemUptime: string;
+  onlinePercentage: string;
+  totalGateways?: number | null;
+  signalAvg?: string | null;
+}
+
+export interface MapBin {
+  id: string;
+  deviceEui: string;
+  name: string;
+  locationName: string;
+  latitude: number;
+  longitude: number;
+  fillLevelPct: number | null;
+  batteryPct: number | null;
+  status: "available" | "warning" | "full" | "offline" | "unprovisioned";
+  recordedAt?: string | null;
+}
+
+export interface DashboardAlert {
+  id: string;
+  binId: string;
+  binName: string;
+  locationName: string;
+  type: string;
+  message: string;
+  triggeredAt: string;
+}
+
+export interface DashboardActivity {
+  id: string;
+  title: string;
+  description: string;
+  time: string;
+  type: string;
+}
+
+export async function fetchDashboardStats(): Promise<DashboardStats> {
+  const res = await authenticatedFetch("/dashboard/stats");
+  if (!res.ok) {
+    throw new Error("Failed to fetch dashboard stats");
+  }
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export async function fetchMapBins(): Promise<MapBin[]> {
+  const res = await authenticatedFetch("/dashboard/map");
+  if (!res.ok) {
+    throw new Error("Failed to fetch map bins");
+  }
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export async function fetchDashboardAlerts(): Promise<DashboardAlert[]> {
+  const res = await authenticatedFetch("/dashboard/alerts");
+  if (!res.ok) {
+    throw new Error("Failed to fetch dashboard alerts");
+  }
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export interface TelemetryPoint {
+  time: string;
+  packets: number;
+  gatewayLoadPct: number;
+}
+
+export interface GrowthPoint {
+  month: string;
+  owners: number;
+  devices: number;
+}
+
+export interface UptimePoint {
+  day: string;
+  uptimePct: number;
+  signalAvg: number;
+}
+
+export interface DashboardAnalytics {
+  telemetryTraffic: TelemetryPoint[];
+  platformGrowth: GrowthPoint[];
+  networkUptime: UptimePoint[];
+}
+
+export async function fetchDashboardActivities(): Promise<DashboardActivity[]> {
+  const res = await authenticatedFetch("/dashboard/activities");
+  if (!res.ok) {
+    throw new Error("Failed to fetch dashboard activities");
+  }
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export async function fetchDashboardAnalytics(): Promise<DashboardAnalytics> {
+  const res = await authenticatedFetch("/dashboard/analytics");
+  if (!res.ok) {
+    throw new Error("Failed to fetch dashboard analytics");
+  }
+  const json = await res.json();
+  return json.data ?? json;
+}
