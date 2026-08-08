@@ -4,14 +4,18 @@ import { useState } from "react";
 import { Activity, BarChart3, Radio, TrendingUp, Users } from "lucide-react";
 import { DashboardAnalytics } from "../../services/dashboard.service";
 
+import { DateRangeOption } from "./GlobalFilterControls";
+
 interface AdminAnalyticsChartsProps {
   analytics: DashboardAnalytics | null;
   loading: boolean;
+  dateRange?: DateRangeOption;
 }
 
 export default function AdminAnalyticsCharts({
   analytics,
   loading,
+  dateRange,
 }: AdminAnalyticsChartsProps) {
   const [activeHoverIndex, setActiveHoverIndex] = useState<number | null>(null);
 
@@ -88,7 +92,7 @@ export default function AdminAnalyticsCharts({
                   Network Telemetry Volume
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Packets processed across Phnom Penh grid (24h)
+                  Packets processed across Phnom Penh grid ({dateRange === "today" ? "24h" : dateRange === "30d" ? "30 Days" : "7 Days"})
                 </p>
               </div>
             </div>

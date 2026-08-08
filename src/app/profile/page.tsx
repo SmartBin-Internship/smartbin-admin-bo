@@ -9,7 +9,6 @@ import {
   ShieldCheck,
   KeyRound,
   Phone,
-  MapPin,
   CheckCircle2,
   Lock,
   Save,
@@ -364,10 +363,20 @@ useEffect(() => {
               <div className="flex justify-end pt-2">
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition"
+                  disabled={profileLoading}
+                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition disabled:opacity-50"
                 >
-                  <Save className="h-4 w-4" />
-                  Save Changes
+                  {profileLoading ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-4 w-4" />
+                      Save Changes
+                    </>
+                  )}
                 </button>
               </div>
             </form>

@@ -181,7 +181,7 @@ export default function AnalyticsReportsPage() {
             </div>
 
             {/* Custom SVG Bar Chart Visual */}
-            <div className="h-64 w-full flex items-end justify-between gap-3 pt-6 px-2 border-b border-slate-100 dark:border-zinc-800">
+            <div className="h-40 sm:h-48 md:h-56 lg:h-64 w-full flex items-end justify-between gap-2 sm:gap-3 pt-4 sm:pt-6 px-2 border-b border-slate-100 dark:border-zinc-800">
               {[
                 { day: 'Mon', val: 65 },
                 { day: 'Tue', val: 80 },

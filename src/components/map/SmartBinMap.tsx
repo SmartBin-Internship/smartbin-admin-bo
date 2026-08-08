@@ -134,7 +134,7 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
 
   return (
     <div className="space-y-4 w-full">
-      <div className="relative w-full h-[460px] rounded-2xl overflow-hidden shadow-inner border border-zinc-200 dark:border-zinc-800">
+      <div className="relative w-full h-[280px] sm:h-[340px] md:h-[380px] lg:h-[420px] xl:h-[460px] rounded-2xl overflow-hidden shadow-inner border border-zinc-200 dark:border-zinc-800">
         <MapContainer
           center={center}
           zoom={zoom}

@@ -28,9 +28,25 @@ export default function AppLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const router = useRouter();
   const isLoginPage = pathname === "/login";
+
+  // Initialize desktop sidebar state lazily without useEffect setState
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
+    if (typeof window !== "undefined") {
+      return window.innerWidth >= 1024;
+    }
+    return false;
+  });
+
+  // Track previous pathname during render to auto-close mobile sidebar on navigation
+  const [prevPathname, setPrevPathname] = useState(pathname);
+  if (prevPathname !== pathname) {
+    setPrevPathname(pathname);
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      setIsSidebarOpen(false);
+    }
+  }
 
   const isAdminAuthorized = useSyncExternalStore(
     subscribeAuth,
@@ -61,11 +77,11 @@ export default function AppLayout({
     );
   }
 
- // Render main layout once authorized
+  // Render main layout once authorized
   return (
     <div className="flex h-screen w-screen overflow-hidden">
       {/* Sidebar Panel */}
-      <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(true)} />
+      <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
 
       {/* Main Content Pane */}
       <div className="flex flex-1 flex-col overflow-hidden">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   Activity,
   ArrowRight,
@@ -12,9 +12,7 @@ import {
   Plus,
   Radio,
   Router,
-  Search,
   Server,
-  Sparkles,
   Timer,
   TriangleAlert,
   Users,
@@ -40,7 +38,8 @@ import {
   DashboardAnalytics,
 } from "../../services/dashboard.service";
 import AdminAnalyticsCharts from "../../components/dashboard/AdminAnalyticsCharts";
-
+import GlobalFilterControls, { DateRangeOption } from "../../components/dashboard/GlobalFilterControls";
+import QuickExportTools from "../../components/dashboard/QuickExportTools";
 
 const SmartBinMap = dynamic(
   () => import("../../components/map/SmartBinMap"),
@@ -104,6 +103,33 @@ const alertStyles = {
     "bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-300",
 };
 
+/**
+ * Checks if a date string/timestamp falls within the selected date range filter
+ */
+function isWithinDateRange(timestamp: string | Date | null | undefined, dateRange: DateRangeOption): boolean {
+  if (!timestamp) return true;
+  const date = new Date(timestamp);
+  if (isNaN(date.getTime())) return true;
+
+  const now = new Date();
+
+  if (dateRange === "today") {
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return date >= startOfToday;
+  }
+  if (dateRange === "7d") {
+    const sevenDaysAgo = new Date(now);
+    sevenDaysAgo.setDate(now.getDate() - 7);
+    return date >= sevenDaysAgo;
+  }
+  if (dateRange === "30d") {
+    const thirtyDaysAgo = new Date(now);
+    thirtyDaysAgo.setDate(now.getDate() - 30);
+    return date >= thirtyDaysAgo;
+  }
+  return true;
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -115,6 +141,11 @@ export default function DashboardPage() {
   const [activities, setActivities] = useState<DashboardActivity[]>([]);
   const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // Global Filter States
+  const [dateRange, setDateRange] = useState<DateRangeOption>("7d");
+  const [selectedRegion, setSelectedRegion] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   useEffect(() => {
     const token =
@@ -140,7 +171,7 @@ export default function DashboardPage() {
           fetchMapBins(),
           fetchDashboardAlerts(),
           fetchDashboardActivities(),
-          fetchDashboardAnalytics(),
+          fetchDashboardAnalytics(dateRange), 
         ]);
 
         if (statsRes.status === "fulfilled") {
@@ -176,39 +207,109 @@ export default function DashboardPage() {
     }
 
     loadData();
-  }, [router]);
+  }, [router, dateRange]); // ✅ Re-run effect when dateRange changes
 
+  // Filter bins according to selected date range, region & search query
+  const filteredBins = useMemo(() => {
+    return bins.filter((b) => {
+      // Date range filter
+      if (!isWithinDateRange(b.recordedAt, dateRange)) return false;
 
+      // Region filter
+      if (selectedRegion !== "all") {
+        const loc = (b.locationName || "").toLowerCase();
+        if (!loc.includes(selectedRegion.toLowerCase())) return false;
+      }
+      // Search query filter
+      if (searchQuery.trim() !== "") {
+        const q = searchQuery.toLowerCase().trim();
+        const matchName = (b.name || "").toLowerCase().includes(q);
+        const matchLoc = (b.locationName || "").toLowerCase().includes(q);
+        const matchEui = (b.deviceEui || "").toLowerCase().includes(q);
+        if (!matchName && !matchLoc && !matchEui) return false;
+      }
+      return true;
+    });
+  }, [bins, dateRange, selectedRegion, searchQuery]);
 
-  const mapBinsForComponent = bins
-      .filter(
-        (b) =>
-          b.latitude !== null &&
-          b.latitude !== undefined &&
-          b.longitude !== null &&
-          b.longitude !== undefined &&
-          !isNaN(Number(b.latitude)) &&
-          !isNaN(Number(b.longitude))
-      )
-      .map((b) => ({
-        id: b.id,
-        latitude: Number(b.latitude),
-        longitude: Number(b.longitude),
-        status: b.status,
-        name: b.name,
-        locationName: b.locationName,
-        batteryPct: b.batteryPct,
-        recordedAt: b.recordedAt,
-      }));
+  // Filter alerts according to date range, region & search query
+  const filteredAlerts = useMemo(() => {
+    return alerts.filter((a) => {
+      // Date range filter
+      if (!isWithinDateRange(a.triggeredAt, dateRange)) return false;
+
+      if (selectedRegion !== "all") {
+        const loc = (a.locationName || "").toLowerCase();
+        if (!loc.includes(selectedRegion.toLowerCase())) return false;
+      }
+      if (searchQuery.trim() !== "") {
+        const q = searchQuery.toLowerCase().trim();
+        const matchBin = (a.binName || "").toLowerCase().includes(q);
+        const matchLoc = (a.locationName || "").toLowerCase().includes(q);
+        const matchMsg = (a.message || "").toLowerCase().includes(q);
+        if (!matchBin && !matchLoc && !matchMsg) return false;
+      }
+      return true;
+    });
+  }, [alerts, dateRange, selectedRegion, searchQuery]);
+
+  // Compute dynamic stats based on filters
+  const effectiveStats = useMemo(() => {
+    if (!stats) return null;
+
+    if (selectedRegion === "all" && searchQuery.trim() === "" && dateRange === "7d") {
+      return stats;
+    }
+
+    const total = filteredBins.length;
+    const offline = filteredBins.filter((b) => b.status === "offline").length;
+    const online = filteredBins.filter((b) => b.status !== "offline").length;
+    const warning = filteredBins.filter((b) => b.status === "warning").length;
+    const full = filteredBins.filter((b) => b.status === "full").length;
+    const available = filteredBins.filter((b) => b.status === "available").length;
+
+    return {
+      ...stats,
+      totalBins: total,
+      onlineCount: online,
+      offlineCount: offline,
+      availableCount: available,
+      warningCount: warning,
+      fullCount: full,
+      activeAlerts: filteredAlerts.length,
+      onlinePercentage: total > 0 ? `${((online / total) * 100).toFixed(1)}%` : "N/A",
+    };
+  }, [stats, filteredBins, filteredAlerts, selectedRegion, searchQuery, dateRange]);
+
+  const mapBinsForComponent = filteredBins
+    .filter(
+      (b) =>
+        b.latitude !== null &&
+        b.latitude !== undefined &&
+        b.longitude !== null &&
+        b.longitude !== undefined &&
+        !isNaN(Number(b.latitude)) &&
+        !isNaN(Number(b.longitude))
+    )
+    .map((b) => ({
+      id: b.id,
+      latitude: Number(b.latitude),
+      longitude: Number(b.longitude),
+      status: b.status,
+      name: b.name,
+      locationName: b.locationName,
+      batteryPct: b.batteryPct,
+      recordedAt: b.recordedAt,
+    }));
 
   return (
     <div className="space-y-6 bg-zinc-50 p-4 dark:bg-zinc-950 sm:p-6 overflow-y-auto">
 
+      {/* HEADER SECTION WITH QUICK EXPORT TOOLS & KPI CARDS */}
       <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-sky-50 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-sky-700 dark:bg-sky-950/30 dark:text-sky-300">
-              <Sparkles className="h-3.5 w-3.5" />
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold uppercase tracking-wider">
               IoT Operations Center
             </div>
 
@@ -222,20 +323,19 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-
-              <input
-                type="search"
-                placeholder="Search SmartBins, owners..."
-                className="h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-10 pr-4 text-sm outline-none transition focus:border-sky-500 focus:bg-white dark:border-zinc-700 dark:bg-zinc-800 dark:text-white dark:focus:bg-zinc-900 sm:w-72"
-              />
-            </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Quick Export Tools Component */}
+            <QuickExportTools
+              bins={filteredBins}
+              stats={effectiveStats}
+              alerts={filteredAlerts}
+              dateRange={dateRange}
+              selectedRegion={selectedRegion}
+            />
 
             <a
               href="/bins"
-              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-semibold text-white transition hover:bg-sky-700"
+              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 text-sm font-semibold text-white transition hover:bg-sky-700 shadow-sm"
             >
               <Plus className="h-4 w-4" />
               Add Device
@@ -243,8 +343,21 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {/* GLOBAL FILTER CONTROLS BAR */}
+        <div className="mt-6">
+          <GlobalFilterControls
+            dateRange={dateRange}
+            onDateRangeChange={setDateRange}
+            selectedRegion={selectedRegion}
+            onRegionChange={setSelectedRegion}
+            searchQuery={searchQuery}
+            onSearchQueryChange={setSearchQuery}
+            bins={bins}
+          />
+        </div>
+
         {/* KPI CARDS */}
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {/* Card 1: TOTAL OWNERS */}
           <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-sky-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
             <div className="flex items-center justify-between">
@@ -258,7 +371,7 @@ export default function DashboardPage() {
 
             <div className="my-3">
               <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
-                {loading ? "..." : statsError ? <span className="text-2xl font-normal text-rose-500">Unavailable</span> : (stats ? stats.activeOwners.toLocaleString() : "0")}
+                {loading ? "..." : statsError ? <span className="text-2xl font-normal text-rose-500">Unavailable</span> : (effectiveStats ? effectiveStats.activeOwners.toLocaleString() : "0")}
               </p>
             </div>
           </article>
@@ -276,7 +389,7 @@ export default function DashboardPage() {
 
             <div className="my-3">
               <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
-                {loading ? "..." : statsError ? <span className="text-2xl font-normal text-rose-500">Unavailable</span> : (stats ? (stats.totalBins >= 1000 ? `${(stats.totalBins / 1000).toFixed(1)}k` : stats.totalBins.toString()) : "0")}
+                {loading ? "..." : statsError ? <span className="text-2xl font-normal text-rose-500">Unavailable</span> : (effectiveStats ? (effectiveStats.totalBins >= 1000 ? `${(effectiveStats.totalBins / 1000).toFixed(1)}k` : effectiveStats.totalBins.toString()) : "0")}
               </p>
             </div>
 
@@ -287,10 +400,10 @@ export default function DashboardPage() {
                 <>
                   <span className="h-2 w-2 rounded-full bg-blue-600 mr-1.5 inline-block" />
                   <span className="text-zinc-800 dark:text-zinc-200 font-medium mr-3">
-                    {stats ? (stats.onlineCount >= 1000 ? `${(stats.onlineCount / 1000).toFixed(1)}k` : stats.onlineCount.toString()) : "0"} Online
+                    {effectiveStats ? (effectiveStats.onlineCount >= 1000 ? `${(effectiveStats.onlineCount / 1000).toFixed(1)}k` : effectiveStats.onlineCount.toString()) : "0"} Online
                   </span>
                   <span className="text-zinc-400 dark:text-zinc-400 font-normal">
-                    {stats ? (stats.offlineCount >= 1000 ? `${(stats.offlineCount / 1000).toFixed(1)}k` : stats.offlineCount.toString()) : "0"} Offline
+                    {effectiveStats ? (effectiveStats.offlineCount >= 1000 ? `${(effectiveStats.offlineCount / 1000).toFixed(1)}k` : effectiveStats.offlineCount.toString()) : "0"} Offline
                   </span>
                 </>
               )}
@@ -314,8 +427,8 @@ export default function DashboardPage() {
                   "..."
                 ) : statsError ? (
                   <span className="text-2xl font-normal text-rose-500">Unavailable</span>
-                ) : stats && stats.totalGateways !== null && stats.totalGateways !== undefined ? (
-                  stats.totalGateways
+                ) : effectiveStats && effectiveStats.totalGateways !== null && effectiveStats.totalGateways !== undefined ? (
+                  effectiveStats.totalGateways
                 ) : (
                   <span className="text-2xl font-normal text-amber-500">Unavailable</span>
                 )}
@@ -323,7 +436,7 @@ export default function DashboardPage() {
             </div>
 
             <div className="text-xs font-normal tracking-wide uppercase text-zinc-500 dark:text-zinc-400">
-              {statsError ? "SIGNAL AVG: N/A" : stats?.signalAvg ? (stats.signalAvg === "N/A" ? "SIGNAL AVG: N/A" : `${stats.signalAvg} SIGNAL AVG`) : "SIGNAL AVG: N/A"}
+              {statsError ? "SIGNAL AVG: N/A" : effectiveStats?.signalAvg ? (effectiveStats.signalAvg === "N/A" ? "SIGNAL AVG: N/A" : `${effectiveStats.signalAvg} SIGNAL AVG`) : "SIGNAL AVG: N/A"}
             </div>
           </article>
 
@@ -340,20 +453,20 @@ export default function DashboardPage() {
 
             <div className="my-3">
               <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
-                {loading ? "..." : statsError ? <span className="text-2xl font-normal text-rose-500">Unavailable</span> : (stats?.systemUptime ?? "N/A")}
+                {loading ? "..." : statsError ? <span className="text-2xl font-normal text-rose-500">Unavailable</span> : (effectiveStats?.systemUptime ?? "N/A")}
               </p>
             </div>
 
             <div className="flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 font-medium">
               <CheckCircle2 className="h-3.5 w-3.5 text-sky-500" />
-              <span>Stability: {statsError ? "Offline" : stats && stats.totalBins > 0 ? "Normal" : "N/A"}</span>
+              <span>Stability: {statsError ? "Offline" : effectiveStats && effectiveStats.totalBins > 0 ? "Normal" : "N/A"}</span>
             </div>
           </article>
         </div>
       </section>
 
       {/* ADMIN ANALYTICS & TELEMETRY CHARTS */}
-      <AdminAnalyticsCharts analytics={analytics} loading={loading} />
+      <AdminAnalyticsCharts analytics={analytics} loading={loading} dateRange={dateRange} />
 
       {/* MAIN CONTENT */}
       <div className="grid gap-6 xl:grid-cols-[1.5fr_0.8fr]">
@@ -442,6 +555,7 @@ export default function DashboardPage() {
                 </h2>
                 <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                   Real-time SmartBin capacity levels, fill alerts, and connectivity monitoring
+                  {selectedRegion !== "all" && ` • Filtered by ${selectedRegion} Station`}
                 </p>
               </div>
 
@@ -469,7 +583,7 @@ export default function DashboardPage() {
             </div>
 
             {binsError ? (
-              <div className="mt-6 flex h-64 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/50 text-center text-xs text-rose-600 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400">
+              <div className="mt-6 flex h-44 sm:h-52 md:h-60 lg:h-64 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/50 text-center text-xs text-rose-600 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400">
                 <p className="font-medium">Failed to load SmartBin map location data from telemetry server.</p>
               </div>
             ) : (
@@ -542,7 +656,7 @@ export default function DashboardPage() {
                 </h2>
 
                 <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                  Requires attention
+                  Requires attention {filteredAlerts.length > 0 && `(${filteredAlerts.length})`}
                 </p>
               </div>
 
@@ -559,8 +673,8 @@ export default function DashboardPage() {
                     Alert status is currently unknown due to a server error.
                   </p>
               </div>
-              ) : alerts.length > 0 ? (
-                alerts.map((alert) => (
+              ) : filteredAlerts.length > 0 ? (
+                filteredAlerts.map((alert) => (
                   <div
                     key={alert.id}
                     className="rounded-2xl border border-zinc-200 p-4 dark:border-zinc-800"
@@ -607,7 +721,7 @@ export default function DashboardPage() {
                   </div>
                 ))
               ) : (
-                <p className="text-xs text-zinc-400 py-4 text-center">No active alerts</p>
+                <p className="text-xs text-zinc-400 py-4 text-center">No active alerts matching filter criteria</p>
               )}
             </div>
           </section>

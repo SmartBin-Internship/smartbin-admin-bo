@@ -288,7 +288,7 @@ export default function SystemAlertsPage() {
             </div>
 
             {/* Simulated Live Map View */}
-            <div className="relative w-full h-56 bg-slate-900 rounded-lg overflow-hidden flex items-center justify-center border border-slate-800">
+            <div className="relative w-full h-40 sm:h-48 lg:h-56 bg-slate-900 rounded-lg overflow-hidden flex items-center justify-center border border-slate-800">
               <div className="absolute inset-0 bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:16px_16px] opacity-40"></div>
               
               {/* Simulated Fault Points */}

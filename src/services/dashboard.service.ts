@@ -106,8 +106,9 @@ export async function fetchDashboardActivities(): Promise<DashboardActivity[]> {
   return json.data ?? json;
 }
 
-export async function fetchDashboardAnalytics(): Promise<DashboardAnalytics> {
-  const res = await authenticatedFetch("/dashboard/analytics");
+export async function fetchDashboardAnalytics(range?: string): Promise<DashboardAnalytics> {
+  const url = range ? `/dashboard/analytics?range=${encodeURIComponent(range)}` : "/dashboard/analytics";
+  const res = await authenticatedFetch(url);
   if (!res.ok) {
     throw new Error("Failed to fetch dashboard analytics");
   }

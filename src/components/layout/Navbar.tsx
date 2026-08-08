@@ -17,7 +17,6 @@ import {
   FileText,
   Settings,
   ArrowRight,
-  Sparkles,
   CornerDownLeft,
   ArrowDown,
   ArrowUp
@@ -386,14 +385,14 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
           {/* Global Search Trigger Bar */}
           <button
             onClick={() => setIsSearchOpen(true)}
-            className="flex items-center justify-between gap-3 rounded-full border border-zinc-200 bg-zinc-50/70 px-3.5 py-1.5 text-xs text-zinc-500 hover:border-blue-500 hover:bg-white dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400 dark:hover:border-blue-500 dark:hover:bg-zinc-900 transition-all sm:w-64"
+            className="flex h-10 items-center justify-between gap-3 rounded-xl border px-3.5 text-xs font-medium shadow-xs group transition-all duration-300 ease-out sm:w-64 hover:sm:w-72 focus:sm:w-72 bg-zinc-50 border-zinc-200 text-zinc-600 hover:bg-white hover:border-zinc-400 hover:text-zinc-900 hover:-translate-y-0.5 hover:shadow-md dark:bg-zinc-900 dark:border-zinc-700/80 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:border-zinc-500 dark:hover:text-white dark:hover:shadow-zinc-950/60 active:translate-y-0 active:scale-[0.98]"
           >
             <span className="flex items-center gap-2 truncate">
-              <Search className="h-4 w-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+              <Search className="h-4 w-4 shrink-0 transition-all duration-300 text-zinc-400 group-hover:scale-110 group-hover:-rotate-6 group-hover:text-blue-600 dark:text-zinc-500 dark:group-hover:text-blue-400" />
               <span className="hidden sm:inline truncate">Search tasks & pages...</span>
               <span className="sm:hidden">Search...</span>
             </span>
-            <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded-md border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800 dark:text-zinc-400">
+            <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-all duration-300 border-zinc-200 bg-zinc-100 text-zinc-500 group-hover:scale-105 group-hover:border-zinc-400 group-hover:bg-zinc-200 group-hover:text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:border-zinc-500 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-200">
               ⌘K
             </kbd>
           </button>
@@ -556,18 +555,10 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
 
             {/* Search Results Area */}
             <div className="max-h-96 overflow-y-auto p-2 scrollbar-thin space-y-1">
-              {!searchQuery && (
-                <div className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                  <Sparkles className="h-3.5 w-3.5 text-blue-500" />
-                  Suggested Quick Actions
-                </div>
-              )}
-
               {filteredResults.length === 0 ? (
                 <div className="py-12 text-center">
                   <Search className="h-8 w-8 mx-auto text-zinc-300 dark:text-zinc-700 mb-2" />
                   <p className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">No matching task or page found</p>
-                  <p className="text-xs text-zinc-400 mt-1">Try searching for keywords like &quot;users&quot;, &quot;lorawan&quot;, &quot;alerts&quot;, or &quot;backup&quot;</p>
                 </div>
               ) : (
                 filteredResults.map((item, index) => {
@@ -580,43 +571,43 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
                       ref={(el) => { itemRefs.current[index] = el; }}
                       onClick={() => handleSelectSearchResult(item.href)}
                       onMouseEnter={() => setSelectedIndex(index)}
-                      className={`group flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition-all ${
+                      className={`group flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition-all duration-200 ease-out ${
                         isSelected
-                          ? "bg-blue-600 text-white dark:bg-blue-600 shadow-md shadow-blue-600/20"
-                          : "hover:bg-zinc-100 dark:hover:bg-zinc-900/60 text-zinc-900 dark:text-zinc-100"
+                          ? "bg-blue-600 text-white dark:bg-blue-600 shadow-md shadow-blue-600/20 translate-x-1"
+                          : "hover:bg-zinc-100 dark:hover:bg-zinc-900/60 hover:translate-x-1 text-zinc-900 dark:text-zinc-100"
                       }`}
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
                         <div
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors ${
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all duration-300 ${
                             isSelected
-                              ? "bg-white/20 text-white"
-                              : "bg-zinc-100 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400"
+                              ? "bg-white/20 text-white scale-105"
+                              : "bg-zinc-100 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 group-hover:scale-105 group-hover:bg-blue-50 group-hover:text-blue-600 dark:group-hover:bg-blue-950/40 dark:group-hover:text-blue-400"
                           }`}
                         >
-                          <Icon className="h-4 w-4" />
+                          <Icon className="h-4 w-4 transition-transform duration-300 group-hover:scale-110" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <p
-                              className={`text-xs font-bold truncate ${
-                                isSelected ? "text-white" : "text-zinc-900 dark:text-zinc-100"
+                              className={`text-xs font-bold truncate transition-colors duration-200 ${
+                                isSelected ? "text-white" : "text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400"
                               }`}
                             >
                               {item.title}
                             </p>
                             <span
-                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-all duration-200 ${
                                 isSelected
                                   ? "bg-white/20 text-white"
-                                  : "bg-zinc-100 text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400"
+                                  : "bg-zinc-100 text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400 group-hover:bg-blue-100 dark:group-hover:bg-blue-900/40 group-hover:text-blue-700 dark:group-hover:text-blue-300"
                               }`}
                             >
                               {item.category}
                             </span>
                           </div>
                           <p
-                            className={`text-[11px] truncate mt-0.5 ${
+                            className={`text-[11px] truncate mt-0.5 transition-colors duration-200 ${
                               isSelected ? "text-blue-100" : "text-zinc-500 dark:text-zinc-400"
                             }`}
                           >
@@ -625,8 +616,8 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
                         </div>
                       </div>
                       <ArrowRight
-                        className={`h-4 w-4 transition-all shrink-0 ml-2 ${
-                          isSelected ? "text-white opacity-100 translate-x-0.5" : "text-zinc-400 opacity-0 group-hover:opacity-100"
+                        className={`h-4 w-4 transition-all duration-300 shrink-0 ml-2 ${
+                          isSelected ? "text-white opacity-100 translate-x-1" : "text-zinc-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 group-hover:text-blue-600 dark:group-hover:text-blue-400"
                         }`}
                       />
                     </button>

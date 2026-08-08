@@ -61,8 +61,15 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     };
   }, []);
 
+  const handleMobileNavClick = () => {
+    if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      onClose();
+    }
+  };
+
   const handleNavigate = (tab: string) => {
     setShowProfileMenu(false);
+    handleMobileNavClick();
     router.push(`/profile?tab=${tab}`);
   };
 
@@ -92,7 +99,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       >
         {/* Sidebar Header */}
         <div className={`flex h-16 items-center border-b border-zinc-150 dark:border-zinc-900 ${isExpanded ? "justify-between px-6" : "justify-center px-3 lg:px-4"}`}>
-          <Link href="/dashboard" className="flex items-center gap-2" onClick={onClose}>
+          <Link href="/dashboard" className="flex items-center gap-2" onClick={handleMobileNavClick}>
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-md shadow-blue-500/20 dark:bg-blue-500">
               <Image src={LogoImg} alt="logo" width={100} height={100} 
                 className="w-full h-full object-contain" 
@@ -125,7 +132,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={isOpen ? onClose : undefined}
+                onClick={handleMobileNavClick}
                 className={`group relative flex items-center rounded-xl py-2.5 text-sm font-medium transition-all duration-200 ease-out active:scale-[0.98] ${
                   isActive
                     ? "bg-blue-50/90 text-blue-600 font-semibold dark:bg-blue-950/40 dark:text-blue-400"

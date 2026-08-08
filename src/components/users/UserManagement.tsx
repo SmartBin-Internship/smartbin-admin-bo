@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Search, Users, Crown, BadgeCheck, Mail, Phone } from "lucide-react";
+import { Users, Crown, BadgeCheck, Mail, Phone } from "lucide-react";
+import SearchBar from "../common/SearchBar";
 
 type UserRole = "user" | "owner";
 type TabKey = "all" | UserRole;
@@ -167,17 +168,15 @@ export default function UserManagement({ defaultTab = "all" }: UserManagementPro
             })}
           </div>
 
-          <label className="relative w-full max-w-md">
-            <span className="sr-only">Search members</span>
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500" />
-            <input
-              type="search"
+          <div className="w-full max-w-md">
+            <SearchBar
               value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Search by name, email, location, or phone"
-              className="h-11 w-full rounded-xl border border-zinc-200 bg-zinc-50 pl-10 pr-4 text-sm text-zinc-900 outline-none transition-colors placeholder:text-zinc-400 focus:border-emerald-500 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-50 dark:placeholder:text-zinc-500 dark:focus:border-emerald-500 dark:focus:bg-zinc-950"
+              onChange={setSearchTerm}
+              placeholder="Search by name, email, location, or phone..."
+              size="md"
+              ariaLabel="Search members"
             />
-          </label>
+          </div>
         </div>
       </div>
 
