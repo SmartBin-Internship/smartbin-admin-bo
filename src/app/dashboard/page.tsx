@@ -554,7 +554,7 @@ export default function DashboardPage() {
                   Phnom Penh SmartBin Status Map
                 </h2>
                 <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-                  Real-time SmartBin capacity levels, fill alerts, and connectivity monitoring
+                  Real-time technical and operational status monitoring across network grid
                   {selectedRegion !== "all" && ` • Filtered by ${selectedRegion} Station`}
                 </p>
               </div>
@@ -562,22 +562,22 @@ export default function DashboardPage() {
               <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-500 dark:text-zinc-400">
                 <span className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                  Normal Capacity
-                </span>
-
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
-                  Capacity Warning
+                  Active / Online
                 </span>
 
                 <span className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
-                  Bin Full
+                  Offline / No Signal
                 </span>
 
                 <span className="flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-full bg-zinc-400" />
-                  Offline / Disconnected
+                  <span className="h-2.5 w-2.5 rounded-full bg-purple-500" />
+                  Unprovisioned / Pending
+                </span>
+
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-orange-500" />
+                  Maintenance / Disabled
                 </span>
               </div>
             </div>

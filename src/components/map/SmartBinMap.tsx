@@ -16,12 +16,10 @@ if (typeof window !== 'undefined') {
 }
 
 export type AdminHardwareStatus =
-  | 'normal'
   | 'online'
-  | 'warning'
-  | 'full'
   | 'offline'
   | 'unprovisioned'
+  | 'maintenance'
   | string;
 
 export interface BinMarker {
@@ -41,68 +39,105 @@ interface SmartBinMapProps {
   zoom?: number;
 }
 
+export interface HardwareStatusConfig {
+  label: string;
+  focus: string;
+  description: string;
+  color: string;
+  badgeBg: string;
+  badgeText: string;
+  border: string;
+  focusBg: string;
+  focusText: string;
+}
+
 export const HARDWARE_STATUS_MAP: Record<
-  string,
-  {
-    label: string;
-    description: string;
-    color: string;
-    badgeBg: string;
-    badgeText: string;
-    border: string;
-  }
+  'online' | 'offline' | 'unprovisioned' | 'maintenance',
+  HardwareStatusConfig
 > = {
-  normal: {
-    label: 'Normal Capacity',
-    description: 'Operating within normal capacity levels',
-    color: '#10b981', // Emerald 500
+  online: {
+    label: 'Active / Online',
+    focus: 'Telemetry',
+    description: 'Bin sensor is registered and actively sending pings.',
+    color: '#22c55e', // Green
     badgeBg: 'bg-emerald-50 dark:bg-emerald-950/40',
     badgeText: 'text-emerald-700 dark:text-emerald-300',
     border: 'border-emerald-200 dark:border-emerald-800',
+    focusBg: 'bg-emerald-100 dark:bg-emerald-900/50',
+    focusText: 'text-emerald-800 dark:text-emerald-200',
   },
-  warning: {
-    label: 'Capacity Warning',
-    description: 'Bin fill level reaching high capacity',
-    color: '#f59e0b', // Amber 500
-    badgeBg: 'bg-amber-50 dark:bg-amber-950/40',
-    badgeText: 'text-amber-700 dark:text-amber-300',
-    border: 'border-amber-200 dark:border-amber-800',
-  },
-  full: {
-    label: 'Bin Full',
-    description: 'Bin capacity full and requires collection',
-    color: '#ef4444', // Rose / Red 500
+  offline: {
+    label: 'Offline / No Signal',
+    focus: 'Hardware Health',
+    description: "Bin hasn't sent a telemetry ping in > 24 hours (hardware or battery issue).",
+    color: '#ef4444', // Red
     badgeBg: 'bg-rose-50 dark:bg-rose-950/40',
     badgeText: 'text-rose-700 dark:text-rose-300',
     border: 'border-rose-200 dark:border-rose-800',
-  },
-  offline: {
-    label: 'Offline / Disconnected',
-    description: 'No LoRaWAN telemetry ping in >24 hours',
-    color: '#71717a', // Zinc 500
-    badgeBg: 'bg-zinc-100 dark:bg-zinc-800',
-    badgeText: 'text-zinc-700 dark:text-zinc-300',
-    border: 'border-zinc-300 dark:border-zinc-700',
+    focusBg: 'bg-rose-100 dark:bg-rose-900/50',
+    focusText: 'text-rose-800 dark:text-rose-200',
   },
   unprovisioned: {
-    label: 'Unprovisioned',
-    description: 'Registered bin without telemetry activity',
-    color: '#6366f1', // Indigo 500
-    badgeBg: 'bg-indigo-50 dark:bg-indigo-950/40',
-    badgeText: 'text-indigo-700 dark:text-indigo-300',
-    border: 'border-indigo-200 dark:border-indigo-800',
+    label: 'Unprovisioned / Pending',
+    focus: 'Onboarding',
+    description: "Bin is registered in the database but hasn't received its first ping yet.",
+    color: '#a855f7', // Purple
+    badgeBg: 'bg-purple-50 dark:bg-purple-950/40',
+    badgeText: 'text-purple-700 dark:text-purple-300',
+    border: 'border-purple-200 dark:border-purple-800',
+    focusBg: 'bg-purple-100 dark:bg-purple-900/50',
+    focusText: 'text-purple-800 dark:text-purple-200',
+  },
+  maintenance: {
+    label: 'Maintenance / Disabled',
+    focus: 'Management',
+    description: 'Bin has been manually set to maintenance or disabled by an admin/owner.',
+    color: '#f97316', // Orange
+    badgeBg: 'bg-orange-50 dark:bg-orange-950/40',
+    badgeText: 'text-orange-700 dark:text-orange-300',
+    border: 'border-orange-200 dark:border-orange-800',
+    focusBg: 'bg-orange-100 dark:bg-orange-900/50',
+    focusText: 'text-orange-800 dark:text-orange-200',
   },
 };
 
 export function getHardwareStatusKey(
   rawStatus: string
-): 'normal' | 'warning' | 'full' | 'offline' | 'unprovisioned' {
-  const s = (rawStatus || '').toLowerCase();
-  if (s === 'unprovisioned' || s === 'pending' || s === 'not_provisioned') return 'unprovisioned';
-  if (s === 'normal' || s === 'online' || s === 'healthy' || s === 'available') return 'normal';
-  if (s === 'warning' || s === 'sensor_fault' || s === 'fault') return 'warning';
-  if (s === 'full' || s === 'damage_reported' || s === 'damaged') return 'full';
-  return 'offline';
+): 'online' | 'offline' | 'unprovisioned' | 'maintenance' {
+  const s = (rawStatus || '').toLowerCase().trim();
+
+  // 1. Unprovisioned / Pending Setup
+  if (
+    s === 'unprovisioned' ||
+    s === 'pending' ||
+    s === 'not_provisioned' ||
+    s === 'registered'
+  ) {
+    return 'unprovisioned';
+  }
+
+  // 2. Maintenance / Manually Disabled
+  if (
+    s === 'maintenance' ||
+    s === 'disabled' ||
+    s === 'inactive' ||
+    s === 'under_repair'
+  ) {
+    return 'maintenance';
+  }
+
+  // 3. Offline / Communication Loss
+  if (
+    s === 'offline' ||
+    s === 'no_signal' ||
+    s === 'disconnected' ||
+    s === 'timeout'
+  ) {
+    return 'offline';
+  }
+
+  // 4. Default: Any bin sending valid telemetry (whether empty, warning, or full) is "Online" for Admin
+  return 'online';
 }
 
 const SmartBinMap: React.FC<SmartBinMapProps> = ({
@@ -115,11 +150,10 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
   // Compute status counts for the legend cards
   const statusCounts = React.useMemo(() => {
     const counts: Record<string, number> = {
-      normal: 0,
-      warning: 0,
-      full: 0,
+      online: 0,
       offline: 0,
       unprovisioned: 0,
+      maintenance: 0,
     };
     bins.forEach((b) => {
       const key = getHardwareStatusKey(b.status);
@@ -289,7 +323,7 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
         <div className="mb-3 flex items-center justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-zinc-900 dark:text-white">
-              Status Legend
+              Technical & Operational Status Legend
             </p>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
               Click any status card to focus signal pings on the map
@@ -316,28 +350,37 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
                 key={statusKey}
                 onClick={() => handleCardClick(statusKey)}
                 type="button"
-                className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition-all duration-200 cursor-pointer ${
+                className={`flex flex-col justify-between rounded-xl border p-3.5 text-left transition-all duration-200 cursor-pointer ${
                   isSelected
                     ? 'ring-2 ring-sky-500 dark:ring-sky-400 shadow-md scale-[1.02] bg-white dark:bg-zinc-800'
                     : `${info.badgeBg} ${info.border} hover:scale-[1.01] hover:shadow-sm`
                 }`}
               >
-                <span
-                  className={`mt-1 h-3 w-3 rounded-full shrink-0 shadow-sm ${
-                    isSelected ? 'animate-ping' : ''
-                  }`}
-                  style={{ backgroundColor: info.color }}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <p className={`text-xs font-bold leading-tight ${info.badgeText}`}>
-                      {info.label}
-                    </p>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-zinc-200/80 dark:bg-zinc-700/80 text-zinc-700 dark:text-zinc-300">
+                <div>
+                  <div className="flex items-center justify-between gap-1 mb-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`h-3 w-3 rounded-full shrink-0 shadow-sm ${
+                          isSelected ? 'animate-ping' : ''
+                        }`}
+                        style={{ backgroundColor: info.color }}
+                      />
+                      <p className={`text-xs font-bold leading-tight ${info.badgeText}`}>
+                        {info.label}
+                      </p>
+                    </div>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/80 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-300 shadow-xs border border-zinc-200/60 dark:border-zinc-700/60">
                       {count}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] leading-tight text-zinc-600 dark:text-zinc-400">
+
+                  <div className="mb-2">
+                    <span className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-md ${info.focusBg} ${info.focusText}`}>
+                      Focus: {info.focus}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] leading-snug text-zinc-600 dark:text-zinc-400">
                     {info.description}
                   </p>
                 </div>

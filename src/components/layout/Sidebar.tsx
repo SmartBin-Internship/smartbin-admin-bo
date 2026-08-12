@@ -100,7 +100,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
         {/* Sidebar Header */}
         <div className={`flex h-16 items-center border-b border-zinc-150 dark:border-zinc-900 ${isExpanded ? "justify-between px-6" : "justify-center px-3 lg:px-4"}`}>
           <Link href="/dashboard" className="flex items-center gap-2" onClick={handleMobileNavClick}>
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-blue-600 text-white shadow-md shadow-blue-500/20 dark:bg-blue-500">
+            <div className="flex h-9 w-9 items-center justify-center">
               <Image src={LogoImg} alt="logo" width={100} height={100} 
                 className="w-full h-full object-contain" 
                 priority={true}
@@ -125,7 +125,10 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             Menu
           </div>
           {navItems.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive =
+              pathname === item.href ||
+              (item.href === "/users" &&
+                (pathname === "/owners" || pathname === "/collectors"));
             const Icon = item.icon;
 
             return (
