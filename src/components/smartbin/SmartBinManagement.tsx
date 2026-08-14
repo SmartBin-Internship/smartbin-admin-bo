@@ -125,7 +125,7 @@ export default function SmartBinManagement() {
           <div className="space-y-2">
             <div className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-blue-600 dark:bg-blue-950/30 dark:text-blue-400">
               <MapPin className="h-3.5 w-3.5" />
-              SmartBin Management
+              SmartBin Station Management
             </div>
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">

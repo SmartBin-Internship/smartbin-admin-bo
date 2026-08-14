@@ -30,6 +30,8 @@ import {
   ChevronDown,
   Check,
   PlusCircle,
+  Hash,
+  Copy,
 } from "lucide-react";
 import { exportToCSV, exportToPDF } from "../../utils/exportUtils";
 import {
@@ -762,6 +764,15 @@ export default function UserManagement({
     setIsViewModalOpen(true);
   };
 
+  const [copiedId, setCopiedId] = useState(false);
+
+  const handleCopyId = (id: string) => {
+    navigator.clipboard.writeText(id);
+    setCopiedId(true);
+    showToast("ID copied to clipboard");
+    setTimeout(() => setCopiedId(false), 2000);
+  };
+
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 4000);
@@ -1289,6 +1300,9 @@ export default function UserManagement({
                           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                             {record.email}
                           </p>
+                          <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 truncate" title={`ID: ${record.id}`}>
+                            ID: {record.id}
+                          </p>
                         </div>
                       </div>
                     </td>
@@ -1318,11 +1332,11 @@ export default function UserManagement({
                     <td className="px-3 py-3.5 align-middle max-w-[210px]">
                       <div
                         className="flex items-center gap-1.5 overflow-hidden"
-                        title={record.location}
+                        title={record.location || "N/A"}
                       >
                         <MapPin className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-400 shrink-0" />
                         <span className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
-                          {record.location}
+                          {record.location || "N/A"}
                         </span>
                       </div>
                     </td>
@@ -1887,12 +1901,38 @@ export default function UserManagement({
               </div>
 
               <div className="space-y-3 rounded-xl border border-zinc-150 p-4 dark:border-zinc-800/80 text-xs">
+                <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400 gap-2">
+                  <span className="flex items-center gap-2 shrink-0">
+                    <Hash className="h-3.5 w-3.5 text-zinc-400" />{" "}
+                    {selectedRecord.role === "owner" ? "Owner ID" : "Collector ID"}:
+                  </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className="font-mono font-semibold text-zinc-900 dark:text-zinc-100 truncate select-all"
+                      title={selectedRecord.id}
+                    >
+                      {selectedRecord.id}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyId(selectedRecord.id)}
+                      title="Copy ID to clipboard"
+                      className="rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 transition-colors shrink-0"
+                    >
+                      {copiedId ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-500" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
                 <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400">
                   <span className="flex items-center gap-2">
                     <Phone className="h-3.5 w-3.5 text-zinc-400" /> Phone:
                   </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                    {selectedRecord.phone}
+                    {selectedRecord.phone || "N/A"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400">
@@ -1900,7 +1940,7 @@ export default function UserManagement({
                     <MapPin className="h-3.5 w-3.5 text-zinc-400" /> Location:
                   </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                    {selectedRecord.location}
+                    {selectedRecord.location || "N/A"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400">

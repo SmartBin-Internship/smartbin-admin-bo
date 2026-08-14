@@ -1,0 +1,201 @@
+import { authenticatedFetch } from "./api";
+
+export enum BinStatusEnum {
+  AVAILABLE = "available",
+  WARNING = "warning",
+  FULL = "full",
+  OFFLINE = "offline",
+  MAINTENANCE = "maintenance",
+}
+
+export interface BinStatusRecord {
+  id: string;
+  binId: string;
+  fillLevelPct: number;
+  batteryPct?: number | null;
+  rssi?: number | null;
+  snr?: number | null;
+  status: BinStatusEnum;
+  recordedAt?: string | null;
+  lastCollectedAt?: string | null;
+}
+
+export interface SmartBinRecord {
+  id: string;
+  ownerId: string;
+  owner?: {
+    id: string;
+    name: string;
+    email: string;
+    phone?: string;
+  };
+  deviceEui: string;
+  name: string;
+  locationName?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  binDepthCm: number;
+  warningThreshold: number;
+  criticalThreshold: number;
+  createdAt: string;
+  updatedAt: string;
+  status?: BinStatusRecord;
+}
+
+export interface BinStatsRecord {
+  total: number;
+  available: number;
+  warning: number;
+  full: number;
+  offline: number;
+  maintenance: number;
+}
+
+export interface CreateBinPayload {
+  ownerId: string;
+  deviceEui: string;
+  name: string;
+  locationName?: string;
+  latitude?: number;
+  longitude?: number;
+  binDepthCm?: number;
+  warningThreshold?: number;
+  criticalThreshold?: number;
+}
+
+export interface UpdateBinPayload {
+  ownerId?: string;
+  deviceEui?: string;
+  name?: string;
+  locationName?: string;
+  latitude?: number;
+  longitude?: number;
+  binDepthCm?: number;
+  warningThreshold?: number;
+  criticalThreshold?: number;
+}
+
+export async function fetchBinStatsApi(): Promise<BinStatsRecord> {
+  const res = await authenticatedFetch("/bins/stats");
+  if (!res.ok) {
+    throw new Error("Failed to fetch bin statistics");
+  }
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export async function fetchBinsApi(filters?: {
+  search?: string;
+  ownerId?: string;
+  status?: BinStatusEnum;
+}): Promise<SmartBinRecord[]> {
+  const params = new URLSearchParams();
+  if (filters?.search) params.append("search", filters.search);
+  if (filters?.ownerId) params.append("ownerId", filters.ownerId);
+  if (filters?.status) params.append("status", filters.status);
+
+  const queryString = params.toString() ? `?${params.toString()}` : "";
+  const res = await authenticatedFetch(`/bins${queryString}`);
+
+  if (!res.ok) {
+    throw new Error("Failed to fetch smart bins");
+  }
+
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export async function fetchBinByIdApi(id: string): Promise<SmartBinRecord> {
+  const res = await authenticatedFetch(`/bins/${id}`);
+  if (!res.ok) {
+    throw new Error("Failed to fetch smart bin details");
+  }
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export async function createBinApi(payload: CreateBinPayload): Promise<SmartBinRecord> {
+  const res = await authenticatedFetch("/bins", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({ message: "Failed to create smart bin" }));
+    const errorMsg = Array.isArray(errorData.message)
+      ? errorData.message.join(", ")
+      : errorData.message || "Failed to create smart bin";
+    throw new Error(errorMsg);
+  }
+
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export async function updateBinApi(id: string, payload: UpdateBinPayload): Promise<SmartBinRecord> {
+  const res = await authenticatedFetch(`/bins/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({ message: "Failed to update smart bin" }));
+    const errorMsg = Array.isArray(errorData.message)
+      ? errorData.message.join(", ")
+      : errorData.message || "Failed to update smart bin";
+    throw new Error(errorMsg);
+  }
+
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export async function updateBinStatusApi(id: string, status: BinStatusEnum): Promise<SmartBinRecord> {
+  const res = await authenticatedFetch(`/bins/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ status }),
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({ message: "Failed to update bin status" }));
+    const errorMsg = Array.isArray(errorData.message)
+      ? errorData.message.join(", ")
+      : errorData.message || "Failed to update bin status";
+    throw new Error(errorMsg);
+  }
+
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export async function assignBinOwnerApi(id: string, ownerId: string): Promise<SmartBinRecord> {
+  const res = await authenticatedFetch(`/bins/${id}/assign`, {
+    method: "POST",
+    body: JSON.stringify({ ownerId }),
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({ message: "Failed to assign bin owner" }));
+    const errorMsg = Array.isArray(errorData.message)
+      ? errorData.message.join(", ")
+      : errorData.message || "Failed to assign bin owner";
+    throw new Error(errorMsg);
+  }
+
+  const json = await res.json();
+  return json.data ?? json;
+}
+
+export async function deleteBinApi(id: string): Promise<void> {
+  const res = await authenticatedFetch(`/bins/${id}`, {
+    method: "DELETE",
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({ message: "Failed to delete smart bin" }));
+    const errorMsg = Array.isArray(errorData.message)
+      ? errorData.message.join(", ")
+      : errorData.message || "Failed to delete smart bin";
+    throw new Error(errorMsg);
+  }
+}

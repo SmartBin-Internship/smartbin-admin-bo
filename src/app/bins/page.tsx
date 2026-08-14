@@ -1,5 +1,5 @@
-import SmartBinManagement from "@/components/smartbin/SmartBinManagement";
+import BinsPage from "@/features/bins/BinsPage";
 
-export default function BinsPage() {
-  return <SmartBinManagement />;
+export default function BinsPageRoute() {
+  return <BinsPage />;
 }

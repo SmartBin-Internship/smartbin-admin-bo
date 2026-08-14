@@ -1,0 +1,125 @@
+import { BinStatusEnum, SmartBinRecord } from "@/services/bin.service";
+
+/**
+ * Recomputes the real operational status of a bin from its fill telemetry and threshold settings.
+ * Used when exiting maintenance mode or restoring bin status to prevent suppressing critical/warning alert states.
+ */
+export function recomputeOperationalStatus(bin: SmartBinRecord): BinStatusEnum {
+  if (!bin.status?.status || bin.status.status === BinStatusEnum.OFFLINE || bin.status.fillLevelPct == null) {
+    return BinStatusEnum.OFFLINE;
+  }
+
+  const fillPct = bin.status.fillLevelPct;
+  const critical = bin.criticalThreshold ?? 90;
+  const warning = bin.warningThreshold ?? 80;
+
+  if (fillPct >= critical) {
+    return BinStatusEnum.FULL;
+  }
+  if (fillPct >= warning) {
+    return BinStatusEnum.WARNING;
+  }
+  return BinStatusEnum.AVAILABLE;
+}
+
+export function formatRelativeTime(dateString?: string | null): string {
+  if (!dateString) return "No heartbeat";
+  const date = new Date(dateString);
+  if (isNaN(date.getTime())) return "Unknown";
+
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  const diffSec = Math.floor(diffMs / 1000);
+
+  if (diffSec < 45) return "Just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} min${diffMin > 1 ? "s" : ""} ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr} hr${diffHr > 1 ? "s" : ""} ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay} day${diffDay > 1 ? "s" : ""} ago`;
+}
+
+export function getStatusBadgeStyle(status: string | BinStatusEnum): {
+  label: string;
+  className: string;
+  dotColor: string;
+} {
+  switch (status) {
+    case BinStatusEnum.AVAILABLE:
+    case "Online":
+    case "online":
+      return {
+        label: "Online",
+        className:
+          "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/60",
+        dotColor: "bg-emerald-500",
+      };
+    case BinStatusEnum.WARNING:
+      return {
+        label: "Warning",
+        className:
+          "bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60",
+        dotColor: "bg-amber-500",
+      };
+    case BinStatusEnum.FULL:
+      return {
+        label: "Critical (Full)",
+        className:
+          "bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/60",
+        dotColor: "bg-rose-500 animate-pulse",
+      };
+    case BinStatusEnum.MAINTENANCE:
+    case "Maintenance":
+      return {
+        label: "Maintenance",
+        className:
+          "bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/60",
+        dotColor: "bg-purple-500",
+      };
+    case BinStatusEnum.OFFLINE:
+    case "Offline":
+    default:
+      return {
+        label: "Offline",
+        className:
+          "bg-zinc-100 text-zinc-700 border border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
+        dotColor: "bg-zinc-400",
+      };
+  }
+}
+
+export function getFillLevelColor(fillPct: number): {
+  barClass: string;
+  textClass: string;
+  badgeBg: string;
+} {
+  if (fillPct >= 90) {
+    return {
+      barClass: "bg-rose-500 dark:bg-rose-400",
+      textClass: "text-rose-600 dark:text-rose-400 font-bold",
+      badgeBg: "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300",
+    };
+  }
+  if (fillPct >= 70) {
+    return {
+      barClass: "bg-amber-500 dark:bg-amber-400",
+      textClass: "text-amber-600 dark:text-amber-400 font-bold",
+      badgeBg: "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300",
+    };
+  }
+  return {
+    barClass: "bg-emerald-500 dark:bg-emerald-400",
+    textClass: "text-emerald-600 dark:text-emerald-400 font-medium",
+    badgeBg: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300",
+  };
+}
+
+export function getBatteryIconStyle(pct: number | null | undefined): {
+  colorClass: string;
+} {
+  if (pct == null) return { colorClass: "text-zinc-400" };
+  if (pct <= 20) return { colorClass: "text-rose-500 dark:text-rose-400 font-semibold" };
+  if (pct <= 50) return { colorClass: "text-amber-500 dark:text-amber-400" };
+  return { colorClass: "text-emerald-500 dark:text-emerald-400" };
+}
