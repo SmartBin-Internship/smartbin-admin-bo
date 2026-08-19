@@ -5,25 +5,22 @@ import {
   X,
   Loader2,
   AlertTriangle,
-  Building2,
-  MapPin,
-  Battery,
-  Radio,
-  Clock,
-  Layers,
   Power,
   Trash2,
   UserCheck,
-  CheckCircle2,
 } from "lucide-react";
 import {
   SmartBinRecord,
   BinStatusEnum,
   CreateBinPayload,
   UpdateBinPayload,
+  BatchCreateBinPayload,
+  BatchCreateBinResult,
 } from "@/services/bin.service";
 import { OwnerRecord } from "@/services/owner.service";
 import { formatRelativeTime, getStatusBadgeStyle } from "./binUtils";
+import RegisterBinModal from "./RegisterBinModal";
+import OwnerSelectCombobox from "./OwnerSelectCombobox";
 
 interface BinModalsProps {
   // Modal Visibility
@@ -52,6 +49,10 @@ interface BinModalsProps {
   createFormData: CreateBinPayload;
   setCreateFormData: React.Dispatch<React.SetStateAction<CreateBinPayload>>;
   onCreateSubmit: (e: React.FormEvent) => void;
+  onCreateBatchSubmit?: (
+    payload: BatchCreateBinPayload,
+    onProgress: (current: number, total: number) => void
+  ) => Promise<BatchCreateBinResult | void>;
 
   editFormData: UpdateBinPayload;
   setEditFormData: React.Dispatch<React.SetStateAction<UpdateBinPayload>>;
@@ -94,6 +95,7 @@ export default function BinModals({
   createFormData,
   setCreateFormData,
   onCreateSubmit,
+  onCreateBatchSubmit,
   editFormData,
   setEditFormData,
   onEditSubmit,
@@ -114,183 +116,17 @@ export default function BinModals({
       {/* ------------------------------------------------------------------ */}
       {/* 1. REGISTER NEW BIN MODAL */}
       {/* ------------------------------------------------------------------ */}
-      {isCreateOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-4 dark:border-zinc-800/80">
-              <div className="flex items-center gap-2">
-                <div className="rounded-xl bg-blue-500/10 p-2 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">
-                  <Layers className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-                    Register New Smart Bin
-                  </h3>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                    Provision new LoRaWAN hardware bin telemetry sensor node.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onCloseCreate}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {formError && (
-              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
-                {formError}
-              </div>
-            )}
-
-            <form onSubmit={onCreateSubmit} className="mt-4 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Bin Name / Title <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Bin-HallA-01"
-                    value={createFormData.name}
-                    onChange={(e) =>
-                      setCreateFormData((prev) => ({ ...prev, name: e.target.value }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Device EUI (Hardware Serial) <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. 70B3D57ED0001234"
-                    value={createFormData.deviceEui}
-                    onChange={(e) =>
-                      setCreateFormData((prev) => ({ ...prev, deviceEui: e.target.value }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-mono font-medium text-zinc-900 outline-none focus:border-blue-600 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Assign B2B Owner <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    required
-                    value={createFormData.ownerId}
-                    onChange={(e) =>
-                      setCreateFormData((prev) => ({ ...prev, ownerId: e.target.value }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400"
-                  >
-                    <option value="" disabled>
-                      Select an Owner
-                    </option>
-                    {owners.map((owner) => (
-                      <option key={owner.id} value={owner.id}>
-                        {owner.name} ({owner.email})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Location / Zone Name
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Building A - 2nd Floor"
-                    value={createFormData.locationName || ""}
-                    onChange={(e) =>
-                      setCreateFormData((prev) => ({ ...prev, locationName: e.target.value }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Bin Depth (cm)
-                  </label>
-                  <input
-                    type="number"
-                    min={10}
-                    max={500}
-                    value={createFormData.binDepthCm}
-                    onChange={(e) =>
-                      setCreateFormData((prev) => ({
-                        ...prev,
-                        binDepthCm: Number(e.target.value),
-                      }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Warning / Critical Thresholds (%)
-                  </label>
-                  <div className="mt-1 flex items-center gap-2">
-                    <input
-                      type="number"
-                      placeholder="Warn %"
-                      value={createFormData.warningThreshold}
-                      onChange={(e) =>
-                        setCreateFormData((prev) => ({
-                          ...prev,
-                          warningThreshold: Number(e.target.value),
-                        }))
-                      }
-                      className="w-1/2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-                    />
-                    <input
-                      type="number"
-                      placeholder="Crit %"
-                      value={createFormData.criticalThreshold}
-                      onChange={(e) =>
-                        setCreateFormData((prev) => ({
-                          ...prev,
-                          criticalThreshold: Number(e.target.value),
-                        }))
-                      }
-                      className="w-1/2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
-                <button
-                  type="button"
-                  onClick={onCloseCreate}
-                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-md hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>Register Bin</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <RegisterBinModal
+        isOpen={isCreateOpen}
+        onClose={onCloseCreate}
+        createFormData={createFormData}
+        setCreateFormData={setCreateFormData}
+        onSubmitSingle={onCreateSubmit}
+        onSubmitBatch={onCreateBatchSubmit}
+        owners={owners}
+        submitting={submitting}
+        formError={formError}
+      />
 
       {/* ------------------------------------------------------------------ */}
       {/* 2. EDIT BIN CONFIGURATION MODAL */}
@@ -335,7 +171,7 @@ export default function BinModals({
                     onChange={(e) =>
                       setEditFormData((prev) => ({ ...prev, name: e.target.value }))
                     }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-900 outline-none transition-all focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
                   />
                 </div>
 
@@ -349,7 +185,7 @@ export default function BinModals({
                     onChange={(e) =>
                       setEditFormData((prev) => ({ ...prev, locationName: e.target.value }))
                     }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-900 outline-none transition-all focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
                   />
                 </div>
 
@@ -366,7 +202,7 @@ export default function BinModals({
                         binDepthCm: Number(e.target.value),
                       }))
                     }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-900 outline-none transition-all focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
                   />
                 </div>
 
@@ -383,7 +219,7 @@ export default function BinModals({
                         warningThreshold: Number(e.target.value),
                       }))
                     }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 focus:bg-white dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-900 outline-none transition-all focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
                   />
                 </div>
               </div>
@@ -392,7 +228,7 @@ export default function BinModals({
                 <button
                   type="button"
                   onClick={onCloseEdit}
-                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   Cancel
                 </button>
@@ -541,30 +377,22 @@ export default function BinModals({
               </p>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
                   Target Owner
                 </label>
-                <select
-                  value={targetOwnerId}
-                  onChange={(e) => setTargetOwnerId(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-900 outline-none focus:border-amber-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
-                >
-                  <option value="" disabled>
-                    Select Owner
-                  </option>
-                  {owners.map((owner) => (
-                    <option key={owner.id} value={owner.id}>
-                      {owner.name} ({owner.email})
-                    </option>
-                  ))}
-                </select>
+                <OwnerSelectCombobox
+                  owners={owners}
+                  selectedOwnerId={targetOwnerId || ""}
+                  onSelect={(id) => setTargetOwnerId(id)}
+                  placeholder="Search and select target owner..."
+                />
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
                 <button
                   type="button"
                   onClick={onCloseAssign}
-                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   Cancel
                 </button>
@@ -598,7 +426,7 @@ export default function BinModals({
               <button
                 type="button"
                 onClick={onCloseStatus}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100"
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -617,13 +445,13 @@ export default function BinModals({
                 <select
                   value={targetStatus}
                   onChange={(e) => setTargetStatus(e.target.value as BinStatusEnum)}
-                  className="mt-1 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-900 outline-none focus:border-blue-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 outline-none transition-all focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
                 >
-                  <option value={BinStatusEnum.AVAILABLE}>Available (Online Normal)</option>
-                  <option value={BinStatusEnum.WARNING}>Warning (Attention)</option>
-                  <option value={BinStatusEnum.FULL}>Critical (Full Bin)</option>
-                  <option value={BinStatusEnum.MAINTENANCE}>Maintenance Mode</option>
-                  <option value={BinStatusEnum.OFFLINE}>Offline</option>
+                  <option value={BinStatusEnum.AVAILABLE} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">Available (Online Normal)</option>
+                  <option value={BinStatusEnum.WARNING} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">Warning (Attention)</option>
+                  <option value={BinStatusEnum.FULL} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">Critical (Full Bin)</option>
+                  <option value={BinStatusEnum.MAINTENANCE} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">Maintenance Mode</option>
+                  <option value={BinStatusEnum.OFFLINE} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">Offline</option>
                 </select>
               </div>
 
@@ -631,7 +459,7 @@ export default function BinModals({
                 <button
                   type="button"
                   onClick={onCloseStatus}
-                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   Cancel
                 </button>

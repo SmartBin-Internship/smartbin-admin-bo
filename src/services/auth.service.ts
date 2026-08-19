@@ -3,6 +3,7 @@ import { authenticatedFetch, getApiUrl } from "./api";
 export type AuthUserRole = "ADMIN" | "USER" | "OWNER" | string;
 
 export const AUTH_TOKEN_STORAGE_KEY = "smartbin-auth-token";
+export const REFRESH_TOKEN_STORAGE_KEY = "smartbin-refresh-token";
 export const AUTH_USER_STORAGE_KEY = "smartbin-auth-user";
 export const AUTH_REMEMBER_ME_STORAGE_KEY = "smartbin-auth-remember-me";
 
@@ -75,14 +76,31 @@ export function isAdminRole(role?: string): boolean {
 	return normalized === "ADMIN" || normalized === "SUPER_ADMIN";
 }
 
+export function setAuthTokens(accessToken: string, refreshToken?: string): void {
+	if (typeof window === "undefined") return;
+
+	const isLocalStorage =
+		!!window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ||
+		window.localStorage.getItem(AUTH_REMEMBER_ME_STORAGE_KEY) === "true";
+	const storage = isLocalStorage ? window.localStorage : window.sessionStorage;
+
+	storage.setItem(AUTH_TOKEN_STORAGE_KEY, accessToken);
+	if (refreshToken) {
+		storage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken);
+	}
+	window.dispatchEvent(new Event("auth-change"));
+}
+
 export function logout(): void {
 	if (typeof window === "undefined") {
 		return;
 	}
 
 	window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+	window.localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
 	window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
 	window.sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+	window.sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
 	window.sessionStorage.removeItem(AUTH_USER_STORAGE_KEY);
 	window.localStorage.removeItem(AUTH_REMEMBER_ME_STORAGE_KEY);
 	window.dispatchEvent(new Event("auth-change"));

@@ -63,6 +63,28 @@ export interface CreateBinPayload {
   criticalThreshold?: number;
 }
 
+export interface BatchCreateBinItem {
+  id?: string;
+  name: string;
+  deviceEui: string;
+}
+
+export interface BatchCreateBinPayload {
+  ownerId: string;
+  items: BatchCreateBinItem[];
+  locationName?: string;
+  latitude?: number;
+  longitude?: number;
+  binDepthCm?: number;
+  warningThreshold?: number;
+  criticalThreshold?: number;
+}
+
+export interface BatchCreateBinResult {
+  successful: SmartBinRecord[];
+  failed: { item: BatchCreateBinItem; error: string }[];
+}
+
 export interface UpdateBinPayload {
   ownerId?: string;
   deviceEui?: string;
@@ -130,6 +152,42 @@ export async function createBinApi(payload: CreateBinPayload): Promise<SmartBinR
 
   const json = await res.json();
   return json.data ?? json;
+}
+
+export async function createBinsBatchApi(
+  payload: BatchCreateBinPayload,
+  onProgress?: (current: number, total: number) => void
+): Promise<BatchCreateBinResult> {
+  const successful: SmartBinRecord[] = [];
+  const failed: { item: BatchCreateBinItem; error: string }[] = [];
+  const total = payload.items.length;
+
+  for (let i = 0; i < total; i++) {
+    const item = payload.items[i];
+    onProgress?.(i + 1, total);
+
+    try {
+      const created = await createBinApi({
+        ownerId: payload.ownerId,
+        name: item.name.trim(),
+        deviceEui: item.deviceEui.trim().toUpperCase(),
+        locationName: payload.locationName?.trim() || undefined,
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+        binDepthCm: payload.binDepthCm,
+        warningThreshold: payload.warningThreshold,
+        criticalThreshold: payload.criticalThreshold,
+      });
+      successful.push(created);
+    } catch (err: any) {
+      failed.push({
+        item,
+        error: err.message || `Failed to create bin ${item.name}`,
+      });
+    }
+  }
+
+  return { successful, failed };
 }
 
 export async function updateBinApi(id: string, payload: UpdateBinPayload): Promise<SmartBinRecord> {

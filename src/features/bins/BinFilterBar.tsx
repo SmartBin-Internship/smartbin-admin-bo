@@ -183,11 +183,6 @@ export default function BinFilterBar({
   const ownerOptions: CustomDropdownOption[] = [
     { id: "all", label: "All Owners", icon: SlidersHorizontal },
     { id: "unassigned", label: "Unassigned", icon: UserX },
-    ...owners.map((owner) => ({
-      id: owner.id,
-      label: owner.name,
-      icon: Building2,
-    })),
   ];
 
   const statusOptions: CustomDropdownOption[] = [

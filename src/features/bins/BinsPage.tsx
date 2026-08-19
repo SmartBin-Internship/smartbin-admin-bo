@@ -12,6 +12,7 @@ import {
   fetchBinsApi,
   fetchBinStatsApi,
   createBinApi,
+  createBinsBatchApi,
   updateBinApi,
   updateBinStatusApi,
   assignBinOwnerApi,
@@ -20,6 +21,7 @@ import {
   SmartBinRecord,
   BinStatsRecord,
   CreateBinPayload,
+  BatchCreateBinPayload,
   UpdateBinPayload,
 } from "@/services/bin.service";
 import { fetchOwnersApi, OwnerRecord } from "@/services/owner.service";
@@ -275,10 +277,12 @@ export default function BinsPage() {
   const handleOpenCreateModal = () => {
     setFormError(null);
     setCreateFormData({
-      ownerId: owners.length > 0 ? owners[0].id : "",
+      ownerId: "",
       deviceEui: "",
       name: "",
       locationName: locationFilter !== "all" ? locationFilter : "",
+      latitude: undefined,
+      longitude: undefined,
       binDepthCm: 100,
       warningThreshold: 80,
       criticalThreshold: 90,
@@ -289,26 +293,90 @@ export default function BinsPage() {
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    if (!createFormData.name.trim()) return setFormError("Bin Name is required.");
-    if (!createFormData.deviceEui.trim()) return setFormError("Device EUI is required.");
+
+    const name = createFormData.name.trim();
+    if (!name) return setFormError("Bin Name is required.");
+
+    const rawEui = createFormData.deviceEui.replace(/\s+/g, "").toUpperCase();
+    if (!rawEui) return setFormError("Device EUI is required.");
+    if (!/^[0-9A-F]{16}$/.test(rawEui)) {
+      return setFormError("Device EUI must be a 16-character hexadecimal string (0-9, A-F).");
+    }
+
     if (!createFormData.ownerId) return setFormError("Owner selection is required.");
+
+    const warningThreshold = Number(createFormData.warningThreshold ?? 80);
+    const criticalThreshold = Number(createFormData.criticalThreshold ?? 90);
+    if (warningThreshold >= criticalThreshold) {
+      return setFormError("Warning threshold must be strictly less than Critical threshold.");
+    }
+
+    const latitude =
+      createFormData.latitude !== undefined &&
+      createFormData.latitude !== null &&
+      !isNaN(Number(createFormData.latitude))
+        ? Number(createFormData.latitude)
+        : undefined;
+
+    const longitude =
+      createFormData.longitude !== undefined &&
+      createFormData.longitude !== null &&
+      !isNaN(Number(createFormData.longitude))
+        ? Number(createFormData.longitude)
+        : undefined;
 
     setSubmitting(true);
     try {
       await createBinApi({
         ...createFormData,
-        name: createFormData.name.trim(),
-        deviceEui: createFormData.deviceEui.trim(),
+        name,
+        deviceEui: rawEui,
         locationName: createFormData.locationName?.trim() || undefined,
+        latitude,
+        longitude,
         binDepthCm: Number(createFormData.binDepthCm) || 100,
-        warningThreshold: Number(createFormData.warningThreshold) || 80,
-        criticalThreshold: Number(createFormData.criticalThreshold) || 90,
+        warningThreshold,
+        criticalThreshold,
       });
-      showToast(`Smart Bin "${createFormData.name}" successfully registered!`);
+      showToast(`Smart Bin "${name}" successfully registered!`);
       setIsCreateModalOpen(false);
       await loadData(true);
     } catch (err: any) {
       setFormError(err.message || "Failed to create bin");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateBatchSubmit = async (
+    payload: BatchCreateBinPayload,
+    onProgress: (current: number, total: number) => void
+  ) => {
+    setFormError(null);
+    setSubmitting(true);
+
+    try {
+      const result = await createBinsBatchApi(payload, onProgress);
+      if (result.failed.length === 0) {
+        showToast(
+          `Successfully registered all ${result.successful.length} smart bins!`
+        );
+        setIsCreateModalOpen(false);
+        await loadData(true);
+      } else if (result.successful.length > 0) {
+        showToast(
+          `Registered ${result.successful.length} bins (${result.failed.length} failed)`
+        );
+        setIsCreateModalOpen(false);
+        await loadData(true);
+      } else {
+        const firstError = result.failed[0]?.error || "Failed to register batch";
+        setFormError(firstError);
+      }
+      return result;
+    } catch (err: any) {
+      setFormError(err.message || "Failed to register batch");
+      throw err;
     } finally {
       setSubmitting(false);
     }
@@ -599,7 +667,7 @@ export default function BinsPage() {
             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 active:scale-[0.98] transition-all"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>+ Register Bin</span>
+            <span>Register Bin</span>
           </button>
         </div>
       </div>
@@ -686,6 +754,7 @@ export default function BinsPage() {
         createFormData={createFormData}
         setCreateFormData={setCreateFormData}
         onCreateSubmit={handleCreateSubmit}
+        onCreateBatchSubmit={handleCreateBatchSubmit}
         editFormData={editFormData}
         setEditFormData={setEditFormData}
         onEditSubmit={handleEditSubmit}

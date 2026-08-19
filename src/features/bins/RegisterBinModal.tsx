@@ -1,0 +1,718 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import {
+  X,
+  Loader2,
+  AlertCircle,
+  Cpu,
+  MapPin,
+  SlidersHorizontal,
+  Layers,
+  Plus,
+  Trash2,
+  Wand2,
+  Boxes,
+  Building2,
+} from "lucide-react";
+import {
+  CreateBinPayload,
+  BatchCreateBinItem,
+  BatchCreateBinPayload,
+  BatchCreateBinResult,
+} from "@/services/bin.service";
+import { OwnerRecord } from "@/services/owner.service";
+import OwnerSelectCombobox from "./OwnerSelectCombobox";
+
+interface RegisterBinModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  createFormData: CreateBinPayload;
+  setCreateFormData: React.Dispatch<React.SetStateAction<CreateBinPayload>>;
+  onSubmitSingle: (e: React.FormEvent) => void;
+  onSubmitBatch?: (
+    payload: BatchCreateBinPayload,
+    onProgress: (current: number, total: number) => void
+  ) => Promise<BatchCreateBinResult | void>;
+  owners: OwnerRecord[];
+  submitting: boolean;
+  formError: string | null;
+}
+
+export default function RegisterBinModal({
+  isOpen,
+  onClose,
+  createFormData,
+  setCreateFormData,
+  onSubmitSingle,
+  onSubmitBatch,
+  owners,
+  submitting,
+  formError,
+}: RegisterBinModalProps) {
+  // Quantity of bins to register (default 1)
+  const [binCount, setBinCount] = useState<number>(1);
+
+  // Dynamic bin items list
+  const [binItems, setBinItems] = useState<BatchCreateBinItem[]>([
+    { name: "", deviceEui: "" },
+  ]);
+
+  const [namingPrefix, setNamingPrefix] = useState("");
+  const [showPrefixTool, setShowPrefixTool] = useState(false);
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  const euiRegex = /^[0-9A-Fa-f]{16}$/;
+
+  // Reset state when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setTouched({});
+      setLocalError(null);
+      setBatchProgress(null);
+      setBinCount(1);
+      setBinItems([
+        {
+          name: createFormData.name || "",
+          deviceEui: createFormData.deviceEui || "",
+        },
+      ]);
+    }
+  }, [isOpen]);
+
+  if (!isOpen) return null;
+
+  const handleClose = () => {
+    setTouched({});
+    setLocalError(null);
+    setBatchProgress(null);
+    onClose();
+  };
+
+  const markTouched = (field: string) => {
+    setTouched((prev) => ({ ...prev, [field]: true }));
+  };
+
+  // Adjust bin items when count changes
+  const handleCountChange = (count: number) => {
+    const safeCount = Math.max(1, Math.min(20, count));
+    setBinCount(safeCount);
+
+    setBinItems((prev) => {
+      if (safeCount > prev.length) {
+        const added: BatchCreateBinItem[] = Array.from(
+          { length: safeCount - prev.length },
+          (_, idx) => {
+            const num = prev.length + idx + 1;
+            const padded = num < 10 ? `0${num}` : `${num}`;
+            return {
+              name: namingPrefix ? `${namingPrefix.trim()}-${padded}` : "",
+              deviceEui: "",
+            };
+          }
+        );
+        return [...prev, ...added];
+      } else {
+        return prev.slice(0, safeCount);
+      }
+    });
+  };
+
+  const handleApplyPrefix = () => {
+    if (!namingPrefix.trim()) return;
+    const prefix = namingPrefix.trim();
+    setBinItems((prev) =>
+      prev.map((item, idx) => {
+        const num = idx + 1;
+        const padded = num < 10 ? `0${num}` : `${num}`;
+        return {
+          ...item,
+          name: `${prefix}-${padded}`,
+        };
+      })
+    );
+  };
+
+  const handleUpdateItem = (
+    index: number,
+    field: "name" | "deviceEui",
+    val: string
+  ) => {
+    setBinItems((prev) => {
+      const next = [...prev];
+      if (field === "deviceEui") {
+        next[index] = {
+          ...next[index],
+          deviceEui: val.replace(/\s+/g, "").toUpperCase(),
+        };
+      } else {
+        next[index] = { ...next[index], name: val };
+      }
+      return next;
+    });
+
+    // Also sync 1st item with createFormData for backward-compatibility
+    if (index === 0) {
+      if (field === "name") {
+        setCreateFormData((prev) => ({ ...prev, name: val }));
+      } else {
+        setCreateFormData((prev) => ({
+          ...prev,
+          deviceEui: val.replace(/\s+/g, "").toUpperCase(),
+        }));
+      }
+    }
+  };
+
+  const handleRemoveItem = (index: number) => {
+    if (binItems.length <= 1) return;
+    const updated = binItems.filter((_, idx) => idx !== index);
+    setBinItems(updated);
+    setBinCount(updated.length);
+  };
+
+  const handleAddItem = () => {
+    if (binItems.length >= 20) return;
+    const nextCount = binItems.length + 1;
+    handleCountChange(nextCount);
+  };
+
+  // Validation
+  const isOwnerValid = Boolean(createFormData.ownerId && createFormData.ownerId.length > 0);
+  const warnVal = Number(createFormData.warningThreshold ?? 80);
+  const critVal = Number(createFormData.criticalThreshold ?? 90);
+  const isThresholdValid =
+    !isNaN(warnVal) &&
+    !isNaN(critVal) &&
+    warnVal >= 1 &&
+    critVal <= 100 &&
+    warnVal < critVal;
+
+  const validateAllItems = () => {
+    const euiSet = new Set<string>();
+    for (let i = 0; i < binItems.length; i++) {
+      const item = binItems[i];
+      const nameOk = Boolean(item.name && item.name.trim().length > 0);
+      const cleanEui = (item.deviceEui || "").replace(/\s+/g, "").toUpperCase();
+      const euiOk = Boolean(cleanEui && euiRegex.test(cleanEui));
+      const notDuplicate = !euiSet.has(cleanEui);
+
+      if (cleanEui) euiSet.add(cleanEui);
+      if (!nameOk || !euiOk || !notDuplicate) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  // Submit Handler
+  const handleFormSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+
+    // Validate Owner & Thresholds
+    if (!isOwnerValid) {
+      setTouched((prev) => ({ ...prev, ownerId: true }));
+      return;
+    }
+
+    // Touch all fields
+    const touchedMap: Record<string, boolean> = {
+      ownerId: true,
+      warningThreshold: true,
+      criticalThreshold: true,
+    };
+    binItems.forEach((_, idx) => {
+      touchedMap[`name_${idx}`] = true;
+      touchedMap[`eui_${idx}`] = true;
+    });
+    setTouched(touchedMap);
+
+    if (!validateAllItems()) {
+      setLocalError("Please make sure all bin names and 16-hex Device EUIs are valid and not duplicated.");
+      return;
+    }
+
+    if (binCount === 1) {
+      // Single Bin Submission
+      setCreateFormData((prev) => ({
+        ...prev,
+        name: binItems[0].name.trim(),
+        deviceEui: binItems[0].deviceEui.trim().toUpperCase(),
+      }));
+      onSubmitSingle(e);
+    } else {
+      // Multiple Bins Submission
+      if (onSubmitBatch) {
+        try {
+          const payload: BatchCreateBinPayload = {
+            ownerId: createFormData.ownerId,
+            items: binItems,
+            locationName: createFormData.locationName?.trim() || undefined,
+            binDepthCm: Number(createFormData.binDepthCm) || 100,
+            warningThreshold: warnVal,
+            criticalThreshold: critVal,
+            latitude: createFormData.latitude,
+            longitude: createFormData.longitude,
+          };
+          await onSubmitBatch(payload, (current, total) => {
+            setBatchProgress({ current, total });
+          });
+        } catch (err: any) {
+          setLocalError(err.message || "Failed to register bins");
+        }
+      }
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-3 sm:p-4 backdrop-blur-xs animate-in fade-in duration-200">
+      {/* Modal Card with constrained max-height and fixed layout */}
+      <div className="relative flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl border border-zinc-200/90 bg-white shadow-2xl transition-all dark:border-zinc-800 dark:bg-zinc-950 overflow-hidden">
+        
+        {/* Compact Modal Header */}
+        <div className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-4 py-3 dark:border-zinc-800/80">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500/20 to-indigo-500/20 text-blue-600 dark:text-blue-400 ring-1 ring-blue-500/30">
+              <Layers className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+                Register Smart Bins
+              </h3>
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                Configure telemetry node and assign to B2B organization.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close dialog"
+            className="rounded-lg p-1 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Scrollable Form Body */}
+        <form noValidate onSubmit={handleFormSubmit} className="flex flex-1 flex-col overflow-hidden">
+          
+          <div className="flex-1 overflow-y-auto p-4 space-y-3">
+            
+            {/* Error Banner */}
+            {(formError || localError) && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/90 p-2.5 text-xs text-rose-800 shadow-2xs dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 animate-in fade-in duration-150">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400 mt-0.5" />
+                <div className="flex-1">
+                  <span className="font-semibold">Notice: </span>
+                  <span>{formError || localError}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Progress Indicator */}
+            {batchProgress && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-2.5 text-xs text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="font-semibold text-[11px]">Registering Bins ({batchProgress.current}/{batchProgress.total})...</span>
+                  <span className="font-mono font-bold text-[11px]">
+                    {Math.round((batchProgress.current / batchProgress.total) * 100)}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-blue-200 dark:bg-blue-900">
+                  <div
+                    className="h-full bg-blue-600 transition-all duration-300"
+                    style={{
+                      width: `${(batchProgress.current / batchProgress.total) * 100}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* SECTION 1: OWNER SELECTION */}
+            <div className="rounded-xl border border-zinc-100 bg-zinc-50/60 p-3 dark:border-zinc-800/60 dark:bg-zinc-900/40 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Building2 className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                    Assign B2B Owner <span className="text-rose-500">*</span>
+                  </label>
+                </div>
+                <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                  Organization Account
+                </span>
+              </div>
+
+              <OwnerSelectCombobox
+                owners={owners}
+                selectedOwnerId={createFormData.ownerId || ""}
+                onSelect={(id) => {
+                  setCreateFormData((prev) => ({ ...prev, ownerId: id }));
+                  markTouched("ownerId");
+                }}
+                onBlur={() => markTouched("ownerId")}
+                hasError={Boolean(touched.ownerId && !isOwnerValid)}
+                placeholder="Search and select owner organization..."
+              />
+              {touched.ownerId && !isOwnerValid && (
+                <p className="text-[10px] font-medium text-rose-500 dark:text-rose-400">
+                  Please select an assigned owner organization.
+                </p>
+              )}
+            </div>
+
+            {/* SECTION 2: BIN HARDWARE & QUANTITY */}
+            <div className="rounded-xl border border-zinc-100 bg-zinc-50/60 p-3 dark:border-zinc-800/60 dark:bg-zinc-900/40 space-y-2">
+              <div className="flex items-center justify-between border-b border-zinc-200/50 pb-2 dark:border-zinc-800/60">
+                <div className="flex items-center gap-1.5">
+                  <Cpu className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                    Bin Hardware
+                  </h4>
+                </div>
+
+                {/* Quantity Selector: 1, 2, 3, 5, 10 */}
+                <div className="flex items-center gap-1">
+                  <span className="text-[10px] text-zinc-500 dark:text-zinc-400 mr-0.5">
+                    Count:
+                  </span>
+                  {[1, 2, 3, 5, 10].map((num) => (
+                    <button
+                      key={num}
+                      type="button"
+                      onClick={() => handleCountChange(num)}
+                      className={`rounded-md px-2 py-0.5 text-[11px] font-bold transition-all ${
+                        binCount === num
+                          ? "bg-blue-600 text-white shadow-2xs"
+                          : "bg-white text-zinc-700 border border-zinc-200/80 hover:bg-zinc-100 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                      }`}
+                    >
+                      {num}
+                    </button>
+                  ))}
+                  {binCount > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowPrefixTool((prev) => !prev)}
+                      className="ml-1 inline-flex items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300"
+                      title="Auto-fill bin names with a prefix"
+                    >
+                      <Wand2 className="h-2.5 w-2.5" />
+                      <span>Auto-Name</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Quick Auto-Naming Tool */}
+              {binCount > 1 && showPrefixTool && (
+                <div className="flex items-center gap-1.5 rounded-lg bg-white p-1.5 border border-indigo-200 dark:bg-zinc-900 dark:border-indigo-900/60 animate-in fade-in duration-150">
+                  <Wand2 className="h-3.5 w-3.5 text-indigo-500 shrink-0 ml-1" />
+                  <input
+                    type="text"
+                    value={namingPrefix}
+                    onChange={(e) => setNamingPrefix(e.target.value)}
+                    placeholder="Prefix (e.g. Bin-Sensok)"
+                    className="flex-1 rounded-md border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-indigo-500 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyPrefix}
+                    disabled={!namingPrefix.trim()}
+                    className="rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-40"
+                  >
+                    Apply
+                  </button>
+                </div>
+              )}
+
+              {/* Dynamic Bin Inputs - Fixed max height scroll so size remains stable */}
+              <div className={`space-y-2 ${binCount > 1 ? "max-h-48 overflow-y-auto pr-1" : ""}`}>
+                {binItems.map((item, idx) => {
+                  const cleanEui = (item.deviceEui || "").replace(/\s+/g, "").toUpperCase();
+                  const isEuiValid = Boolean(cleanEui && euiRegex.test(cleanEui));
+                  const isNameValid = Boolean(item.name && item.name.trim().length > 0);
+
+                  const isDuplicateEui =
+                    cleanEui &&
+                    binItems.filter(
+                      (b, bIdx) =>
+                        bIdx !== idx &&
+                        (b.deviceEui || "").replace(/\s+/g, "").toUpperCase() === cleanEui
+                    ).length > 0;
+
+                  const nameTouched = touched[`name_${idx}`];
+                  const euiTouched = touched[`eui_${idx}`];
+
+                  return (
+                    <div
+                      key={idx}
+                      className={`rounded-lg transition-all ${
+                        binCount > 1
+                          ? "bg-white p-2 border border-zinc-200/80 dark:bg-zinc-900 dark:border-zinc-800"
+                          : ""
+                      }`}
+                    >
+                      {binCount > 1 && (
+                        <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-zinc-100 dark:border-zinc-800">
+                          <span className="flex items-center gap-1 text-[11px] font-bold text-zinc-700 dark:text-zinc-300">
+                            <span className="flex h-4 w-4 items-center justify-center rounded bg-blue-100 text-[9px] font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                              #{idx + 1}
+                            </span>
+                            Bin #{idx + 1}
+                          </span>
+                          {binItems.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(idx)}
+                              className="text-zinc-400 hover:text-rose-500 p-0.5 transition-colors"
+                              title="Remove bin"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {/* Bin Name */}
+                        <div>
+                          <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                            Bin Name <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder={binCount > 1 ? `Bin-Unit-0${idx + 1}` : "e.g. Bin-HallA-01"}
+                            value={item.name}
+                            onChange={(e) =>
+                              handleUpdateItem(idx, "name", e.target.value)
+                            }
+                            onBlur={() => markTouched(`name_${idx}`)}
+                            className={`mt-0.5 w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium outline-none transition-all placeholder:text-zinc-400 dark:placeholder:text-zinc-500 ${
+                              nameTouched && !isNameValid
+                                ? "border-rose-500 bg-rose-50/50 text-rose-900 dark:border-rose-500 dark:bg-rose-950/30 dark:text-rose-100"
+                                : "border-zinc-200 bg-white text-zinc-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400"
+                            }`}
+                          />
+                        </div>
+
+                        {/* Device EUI */}
+                        <div>
+                          <div className="flex items-center justify-between">
+                            <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                              Device EUI (16 HEX) <span className="text-rose-500">*</span>
+                            </label>
+                            <span
+                              className={`text-[9px] font-mono px-1 rounded ${
+                                cleanEui.length === 16 && isEuiValid && !isDuplicateEui
+                                  ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400"
+                                  : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                              }`}
+                            >
+                              {cleanEui.length}/16
+                            </span>
+                          </div>
+                          <input
+                            type="text"
+                            required
+                            maxLength={16}
+                            placeholder="70B3D57ED0001234"
+                            value={item.deviceEui}
+                            onChange={(e) =>
+                              handleUpdateItem(idx, "deviceEui", e.target.value)
+                            }
+                            onBlur={() => markTouched(`eui_${idx}`)}
+                            className={`mt-0.5 w-full rounded-lg border px-2.5 py-1.5 text-xs font-mono uppercase font-semibold tracking-wider outline-none transition-all placeholder:text-zinc-400 dark:placeholder:text-zinc-600 ${
+                              (euiTouched && !isEuiValid) || isDuplicateEui
+                                ? "border-rose-500 bg-rose-50/50 text-rose-900 dark:border-rose-500 dark:bg-rose-950/30 dark:text-rose-100"
+                                : "border-zinc-200 bg-white text-zinc-900 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400"
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Quick + Add Bin Button */}
+              {binCount > 1 && binItems.length < 20 && (
+                <button
+                  type="button"
+                  onClick={handleAddItem}
+                  className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-zinc-300 py-1.5 text-[11px] font-semibold text-zinc-600 hover:border-blue-400 hover:bg-blue-50/50 hover:text-blue-600 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-blue-500 transition-all"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Bin #{binItems.length + 1}</span>
+                </button>
+              )}
+            </div>
+
+            {/* SECTION 3: LOCATION & PLACEMENT */}
+            <div className="rounded-xl border border-zinc-100 bg-zinc-50/60 p-3 dark:border-zinc-800/60 dark:bg-zinc-900/40 space-y-1.5">
+              <div className="flex items-center gap-1.5">
+                <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                  Location & Placement
+                </h4>
+              </div>
+
+              <div>
+                <input
+                  type="text"
+                  placeholder="Zone or Building (e.g. Building A - 2nd Floor)"
+                  value={createFormData.locationName || ""}
+                  onChange={(e) =>
+                    setCreateFormData((prev) => ({ ...prev, locationName: e.target.value }))
+                  }
+                  className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 placeholder:text-zinc-400 outline-none transition-all focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                />
+              </div>
+            </div>
+
+            {/* SECTION 4: CALIBRATION & THRESHOLDS */}
+            <div className="rounded-xl border border-zinc-100 bg-zinc-50/60 p-3 dark:border-zinc-800/60 dark:bg-zinc-900/40 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <SlidersHorizontal className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                  Calibration & Alert Levels
+                </h4>
+              </div>
+
+              <div className="grid gap-2 grid-cols-3">
+                {/* Bin Depth */}
+                <div>
+                  <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                    Depth (cm)
+                  </label>
+                  <input
+                    type="number"
+                    min={10}
+                    max={500}
+                    value={createFormData.binDepthCm ?? 100}
+                    onChange={(e) =>
+                      setCreateFormData((prev) => ({
+                        ...prev,
+                        binDepthCm: Number(e.target.value),
+                      }))
+                    }
+                    className="mt-0.5 w-full rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                  />
+                </div>
+
+                {/* Warning Threshold */}
+                <div>
+                  <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                    Warning (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    placeholder="80"
+                    value={createFormData.warningThreshold ?? 80}
+                    onChange={(e) =>
+                      setCreateFormData((prev) => ({
+                        ...prev,
+                        warningThreshold: Number(e.target.value),
+                      }))
+                    }
+                    className="mt-0.5 w-full rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                  />
+                </div>
+
+                {/* Critical Threshold */}
+                <div>
+                  <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                    Critical (%)
+                  </label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={100}
+                    placeholder="90"
+                    value={createFormData.criticalThreshold ?? 90}
+                    onChange={(e) =>
+                      setCreateFormData((prev) => ({
+                        ...prev,
+                        criticalThreshold: Number(e.target.value),
+                      }))
+                    }
+                    className="mt-0.5 w-full rounded-lg border border-zinc-200 bg-white px-2 py-1.5 text-xs font-medium text-zinc-900 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                  />
+                </div>
+              </div>
+
+              {/* Compact Visual Indicator */}
+              <div className="rounded-lg border border-zinc-200/60 bg-white p-1.5 dark:border-zinc-800 dark:bg-zinc-900">
+                <div className="flex items-center justify-between text-[10px] text-zinc-500 dark:text-zinc-400 mb-1">
+                  <span>Threshold Preview:</span>
+                  <span className="font-semibold text-zinc-700 dark:text-zinc-300">
+                    &lt;{warnVal}% Warn | &ge;{critVal}% Crit
+                  </span>
+                </div>
+                <div className="relative flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                  <div
+                    style={{ width: `${Math.min(100, Math.max(0, warnVal))}%` }}
+                    className="h-full bg-emerald-500"
+                  />
+                  <div
+                    style={{
+                      width: `${Math.min(100 - warnVal, Math.max(0, critVal - warnVal))}%`,
+                    }}
+                    className="h-full bg-amber-500"
+                  />
+                  <div
+                    style={{ width: `${Math.max(0, 100 - critVal)}%` }}
+                    className="h-full bg-rose-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          {/* Fixed Modal Footer */}
+          <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-zinc-100 bg-zinc-50/70 px-4 py-3 dark:border-zinc-800/80 dark:bg-zinc-900/40">
+            <button
+              type="button"
+              onClick={handleClose}
+              disabled={submitting}
+              className="rounded-xl border border-zinc-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-zinc-700 transition-colors hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>
+                    {binCount > 1
+                      ? batchProgress
+                        ? `Registering (${batchProgress.current}/${batchProgress.total})...`
+                        : "Registering Bins..."
+                      : "Registering..."}
+                  </span>
+                </>
+              ) : (
+                <>
+                  {binCount > 1 && <Boxes className="h-3.5 w-3.5" />}
+                  <span>{binCount > 1 ? `Register ${binCount} Bins` : "Register Bin"}</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
