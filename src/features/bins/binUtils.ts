@@ -5,7 +5,11 @@ import { BinStatusEnum, SmartBinRecord } from "@/services/bin.service";
  * Used when exiting maintenance mode or restoring bin status to prevent suppressing critical/warning alert states.
  */
 export function recomputeOperationalStatus(bin: SmartBinRecord): BinStatusEnum {
-  if (!bin.status?.status || bin.status.status === BinStatusEnum.OFFLINE || bin.status.fillLevelPct == null) {
+  if (
+    !bin.status?.status ||
+    bin.status.status === BinStatusEnum.OFFLINE ||
+    bin.status.fillLevelPct == null
+  ) {
     return BinStatusEnum.OFFLINE;
   }
 
@@ -98,20 +102,23 @@ export function getFillLevelColor(fillPct: number): {
     return {
       barClass: "bg-rose-500 dark:bg-rose-400",
       textClass: "text-rose-600 dark:text-rose-400 font-bold",
-      badgeBg: "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300",
+      badgeBg:
+        "bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300",
     };
   }
   if (fillPct >= 70) {
     return {
       barClass: "bg-amber-500 dark:bg-amber-400",
       textClass: "text-amber-600 dark:text-amber-400 font-bold",
-      badgeBg: "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300",
+      badgeBg:
+        "bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300",
     };
   }
   return {
     barClass: "bg-emerald-500 dark:bg-emerald-400",
     textClass: "text-emerald-600 dark:text-emerald-400 font-medium",
-    badgeBg: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300",
+    badgeBg:
+      "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300",
   };
 }
 
@@ -119,7 +126,8 @@ export function getBatteryIconStyle(pct: number | null | undefined): {
   colorClass: string;
 } {
   if (pct == null) return { colorClass: "text-zinc-400" };
-  if (pct <= 20) return { colorClass: "text-rose-500 dark:text-rose-400 font-semibold" };
+  if (pct <= 20)
+    return { colorClass: "text-rose-500 dark:text-rose-400 font-semibold" };
   if (pct <= 50) return { colorClass: "text-amber-500 dark:text-amber-400" };
   return { colorClass: "text-emerald-500 dark:text-emerald-400" };
 }

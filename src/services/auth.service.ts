@@ -8,205 +8,236 @@ export const AUTH_USER_STORAGE_KEY = "smartbin-auth-user";
 export const AUTH_REMEMBER_ME_STORAGE_KEY = "smartbin-auth-remember-me";
 
 export interface LoginCredentials {
-	email: string;
-	password: string;
+  email: string;
+  password: string;
 }
 
 export interface AuthUser {
-	id: string;
-	name: string;
-	email: string;
-	role: AuthUserRole;
+  id: string;
+  name: string;
+  email: string;
+  role: AuthUserRole;
 }
 
 export interface LoginResponse {
-	accessToken: string;
-	user: AuthUser;
+  accessToken: string;
+  user: AuthUser;
 }
 
 interface ErrorResponse {
-	message?: string | string[];
+  message?: string | string[];
 }
 
-export async function login(credentials: LoginCredentials): Promise<LoginResponse> {
-	const response = await fetch(getApiUrl("/auth/login"), {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify(credentials),
-	});
+export async function login(
+  credentials: LoginCredentials,
+): Promise<LoginResponse> {
+  const response = await fetch(getApiUrl("/auth/login"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(credentials),
+  });
 
-	const payload = (await response.json().catch(() => null)) as LoginResponse | ErrorResponse | null;
+  const payload = (await response.json().catch(() => null)) as
+    LoginResponse | ErrorResponse | null;
 
-	if (!response.ok) {
-		const message =
-			payload && "message" in payload
-				? Array.isArray(payload.message)
-					? payload.message[0]
-					: payload.message
-				: "Unable to sign in";
+  if (!response.ok) {
+    const message =
+      payload && "message" in payload
+        ? Array.isArray(payload.message)
+          ? payload.message[0]
+          : payload.message
+        : "Unable to sign in";
 
-		throw new Error(message ?? "Unable to sign in");
-	}
+    throw new Error(message ?? "Unable to sign in");
+  }
 
-	const data = (payload && typeof payload === "object" && "data" in payload) ? payload.data : payload;
-	return data as LoginResponse;
+  const data =
+    payload && typeof payload === "object" && "data" in payload
+      ? payload.data
+      : payload;
+  return data as LoginResponse;
 }
 
 export function getStoredToken(): string | null {
-	if (typeof window === "undefined") return null;
-	return window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ?? window.sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+  if (typeof window === "undefined") return null;
+  return (
+    window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ??
+    window.sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY)
+  );
 }
 
 export function getStoredUser(): AuthUser | null {
-	if (typeof window === "undefined") return null;
-	const raw = window.localStorage.getItem(AUTH_USER_STORAGE_KEY) ?? window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY);
-	if (!raw) return null;
-	try {
-		return JSON.parse(raw) as AuthUser;
-	} catch {
-		return null;
-	}
+  if (typeof window === "undefined") return null;
+  const raw =
+    window.localStorage.getItem(AUTH_USER_STORAGE_KEY) ??
+    window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as AuthUser;
+  } catch {
+    return null;
+  }
 }
 
 export function isAdminRole(role?: string): boolean {
-	if (!role) return false;
-	const normalized = role.trim().toUpperCase();
-	return normalized === "ADMIN" || normalized === "SUPER_ADMIN";
+  if (!role) return false;
+  const normalized = role.trim().toUpperCase();
+  return normalized === "ADMIN" || normalized === "SUPER_ADMIN";
 }
 
-export function setAuthTokens(accessToken: string, refreshToken?: string): void {
-	if (typeof window === "undefined") return;
+export function setAuthTokens(
+  accessToken: string,
+  refreshToken?: string,
+): void {
+  if (typeof window === "undefined") return;
 
-	const isLocalStorage =
-		!!window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ||
-		window.localStorage.getItem(AUTH_REMEMBER_ME_STORAGE_KEY) === "true";
-	const storage = isLocalStorage ? window.localStorage : window.sessionStorage;
+  const isLocalStorage =
+    !!window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ||
+    window.localStorage.getItem(AUTH_REMEMBER_ME_STORAGE_KEY) === "true";
+  const storage = isLocalStorage ? window.localStorage : window.sessionStorage;
 
-	storage.setItem(AUTH_TOKEN_STORAGE_KEY, accessToken);
-	if (refreshToken) {
-		storage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken);
-	}
-	window.dispatchEvent(new Event("auth-change"));
+  storage.setItem(AUTH_TOKEN_STORAGE_KEY, accessToken);
+  if (refreshToken) {
+    storage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken);
+  }
+  window.dispatchEvent(new Event("auth-change"));
 }
 
 export function logout(): void {
-	if (typeof window === "undefined") {
-		return;
-	}
+  if (typeof window === "undefined") {
+    return;
+  }
 
-	window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-	window.localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
-	window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
-	window.sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
-	window.sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
-	window.sessionStorage.removeItem(AUTH_USER_STORAGE_KEY);
-	window.localStorage.removeItem(AUTH_REMEMBER_ME_STORAGE_KEY);
-	window.dispatchEvent(new Event("auth-change"));
+  window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  window.localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+  window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+  window.sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+  window.sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
+  window.sessionStorage.removeItem(AUTH_USER_STORAGE_KEY);
+  window.localStorage.removeItem(AUTH_REMEMBER_ME_STORAGE_KEY);
+  window.dispatchEvent(new Event("auth-change"));
 }
 
-export function updateStoredUser(updatedFields: Partial<AuthUser>): AuthUser | null {
-	if (typeof window === "undefined") return null;
+export function updateStoredUser(
+  updatedFields: Partial<AuthUser>,
+): AuthUser | null {
+  if (typeof window === "undefined") return null;
 
-	const current = getStoredUser() || { id: "", name: "", email: "", role: "ADMIN" };
-	const newUser: AuthUser = { ...current, ...updatedFields };
-	const jsonStr = JSON.stringify(newUser);
+  const current = getStoredUser() || {
+    id: "",
+    name: "",
+    email: "",
+    role: "ADMIN",
+  };
+  const newUser: AuthUser = { ...current, ...updatedFields };
+  const jsonStr = JSON.stringify(newUser);
 
-	if (window.localStorage.getItem(AUTH_USER_STORAGE_KEY)) {
-		window.localStorage.setItem(AUTH_USER_STORAGE_KEY, jsonStr);
-	}
-	if (window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY)) {
-		window.sessionStorage.setItem(AUTH_USER_STORAGE_KEY, jsonStr);
-	}
-	if (!window.localStorage.getItem(AUTH_USER_STORAGE_KEY) && !window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY)) {
-		window.localStorage.setItem(AUTH_USER_STORAGE_KEY, jsonStr);
-	}
+  if (window.localStorage.getItem(AUTH_USER_STORAGE_KEY)) {
+    window.localStorage.setItem(AUTH_USER_STORAGE_KEY, jsonStr);
+  }
+  if (window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY)) {
+    window.sessionStorage.setItem(AUTH_USER_STORAGE_KEY, jsonStr);
+  }
+  if (
+    !window.localStorage.getItem(AUTH_USER_STORAGE_KEY) &&
+    !window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY)
+  ) {
+    window.localStorage.setItem(AUTH_USER_STORAGE_KEY, jsonStr);
+  }
 
-	window.dispatchEvent(new Event("auth-change"));
-	return newUser;
+  window.dispatchEvent(new Event("auth-change"));
+  return newUser;
 }
 
 export interface ProfileDataInput {
-	name?: string;
-	email?: string;
-	phone?: string;
-	location?: string;
-	avatar_url?: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+  avatar_url?: string;
 }
 
-export async function updateProfileService(data: ProfileDataInput): Promise<AuthUser> {
-	const response = await authenticatedFetch("/users/profile", {
-		method: "PATCH",
-		body: JSON.stringify(data),
-	});
+export async function updateProfileService(
+  data: ProfileDataInput,
+): Promise<AuthUser> {
+  const response = await authenticatedFetch("/users/profile", {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
 
-	const json = await response.json().catch(() => null);
+  const json = await response.json().catch(() => null);
 
-	if (!response.ok) {
-		const message =
-			json && typeof json === "object" && "message" in json
-				? Array.isArray(json.message)
-					? json.message[0]
-					: json.message
-				: "Failed to update profile";
+  if (!response.ok) {
+    const message =
+      json && typeof json === "object" && "message" in json
+        ? Array.isArray(json.message)
+          ? json.message[0]
+          : json.message
+        : "Failed to update profile";
 
-		throw new Error(message ?? "Failed to update profile");
-	}
+    throw new Error(message ?? "Failed to update profile");
+  }
 
-	const updated = (json?.data ?? json) as AuthUser;
-	
-	if (updated && (updated.name || updated.email)) {
-		updateStoredUser(updated);
-	} else if (data.name || data.email) {
-		updateStoredUser({ name: data.name, email: data.email });
-	}
+  const updated = (json?.data ?? json) as AuthUser;
 
-	return updated;
+  if (updated && (updated.name || updated.email)) {
+    updateStoredUser(updated);
+  } else if (data.name || data.email) {
+    updateStoredUser({ name: data.name, email: data.email });
+  }
+
+  return updated;
 }
 
-export async function fetchProfileService(): Promise<(AuthUser & { phone?: string; location?: string }) | null> {
-	const response = await authenticatedFetch("/users/profile");
-	if (!response.ok) return null;
+export async function fetchProfileService(): Promise<
+  (AuthUser & { phone?: string; location?: string }) | null
+> {
+  const response = await authenticatedFetch("/users/profile");
+  if (!response.ok) return null;
 
-	const json = await response.json().catch(() => null);
-	const data = (json?.data ?? json) as (AuthUser & { phone?: string; location?: string }) | null;
+  const json = await response.json().catch(() => null);
+  const data = (json?.data ?? json) as
+    (AuthUser & { phone?: string; location?: string }) | null;
 
-	if (data && (data.name || data.email)) {
-		updateStoredUser(data);
-	}
+  if (data && (data.name || data.email)) {
+    updateStoredUser(data);
+  }
 
-	return data;
+  return data;
 }
 
 export interface ChangePasswordInput {
-	currentPassword?: string;
-	newPassword: string;
+  currentPassword?: string;
+  newPassword: string;
 }
 
-export async function changePasswordService(data: ChangePasswordInput): Promise<{ message: string }> {
-	const body = {
-		currentPassword: data.currentPassword,
-		newPassword: data.newPassword,
-	};
+export async function changePasswordService(
+  data: ChangePasswordInput,
+): Promise<{ message: string }> {
+  const body = {
+    currentPassword: data.currentPassword,
+    newPassword: data.newPassword,
+  };
 
-	const response = await authenticatedFetch("/users/change-password", {
-		method: "PATCH",
-		body: JSON.stringify(body),
-	});
+  const response = await authenticatedFetch("/users/change-password", {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
 
-	const json = await response.json().catch(() => null);
+  const json = await response.json().catch(() => null);
 
-	if (!response.ok) {
-		const message =
-			json && typeof json === "object" && "message" in json
-				? Array.isArray(json.message)
-					? json.message[0]
-					: json.message
-				: "Failed to update password";
+  if (!response.ok) {
+    const message =
+      json && typeof json === "object" && "message" in json
+        ? Array.isArray(json.message)
+          ? json.message[0]
+          : json.message
+        : "Failed to update password";
 
-		throw new Error(message ?? "Failed to update password");
-	}
+    throw new Error(message ?? "Failed to update password");
+  }
 
-	return (json?.data ?? json) as { message: string };
+  return (json?.data ?? json) as { message: string };
 }

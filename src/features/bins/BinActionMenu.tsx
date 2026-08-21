@@ -124,7 +124,9 @@ export default function BinActionMenu({
               className="flex w-full items-center gap-2.5 px-3 py-2 text-xs font-medium text-amber-700 hover:bg-amber-50 hover:text-amber-900 dark:text-amber-400 dark:hover:bg-amber-950/40 transition-colors"
             >
               <Power className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span>{isMaintenance ? "Exit Maintenance" : "Toggle Maintenance Mode"}</span>
+              <span>
+                {isMaintenance ? "Exit Maintenance" : "Toggle Maintenance Mode"}
+              </span>
             </button>
           </div>
 

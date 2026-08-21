@@ -29,11 +29,12 @@ export default function SearchBar({
   ariaLabel = "Search input",
 }: SearchBarProps) {
   const internalRef = useRef<HTMLInputElement>(null);
-  const refToUse = (inputRef as React.RefObject<HTMLInputElement>) || internalRef;
+  const refToUse =
+    (inputRef as React.RefObject<HTMLInputElement>) || internalRef;
 
   const handleClear = () => {
     onChange("");
-    if (refToUse && 'current' in refToUse && refToUse.current) {
+    if (refToUse && "current" in refToUse && refToUse.current) {
       refToUse.current.focus();
     }
   };
@@ -88,7 +89,9 @@ export default function SearchBar({
       />
 
       {/* Clear 'X' Button or Keyboard Shortcut Hint */}
-      <div className={`absolute top-1/2 -translate-y-1/2 flex items-center gap-1.5 ${clearIconSizes[size]}`}>
+      <div
+        className={`absolute top-1/2 -translate-y-1/2 flex items-center gap-1.5 ${clearIconSizes[size]}`}
+      >
         {value ? (
           <button
             type="button"

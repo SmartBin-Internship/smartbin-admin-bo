@@ -28,14 +28,18 @@ export interface CollectorRecord {
   createdAt: string;
 }
 
-export async function createCollectorApi(payload: CreateCollectorPayload): Promise<CollectorRecord> {
+export async function createCollectorApi(
+  payload: CreateCollectorPayload,
+): Promise<CollectorRecord> {
   const res = await authenticatedFetch("/collectors", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to create collector" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to create collector" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to create collector";
@@ -46,7 +50,10 @@ export async function createCollectorApi(payload: CreateCollectorPayload): Promi
   return json.data ?? json;
 }
 
-export async function fetchCollectorsApi(search?: string, isActive?: boolean): Promise<CollectorRecord[]> {
+export async function fetchCollectorsApi(
+  search?: string,
+  isActive?: boolean,
+): Promise<CollectorRecord[]> {
   const params = new URLSearchParams();
   if (search) params.append("search", search);
   if (isActive !== undefined) params.append("isActive", String(isActive));
@@ -62,14 +69,19 @@ export async function fetchCollectorsApi(search?: string, isActive?: boolean): P
   return json.data ?? json;
 }
 
-export async function updateCollectorApi(id: string, payload: UpdateCollectorPayload): Promise<CollectorRecord> {
+export async function updateCollectorApi(
+  id: string,
+  payload: UpdateCollectorPayload,
+): Promise<CollectorRecord> {
   const res = await authenticatedFetch(`/collectors/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to update collector" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to update collector" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to update collector";
@@ -80,13 +92,17 @@ export async function updateCollectorApi(id: string, payload: UpdateCollectorPay
   return json.data ?? json;
 }
 
-export async function deleteCollectorApi(id: string): Promise<{ success: boolean; message?: string }> {
+export async function deleteCollectorApi(
+  id: string,
+): Promise<{ success: boolean; message?: string }> {
   const res = await authenticatedFetch(`/collectors/${id}`, {
     method: "DELETE",
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to delete collector" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to delete collector" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to delete collector";

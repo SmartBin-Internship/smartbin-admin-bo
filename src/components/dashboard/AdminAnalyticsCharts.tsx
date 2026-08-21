@@ -54,12 +54,17 @@ export default function AdminAnalyticsCharts({
   const growthData = analytics.platformGrowth || [];
 
   // Compute scale boundaries dynamically with fallbacks
-  const peakThroughput = trafficData.length > 0 ? Math.max(...trafficData.map((d) => d.packets)) : 0;
+  const peakThroughput =
+    trafficData.length > 0 ? Math.max(...trafficData.map((d) => d.packets)) : 0;
   const maxPackets = Math.max(peakThroughput, 5000);
-  const maxDevices = growthData.length > 0 ? Math.max(...growthData.map((d) => d.devices), 40) : 40;
+  const maxDevices =
+    growthData.length > 0
+      ? Math.max(...growthData.map((d) => d.devices), 40)
+      : 40;
 
   // Ensure there are at least two telemetry points to construct the SVG line chart
-  const hasEnoughTelemetry = Array.isArray(trafficData) && trafficData.length >= 2;
+  const hasEnoughTelemetry =
+    Array.isArray(trafficData) && trafficData.length >= 2;
   const svgWidth = 500;
   const svgHeight = 160;
 
@@ -73,7 +78,10 @@ export default function AdminAnalyticsCharts({
       return `${x},${y}`;
     });
 
-    pathD = `M 0,${svgHeight} L ${points[0]} ` + points.map((p) => `L ${p}`).join(" ") + ` L ${svgWidth},${svgHeight} Z`;
+    pathD =
+      `M 0,${svgHeight} L ${points[0]} ` +
+      points.map((p) => `L ${p}`).join(" ") +
+      ` L ${svgWidth},${svgHeight} Z`;
     lineD = `M ${points[0]} ` + points.map((p) => `L ${p}`).join(" ");
   }
 
@@ -92,7 +100,13 @@ export default function AdminAnalyticsCharts({
                   Network Telemetry Volume
                 </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                  Packets processed across Phnom Penh grid ({dateRange === "today" ? "24h" : dateRange === "30d" ? "30 Days" : "7 Days"})
+                  Packets processed across Phnom Penh grid (
+                  {dateRange === "today"
+                    ? "24h"
+                    : dateRange === "30d"
+                      ? "30 Days"
+                      : "7 Days"}
+                  )
                 </p>
               </div>
             </div>
@@ -112,7 +126,13 @@ export default function AdminAnalyticsCharts({
                 preserveAspectRatio="none"
               >
                 <defs>
-                  <linearGradient id="telemetryGradient" x1="0" y1="0" x2="0" y2="1">
+                  <linearGradient
+                    id="telemetryGradient"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
                     <stop offset="0%" stopColor="#0284c7" stopOpacity="0.35" />
                     <stop offset="100%" stopColor="#0284c7" stopOpacity="0.0" />
                   </linearGradient>
@@ -149,7 +169,10 @@ export default function AdminAnalyticsCharts({
                 {/* Data Points */}
                 {trafficData.map((d, index) => {
                   const x = (index / (trafficData.length - 1)) * svgWidth;
-                  const y = svgHeight - (d.packets / maxPackets) * (svgHeight - 20) - 10;
+                  const y =
+                    svgHeight -
+                    (d.packets / maxPackets) * (svgHeight - 20) -
+                    10;
                   const isHovered = activeHoverIndex === index;
 
                   return (
@@ -169,22 +192,27 @@ export default function AdminAnalyticsCharts({
               </svg>
 
               {/* Hover Tooltip Overlay */}
-              {activeHoverIndex !== null && activeHoverIndex < trafficData.length && (
-                <div
-                  className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-xl bg-zinc-900 px-3 py-1.5 text-xs text-white shadow-xl dark:bg-zinc-100 dark:text-zinc-900 pointer-events-none transition-opacity"
-                  style={{
-                    left: `${(activeHoverIndex / Math.max(1, trafficData.length - 1)) * 100}%`,
-                  }}
-                >
-                  <p className="font-bold">{trafficData[activeHoverIndex].time}</p>
-                  <p className="text-[11px] text-sky-400 dark:text-sky-600">
-                    {trafficData[activeHoverIndex].packets.toLocaleString()} telemetry packets
-                  </p>
-                  <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
-                    Gateway Load: {trafficData[activeHoverIndex].gatewayLoadPct}%
-                  </p>
-                </div>
-              )}
+              {activeHoverIndex !== null &&
+                activeHoverIndex < trafficData.length && (
+                  <div
+                    className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-xl bg-zinc-900 px-3 py-1.5 text-xs text-white shadow-xl dark:bg-zinc-100 dark:text-zinc-900 pointer-events-none transition-opacity"
+                    style={{
+                      left: `${(activeHoverIndex / Math.max(1, trafficData.length - 1)) * 100}%`,
+                    }}
+                  >
+                    <p className="font-bold">
+                      {trafficData[activeHoverIndex].time}
+                    </p>
+                    <p className="text-[11px] text-sky-400 dark:text-sky-600">
+                      {trafficData[activeHoverIndex].packets.toLocaleString()}{" "}
+                      telemetry packets
+                    </p>
+                    <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                      Gateway Load:{" "}
+                      {trafficData[activeHoverIndex].gatewayLoadPct}%
+                    </p>
+                  </div>
+                )}
             </div>
           ) : (
             <div className="mt-6 flex h-44 items-center justify-center rounded-2xl bg-zinc-50/50 text-xs text-zinc-400 dark:bg-zinc-800/30">
@@ -249,11 +277,20 @@ export default function AdminAnalyticsCharts({
           {growthData.length > 0 ? (
             <div className="mt-6 grid grid-cols-6 items-end gap-3 h-44 pb-2 border-b border-zinc-100 dark:border-zinc-800">
               {growthData.map((item) => {
-                const deviceHeightPct = Math.max(12, (item.devices / maxDevices) * 100);
-                const ownerHeightPct = Math.max(8, (item.owners / maxDevices) * 100);
+                const deviceHeightPct = Math.max(
+                  12,
+                  (item.devices / maxDevices) * 100,
+                );
+                const ownerHeightPct = Math.max(
+                  8,
+                  (item.owners / maxDevices) * 100,
+                );
 
                 return (
-                  <div key={item.month} className="group flex flex-col items-center gap-1.5 h-full justify-end">
+                  <div
+                    key={item.month}
+                    className="group flex flex-col items-center gap-1.5 h-full justify-end"
+                  >
                     <div className="flex items-end gap-1 w-full justify-center h-full">
                       {/* Owner Bar */}
                       <div
@@ -286,8 +323,14 @@ export default function AdminAnalyticsCharts({
           <span>
             Current Scale:{" "}
             <strong className="text-zinc-900 dark:text-white">
-              {growthData.length > 0 ? growthData[growthData.length - 1]?.devices || 0 : 0} Devices /{" "}
-              {growthData.length > 0 ? growthData[growthData.length - 1]?.owners || 0 : 0} Owners
+              {growthData.length > 0
+                ? growthData[growthData.length - 1]?.devices || 0
+                : 0}{" "}
+              Devices /{" "}
+              {growthData.length > 0
+                ? growthData[growthData.length - 1]?.owners || 0
+                : 0}{" "}
+              Owners
             </strong>
           </span>
           <span className="text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-1">

@@ -23,6 +23,11 @@ import {
   ShieldCheck,
   LogOut,
   ChevronsUpDown,
+  Package,
+  Newspaper,
+  CircleHelp,
+  Images,
+  ChevronDown,
 } from "lucide-react";
 
 interface SidebarProps {
@@ -38,7 +43,39 @@ const navItems = [
   { name: "System Alerts", href: "/alerts", icon: AlertTriangle },
   { name: "Analytics & Reports", href: "/reports", icon: BarChart3 },
   { name: "Activity Logs", href: "/collection-history", icon: FileText },
-  { name: "CMS", href: "/cms", icon: FileText },
+  {
+    name: "CMS Management",
+    href: "/cms",
+    icon: FileText,
+
+    children: [
+      {
+        name: "Website Content",
+        href: "/cms/content",
+        icon: FileText,
+      },
+      {
+        name: "Products",
+        href: "/cms/products",
+        icon: Package,
+      },
+      {
+        name: "News & Announcements",
+        href: "/cms/news-announcements",
+        icon: Newspaper,
+      },
+      {
+        name: "FAQ",
+        href: "/cms/faqs",
+        icon: CircleHelp,
+      },
+      {
+        name: "Media",
+        href: "/cms/media",
+        icon: Images,
+      },
+    ],
+  },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
@@ -47,6 +84,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const router = useRouter();
   const isExpanded = isOpen;
   const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [isCmsOpen, setIsCmsOpen] = useState(true);
   const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
 
   useEffect(() => {
@@ -71,6 +109,12 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     setShowProfileMenu(false);
     handleMobileNavClick();
     router.push(`/profile?tab=${tab}`);
+  };
+
+  const handleNavigationClick = () => {
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      onClose();
+    }
   };
 
   const handleSignOut = () => {
@@ -98,16 +142,29 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
         }`}
       >
         {/* Sidebar Header */}
-        <div className={`flex h-16 items-center border-b border-zinc-150 dark:border-zinc-900 ${isExpanded ? "justify-between px-6" : "justify-center px-3 lg:px-4"}`}>
-          <Link href="/dashboard" className="flex items-center gap-2" onClick={handleMobileNavClick}>
+        <div
+          className={`flex h-16 items-center border-b border-zinc-150 dark:border-zinc-900 ${isExpanded ? "justify-between px-6" : "justify-center px-3 lg:px-4"}`}
+        >
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-2"
+            onClick={handleMobileNavClick}
+          >
             <div className="flex h-9 w-9 items-center justify-center">
-              <Image src={LogoImg} alt="logo" width={100} height={100} 
-                className="w-full h-full object-contain" 
+              <Image
+                src={LogoImg}
+                alt="logo"
+                width={100}
+                height={100}
+                className="w-full h-full object-contain"
                 priority={true}
-                />
+              />
             </div>
-            <span className={`text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50 ${isExpanded ? "block" : "hidden"}`}>
-              SmartBin <span className="text-blue-600 dark:text-blue-500">Admin</span>
+            <span
+              className={`text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-50 ${isExpanded ? "block" : "hidden"}`}
+            >
+              SmartBin{" "}
+              <span className="text-blue-600 dark:text-blue-500">Admin</span>
             </span>
           </Link>
           <button
@@ -121,7 +178,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
         {/* Sidebar Navigation */}
         <nav className="flex-1 overflow-y-auto px-4 py-4 space-y-1 scrollbar-thin">
-          <div className={`pb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 ${isExpanded ? "px-2" : "hidden lg:block lg:px-2"}`}>
+          <div
+            className={`pb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 ${isExpanded ? "px-2" : "hidden lg:block lg:px-2"}`}
+          >
             Menu
           </div>
           {navItems.map((item) => {
@@ -130,6 +189,108 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               (item.href === "/users" &&
                 (pathname === "/owners" || pathname === "/collectors"));
             const Icon = item.icon;
+
+            // CMS Management Dropdown
+            if (item.name === "CMS Management" && item.children) {
+              const isCmsActive =
+                pathname === "/cms" || pathname.startsWith("/cms/");
+              const handleCmsClick = () => {
+                if (isExpanded) {
+                  setIsCmsOpen((prev) => !prev);
+                  return;
+                }
+
+                handleMobileNavClick();
+                router.push("/cms");
+              };
+
+              return (
+                <div key={item.href} className="space-y-1">
+                  {/* CMS Parent */}
+                  <button
+                    type="button"
+                    onClick={handleCmsClick}
+                    aria-label={
+                      isExpanded ? "Toggle CMS menu" : "Go to CMS management"
+                    }
+                    className={`group relative flex w-full items-center rounded-xl py-2.5 text-sm font-medium transition-all duration-200 ease-out active:scale-[0.98] ${
+                      isCmsActive
+                        ? "bg-blue-50/90 text-blue-600 font-semibold dark:bg-blue-950/40 dark:text-blue-400"
+                        : "text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100"
+                    } ${
+                      isExpanded
+                        ? "gap-3 px-3.5 justify-start"
+                        : "justify-center px-2 lg:px-3"
+                    }`}
+                  >
+                    {/* Active Left Indicator */}
+                    <span
+                      className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-blue-600 dark:bg-blue-400 transition-all duration-300 ${
+                        isCmsActive
+                          ? "opacity-100 scale-y-100"
+                          : "opacity-0 scale-y-50"
+                      }`}
+                    />
+
+                    <Icon
+                      className={`h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110 ${
+                        isCmsActive
+                          ? "text-blue-600 dark:text-blue-400"
+                          : "text-zinc-400 group-hover:text-zinc-700 dark:text-zinc-500 dark:group-hover:text-zinc-200"
+                      }`}
+                    />
+
+                    {isExpanded && (
+                      <>
+                        <span className="flex-1 text-left">{item.name}</span>
+
+                        <ChevronDown
+                          className={`h-4 w-4 transition-transform duration-200 ${
+                            isCmsOpen ? "rotate-180" : ""
+                          }`}
+                        />
+                      </>
+                    )}
+                  </button>
+
+                  {/* CMS Sub Menu */}
+                  {isExpanded && isCmsOpen && (
+                    <div className="ml-5 space-y-1 border-l border-zinc-200 pl-4 dark:border-zinc-800">
+                      {item.children.map((child) => {
+                        const ChildIcon = child.icon;
+
+                        const childActive =
+                          pathname === child.href ||
+                          pathname.startsWith(`${child.href}/`);
+
+                        return (
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            onClick={handleNavigationClick}
+                            className={`group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-200 ${
+                              childActive
+                                ? "bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400"
+                                : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-500 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
+                            }`}
+                          >
+                            <ChildIcon
+                              className={`h-4 w-4 shrink-0 ${
+                                childActive
+                                  ? "text-blue-600 dark:text-blue-400"
+                                  : "text-zinc-400 dark:text-zinc-500"
+                              }`}
+                            />
+
+                            <span>{child.name}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            }
 
             return (
               <Link
@@ -145,7 +306,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 {/* Active Left Pill Indicator */}
                 <span
                   className={`absolute left-0 top-1/2 -translate-y-1/2 h-5 w-1 rounded-r-full bg-blue-600 dark:bg-blue-400 transition-all duration-300 ease-out ${
-                    isActive ? "opacity-100 scale-y-100" : "opacity-0 scale-y-50"
+                    isActive
+                      ? "opacity-100 scale-y-100"
+                      : "opacity-0 scale-y-50"
                   }`}
                 />
                 <Icon
@@ -258,7 +421,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-bold text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900">
                 {user?.name ? user.name.charAt(0).toUpperCase() : "A"}
               </div>
-              <div className={`flex-1 min-w-0 ${isExpanded ? "block" : "hidden"}`}>
+              <div
+                className={`flex-1 min-w-0 ${isExpanded ? "block" : "hidden"}`}
+              >
                 <p className="truncate text-xs font-bold text-zinc-900 dark:text-zinc-100">
                   {user?.name || "Admin User"}
                 </p>

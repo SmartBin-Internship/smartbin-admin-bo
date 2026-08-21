@@ -51,7 +51,7 @@ interface BinModalsProps {
   onCreateSubmit: (e: React.FormEvent) => void;
   onCreateBatchSubmit?: (
     payload: BatchCreateBinPayload,
-    onProgress: (current: number, total: number) => void
+    onProgress: (current: number, total: number) => void,
   ) => Promise<BatchCreateBinResult | void>;
 
   editFormData: UpdateBinPayload;
@@ -169,7 +169,10 @@ export default function BinModals({
                     required
                     value={editFormData.name || ""}
                     onChange={(e) =>
-                      setEditFormData((prev) => ({ ...prev, name: e.target.value }))
+                      setEditFormData((prev) => ({
+                        ...prev,
+                        name: e.target.value,
+                      }))
                     }
                     className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-900 outline-none transition-all focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
                   />
@@ -183,7 +186,10 @@ export default function BinModals({
                     type="text"
                     value={editFormData.locationName || ""}
                     onChange={(e) =>
-                      setEditFormData((prev) => ({ ...prev, locationName: e.target.value }))
+                      setEditFormData((prev) => ({
+                        ...prev,
+                        locationName: e.target.value,
+                      }))
                     }
                     className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-900 outline-none transition-all focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
                   />
@@ -237,7 +243,9 @@ export default function BinModals({
                   disabled={submitting}
                   className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-md hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {submitting && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
                   <span>Save Changes</span>
                 </button>
               </div>
@@ -279,10 +287,16 @@ export default function BinModals({
                   <div className="mt-1">
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-semibold ${
-                        getStatusBadgeStyle(selectedBin.status?.status || BinStatusEnum.OFFLINE).className
+                        getStatusBadgeStyle(
+                          selectedBin.status?.status || BinStatusEnum.OFFLINE,
+                        ).className
                       }`}
                     >
-                      {getStatusBadgeStyle(selectedBin.status?.status || BinStatusEnum.OFFLINE).label}
+                      {
+                        getStatusBadgeStyle(
+                          selectedBin.status?.status || BinStatusEnum.OFFLINE,
+                        ).label
+                      }
                     </span>
                   </div>
                 </div>
@@ -301,19 +315,25 @@ export default function BinModals({
 
               <div className="space-y-2 rounded-xl border border-zinc-100 bg-zinc-50 p-4 dark:border-zinc-800/60 dark:bg-zinc-900">
                 <div className="flex items-center justify-between">
-                  <span className="text-zinc-500 dark:text-zinc-400">Location:</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    Location:
+                  </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                     {selectedBin.locationName || "Unassigned"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-zinc-500 dark:text-zinc-400">B2B Owner:</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    B2B Owner:
+                  </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                     {selectedBin.owner?.name || "Unassigned"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-zinc-500 dark:text-zinc-400">Battery Telemetry:</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    Battery Telemetry:
+                  </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                     {selectedBin.status?.batteryPct != null
                       ? `${selectedBin.status.batteryPct}%`
@@ -321,13 +341,17 @@ export default function BinModals({
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-zinc-500 dark:text-zinc-400">Bin Depth:</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    Bin Depth:
+                  </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                     {selectedBin.binDepthCm} cm
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-zinc-500 dark:text-zinc-400">Last Telemetry Ping:</span>
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    Last Telemetry Ping:
+                  </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                     {formatRelativeTime(selectedBin.status?.recordedAt)}
                   </span>
@@ -372,8 +396,12 @@ export default function BinModals({
 
             <form onSubmit={onAssignSubmit} className="mt-4 space-y-4">
               <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                Select a new organization or B2B owner account to assign control of{" "}
-                <strong className="text-zinc-900 dark:text-zinc-100">{selectedBin.name}</strong>.
+                Select a new organization or B2B owner account to assign control
+                of{" "}
+                <strong className="text-zinc-900 dark:text-zinc-100">
+                  {selectedBin.name}
+                </strong>
+                .
               </p>
 
               <div>
@@ -401,7 +429,9 @@ export default function BinModals({
                   disabled={submitting}
                   className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white shadow-md hover:bg-amber-700 disabled:opacity-50"
                 >
-                  {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {submitting && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
                   <span>Assign Owner</span>
                 </button>
               </div>
@@ -435,7 +465,10 @@ export default function BinModals({
             <form onSubmit={onStatusSubmit} className="mt-4 space-y-4">
               <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Change operational status state for{" "}
-                <strong className="text-zinc-900 dark:text-zinc-100">{selectedBin.name}</strong>.
+                <strong className="text-zinc-900 dark:text-zinc-100">
+                  {selectedBin.name}
+                </strong>
+                .
               </p>
 
               <div>
@@ -444,14 +477,41 @@ export default function BinModals({
                 </label>
                 <select
                   value={targetStatus}
-                  onChange={(e) => setTargetStatus(e.target.value as BinStatusEnum)}
+                  onChange={(e) =>
+                    setTargetStatus(e.target.value as BinStatusEnum)
+                  }
                   className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-900 outline-none transition-all focus:border-blue-500 focus:ring-1 focus:ring-blue-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
                 >
-                  <option value={BinStatusEnum.AVAILABLE} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">Available (Online Normal)</option>
-                  <option value={BinStatusEnum.WARNING} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">Warning (Attention)</option>
-                  <option value={BinStatusEnum.FULL} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">Critical (Full Bin)</option>
-                  <option value={BinStatusEnum.MAINTENANCE} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">Maintenance Mode</option>
-                  <option value={BinStatusEnum.OFFLINE} className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">Offline</option>
+                  <option
+                    value={BinStatusEnum.AVAILABLE}
+                    className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
+                  >
+                    Available (Online Normal)
+                  </option>
+                  <option
+                    value={BinStatusEnum.WARNING}
+                    className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
+                  >
+                    Warning (Attention)
+                  </option>
+                  <option
+                    value={BinStatusEnum.FULL}
+                    className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
+                  >
+                    Critical (Full Bin)
+                  </option>
+                  <option
+                    value={BinStatusEnum.MAINTENANCE}
+                    className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
+                  >
+                    Maintenance Mode
+                  </option>
+                  <option
+                    value={BinStatusEnum.OFFLINE}
+                    className="bg-white text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100"
+                  >
+                    Offline
+                  </option>
                 </select>
               </div>
 
@@ -468,7 +528,9 @@ export default function BinModals({
                   disabled={submitting}
                   className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-md hover:bg-blue-700 disabled:opacity-50"
                 >
-                  {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  {submitting && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
                   <span>Update Status</span>
                 </button>
               </div>
@@ -499,8 +561,10 @@ export default function BinModals({
 
             <p className="mt-4 text-xs text-zinc-600 dark:text-zinc-300">
               Are you sure you want to permanently delete{" "}
-              <strong className="text-zinc-900 dark:text-zinc-100">{selectedBin.name}</strong> (EUI:{" "}
-              <span className="font-mono">{selectedBin.deviceEui}</span>)?
+              <strong className="text-zinc-900 dark:text-zinc-100">
+                {selectedBin.name}
+              </strong>{" "}
+              (EUI: <span className="font-mono">{selectedBin.deviceEui}</span>)?
             </p>
 
             <div className="mt-6 flex items-center justify-end gap-3 border-t border-zinc-100 pt-4 dark:border-zinc-800/80">
@@ -547,8 +611,10 @@ export default function BinModals({
 
             <p className="mt-4 text-xs text-zinc-600 dark:text-zinc-300">
               Are you sure you want to delete all{" "}
-              <strong className="text-zinc-900 dark:text-zinc-100">{selectedCount}</strong> selected smart
-              bin records from system database?
+              <strong className="text-zinc-900 dark:text-zinc-100">
+                {selectedCount}
+              </strong>{" "}
+              selected smart bin records from system database?
             </p>
 
             <div className="mt-6 flex items-center justify-end gap-3 border-t border-zinc-100 pt-4 dark:border-zinc-800/80">

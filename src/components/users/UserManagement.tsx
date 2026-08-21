@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/immutability, react-hooks/set-state-in-effect -- Legacy user APIs return role-dependent payloads, and this stateful management screen intentionally initializes and synchronizes local state from effects. */
+
+import { useState, useEffect, useRef, useCallback } from "react";
 import {
-  Users,
   Crown,
   User as UserIcon,
   Mail,
@@ -455,11 +456,11 @@ export default function UserManagement({
   const [loading, setLoading] = useState(true);
 
   // Sync data with backend API
-// Sync data with backend API
-  const loadData = async () => {
+  // Sync data with backend API
+  const loadData = useCallback(async () => {
     try {
       setLoading(true);
-      
+
       // Use Promise.allSettled to independently track success/failure
       const results = await Promise.allSettled([
         fetchOwnersApi(),
@@ -467,16 +468,17 @@ export default function UserManagement({
       ]);
 
       const [ownersResult, collectorsResult] = results;
-      let nextRecords: UserRecord[] = [];
       const failedRoles: string[] = [];
+      let mappedOwners: UserRecord[] = [];
+      let mappedCollectors: UserRecord[] = [];
 
       // 1. Handle Owners
       if (ownersResult.status === "fulfilled") {
         const ownersData = Array.isArray(ownersResult.value)
           ? ownersResult.value
           : (ownersResult.value as any)?.data || [];
-          
-        const mappedOwners: UserRecord[] = ownersData.map((o: any) => ({
+
+        mappedOwners = ownersData.map((o: any) => ({
           id: o.id,
           name: o.name,
           email: o.email,
@@ -488,11 +490,8 @@ export default function UserManagement({
             ? new Date(o.createdAt).toISOString().split("T")[0]
             : new Date().toISOString().split("T")[0],
         }));
-        nextRecords = nextRecords.concat(mappedOwners);
       } else {
         failedRoles.push("Owners");
-        // Preserve previously loaded owners so the table doesn't falsely show 0
-        nextRecords = nextRecords.concat(records.filter(r => r.role === "owner"));
       }
 
       // 2. Handle Collectors
@@ -500,8 +499,8 @@ export default function UserManagement({
         const collectorsData = Array.isArray(collectorsResult.value)
           ? collectorsResult.value
           : (collectorsResult.value as any)?.data || [];
-          
-        const mappedCollectors: UserRecord[] = collectorsData.map((c: any) => ({
+
+        mappedCollectors = collectorsData.map((c: any) => ({
           id: c.id,
           name: c.name,
           email: c.email,
@@ -513,31 +512,39 @@ export default function UserManagement({
             ? new Date(c.createdAt).toISOString().split("T")[0]
             : new Date().toISOString().split("T")[0],
         }));
-        nextRecords = nextRecords.concat(mappedCollectors);
       } else {
         failedRoles.push("Collectors");
-        // Preserve previously loaded collectors
-        nextRecords = nextRecords.concat(records.filter(r => r.role === "collector"));
       }
 
       // 3. Commit state and notify if any API failed
-      setRecords(nextRecords);
-      
-      if (failedRoles.length > 0) {
-        showToast(`Warning: Failed to sync ${failedRoles.join(" and ")}. Displaying cached data.`);
-      }
+      setRecords((previousRecords) => {
+        const retainedRecords = previousRecords.filter((record) => {
+          if (record.role === "owner") {
+            return ownersResult.status !== "fulfilled";
+          }
 
+          return collectorsResult.status !== "fulfilled";
+        });
+
+        return [...retainedRecords, ...mappedOwners, ...mappedCollectors];
+      });
+
+      if (failedRoles.length > 0) {
+        showToast(
+          `Warning: Failed to sync ${failedRoles.join(" and ")}. Displaying cached data.`,
+        );
+      }
     } catch (err: any) {
       console.error("Critical failure in loadData:", err);
       showToast("Critical error loading user data.");
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   // Sync tab if defaultTab changes externally
   useEffect(() => {
@@ -651,7 +658,7 @@ export default function UserManagement({
     setIsEditModalOpen(true);
   };
 
- const handleEditSubmit = async (e: React.FormEvent) => {
+  const handleEditSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRecord) return;
     setFormError(null);
@@ -669,12 +676,12 @@ export default function UserManagement({
 
     try {
       const isActiveBool = editFormData.status === "Active";
-      
+
       // 1. Build base payload (Force null for phone to erase if empty)
       const payload: any = {
         name: editFormData.name.trim(),
         email: editFormData.email.trim(),
-        phone: editFormData.phone.trim() || null, 
+        phone: editFormData.phone.trim() || null,
       };
 
       // 2. Conditionally attach location
@@ -685,7 +692,7 @@ export default function UserManagement({
       // 3. Send requests based on role
       if (selectedRecord.role === "owner") {
         await updateOwnerApi(selectedRecord.id, payload);
-        
+
         if (selectedRecord.status !== editFormData.status) {
           await toggleOwnerStatusApi(selectedRecord.id, isActiveBool);
         }
@@ -1256,7 +1263,6 @@ export default function UserManagement({
             <tbody className="divide-y divide-zinc-200 bg-white dark:divide-zinc-800 dark:bg-zinc-950">
               {paginatedRecords.map((record) => {
                 const roleInfo = roleMeta[record.role];
-                const RoleIcon = roleInfo.icon;
                 const isSelected = selectedUserIds.includes(record.id);
 
                 return (
@@ -1300,7 +1306,10 @@ export default function UserManagement({
                           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
                             {record.email}
                           </p>
-                          <p className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 truncate" title={`ID: ${record.id}`}>
+                          <p
+                            className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 truncate"
+                            title={`ID: ${record.id}`}
+                          >
                             ID: {record.id}
                           </p>
                         </div>
@@ -1904,7 +1913,10 @@ export default function UserManagement({
                 <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-400 gap-2">
                   <span className="flex items-center gap-2 shrink-0">
                     <Hash className="h-3.5 w-3.5 text-zinc-400" />{" "}
-                    {selectedRecord.role === "owner" ? "Owner ID" : "Collector ID"}:
+                    {selectedRecord.role === "owner"
+                      ? "Owner ID"
+                      : "Collector ID"}
+                    :
                   </span>
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span
@@ -2077,4 +2089,3 @@ export default function UserManagement({
     </div>
   );
 }
-

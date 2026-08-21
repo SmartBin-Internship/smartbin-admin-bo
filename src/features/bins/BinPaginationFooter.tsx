@@ -34,7 +34,10 @@ export default function BinPaginationFooter({
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (pageSizeRef.current && !pageSizeRef.current.contains(event.target as Node)) {
+      if (
+        pageSizeRef.current &&
+        !pageSizeRef.current.contains(event.target as Node)
+      ) {
         setIsPageSizeOpen(false);
       }
     }
@@ -83,7 +86,9 @@ export default function BinPaginationFooter({
               <span>{pageSize}</span>
               <ChevronDown
                 className={`h-3 w-3 text-zinc-400 transition-transform duration-200 ${
-                  isPageSizeOpen ? "rotate-180 text-zinc-900 dark:text-zinc-100" : ""
+                  isPageSizeOpen
+                    ? "rotate-180 text-zinc-900 dark:text-zinc-100"
+                    : ""
                 }`}
               />
             </button>
@@ -121,9 +126,19 @@ export default function BinPaginationFooter({
         <span className="h-3.5 w-px bg-zinc-200 dark:bg-zinc-800 hidden sm:inline-block" />
 
         <span>
-          Showing <strong className="font-semibold text-zinc-900 dark:text-zinc-100">{startItem}</strong>-
-          <strong className="font-semibold text-zinc-900 dark:text-zinc-100">{endItem}</strong> of{" "}
-          <strong className="font-semibold text-zinc-900 dark:text-zinc-100">{totalItems}</strong> bins
+          Showing{" "}
+          <strong className="font-semibold text-zinc-900 dark:text-zinc-100">
+            {startItem}
+          </strong>
+          -
+          <strong className="font-semibold text-zinc-900 dark:text-zinc-100">
+            {endItem}
+          </strong>{" "}
+          of{" "}
+          <strong className="font-semibold text-zinc-900 dark:text-zinc-100">
+            {totalItems}
+          </strong>{" "}
+          bins
         </span>
       </div>
 

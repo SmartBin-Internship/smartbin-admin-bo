@@ -1,0 +1,36 @@
+import type { CmsContent } from "../types/content.type";
+export const mockContents: CmsContent[] = [
+  {
+    id: "CONTENT-001",
+    title: "Home Hero Section",
+    page: "home",
+    section: "Hero",
+    heading: "Smarter cities start with smarter waste management.",
+    body: "Smart Waste. Smarter Cities.",
+    language: "en",
+    status: "published",
+    updatedAt: "2026-08-10",
+  },
+  {
+    id: "CONTENT-002",
+    title: "About Smart Bin Overview",
+    page: "about",
+    section: "Overview",
+    heading: "Technology that keeps communities cleaner.",
+    body: "Learn how Smart Bin technology improves waste management.",
+    language: "en",
+    status: "published",
+    updatedAt: "2026-08-09",
+  },
+  {
+    id: "CONTENT-003",
+    title: "Smart Bin Network Introduction",
+    page: "livemap",
+    section: "Introduction",
+    heading: "Explore SmartBin locations.",
+    body: "Explore Smart Bin locations and public bin status.",
+    language: "en",
+    status: "draft",
+    updatedAt: "2026-08-08",
+  },
+];

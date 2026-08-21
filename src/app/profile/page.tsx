@@ -1,8 +1,13 @@
-'use client';
+"use client";
 
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { getStoredUser, changePasswordService, updateProfileService, fetchProfileService } from "@/services/auth.service";
+import {
+  getStoredUser,
+  changePasswordService,
+  updateProfileService,
+  fetchProfileService,
+} from "@/services/auth.service";
 import {
   User,
   Mail,
@@ -23,7 +28,13 @@ import {
 } from "lucide-react";
 
 type TabType = "info" | "picture" | "password" | "history" | "security";
-const VALID_TABS: TabType[] = ["info", "picture", "password", "history", "security"];
+const VALID_TABS: TabType[] = [
+  "info",
+  "picture",
+  "password",
+  "history",
+  "security",
+];
 
 function ProfileContent() {
   const searchParams = useSearchParams();
@@ -56,8 +67,8 @@ function ProfileContent() {
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
-// Update useEffect to properly handle null values
-useEffect(() => {
+  // Update useEffect to properly handle null values
+  useEffect(() => {
     fetchProfileService()
       .then((userProfile) => {
         if (userProfile) {
@@ -76,10 +87,38 @@ useEffect(() => {
   }, []);
 
   const mockLoginHistory = [
-    { id: 1, ip: "115.79.42.10", location: "Phnom Penh, Cambodia", device: "Chrome 126 (Linux x86)", time: "Just now", status: "Active Session" },
-    { id: 2, ip: "115.79.42.10", location: "Phnom Penh, Cambodia", device: "Chrome 126 (Linux x86)", time: "Yesterday at 09:14 AM", status: "Success" },
-    { id: 3, ip: "182.255.10.4", location: "Siem Reap, Cambodia", device: "Safari 17 (macOS)", time: "22 July 2026 at 14:20 PM", status: "Success" },
-    { id: 4, ip: "203.144.144.1", location: "Bangkok, Thailand", device: "Firefox 127 (Windows 11)", time: "18 July 2026 at 18:45 PM", status: "Terminated" },
+    {
+      id: 1,
+      ip: "115.79.42.10",
+      location: "Phnom Penh, Cambodia",
+      device: "Chrome 126 (Linux x86)",
+      time: "Just now",
+      status: "Active Session",
+    },
+    {
+      id: 2,
+      ip: "115.79.42.10",
+      location: "Phnom Penh, Cambodia",
+      device: "Chrome 126 (Linux x86)",
+      time: "Yesterday at 09:14 AM",
+      status: "Success",
+    },
+    {
+      id: 3,
+      ip: "182.255.10.4",
+      location: "Siem Reap, Cambodia",
+      device: "Safari 17 (macOS)",
+      time: "22 July 2026 at 14:20 PM",
+      status: "Success",
+    },
+    {
+      id: 4,
+      ip: "203.144.144.1",
+      location: "Bangkok, Thailand",
+      device: "Firefox 127 (Windows 11)",
+      time: "18 July 2026 at 18:45 PM",
+      status: "Terminated",
+    },
   ];
 
   const handleProfileSave = async (e: React.FormEvent) => {
@@ -98,16 +137,23 @@ useEffect(() => {
       setSuccessMsg("Profile information updated successfully!");
       setTimeout(() => setSuccessMsg(""), 3500);
     } catch (err) {
-      const errorObj = err as { response?: { data?: { message?: string } }; message?: string };
+      const errorObj = err as {
+        response?: { data?: { message?: string } };
+        message?: string;
+      };
       setErrorMsg(
-        errorObj?.response?.data?.message || errorObj?.message || "Failed to update profile information."
+        errorObj?.response?.data?.message ||
+          errorObj?.message ||
+          "Failed to update profile information.",
       );
     } finally {
       setProfileLoading(false);
     }
   };
 
- const handlePictureUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePictureUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -117,7 +163,7 @@ useEffect(() => {
     const reader = new FileReader();
     reader.onloadend = async () => {
       const dataUrl = reader.result as string;
-      
+
       try {
         setProfileLoading(true);
 
@@ -131,9 +177,14 @@ useEffect(() => {
         setSuccessMsg("Profile picture updated!");
         setTimeout(() => setSuccessMsg(""), 3500);
       } catch (err) {
-        const errorObj = err as { response?: { data?: { message?: string } }; message?: string };
+        const errorObj = err as {
+          response?: { data?: { message?: string } };
+          message?: string;
+        };
         setErrorMsg(
-          errorObj?.response?.data?.message || errorObj?.message || "Failed to update profile picture."
+          errorObj?.response?.data?.message ||
+            errorObj?.message ||
+            "Failed to update profile picture.",
         );
       } finally {
         setProfileLoading(false);
@@ -171,9 +222,14 @@ useEffect(() => {
       setConfirmPassword("");
       setTimeout(() => setSuccessMsg(""), 3500);
     } catch (err) {
-      const errorObj = err as { response?: { data?: { message?: string } }; message?: string };
+      const errorObj = err as {
+        response?: { data?: { message?: string } };
+        message?: string;
+      };
       setErrorMsg(
-        errorObj?.response?.data?.message || errorObj?.message || "Failed to update password. Please check your current password."
+        errorObj?.response?.data?.message ||
+          errorObj?.message ||
+          "Failed to update password. Please check your current password.",
       );
     } finally {
       setPasswordLoading(false);
@@ -190,9 +246,15 @@ useEffect(() => {
             <div className="flex h-24 w-24 items-center justify-center rounded-full bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-3xl font-bold border-4 border-white dark:border-zinc-800 shadow-md overflow-hidden">
               {avatarPreview ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={avatarPreview} alt="Avatar" className="h-full w-full object-cover" />
+                <img
+                  src={avatarPreview}
+                  alt="Avatar"
+                  className="h-full w-full object-cover"
+                />
+              ) : name ? (
+                name.charAt(0).toUpperCase()
               ) : (
-                name ? name.charAt(0).toUpperCase() : "A"
+                "A"
               )}
             </div>
             <button
@@ -206,7 +268,9 @@ useEffect(() => {
 
           <div className="text-center sm:text-left space-y-1">
             <div className="flex items-center justify-center sm:justify-start gap-2">
-              <h1 className="text-2xl font-bold text-zinc-900 dark:text-white">{name}</h1>
+              <h1 className="text-2xl font-bold text-zinc-900 dark:text-white">
+                {name}
+              </h1>
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {role}
@@ -306,11 +370,15 @@ useEffect(() => {
         {activeTab === "info" && (
           <div className="space-y-6">
             <div className="border-b border-zinc-150 pb-4 dark:border-zinc-800">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">Admin Details</h2>
-              <p className="text-xs text-zinc-500">View and update your personal and contact details.</p>
+              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
+                Admin Details
+              </h2>
+              <p className="text-xs text-zinc-500">
+                View and update your personal and contact details.
+              </p>
             </div>
 
-              <form onSubmit={handleProfileSave} className="space-y-5">
+            <form onSubmit={handleProfileSave} className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
@@ -387,15 +455,23 @@ useEffect(() => {
         {activeTab === "picture" && (
           <div className="space-y-6">
             <div className="border-b border-zinc-150 pb-4 dark:border-zinc-800">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">Profile Picture</h2>
-              <p className="text-xs text-zinc-500">Upload a new avatar image for your admin account.</p>
+              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
+                Profile Picture
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Upload a new avatar image for your admin account.
+              </p>
             </div>
 
             <div className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl bg-zinc-50/50 dark:bg-zinc-950/50">
               <div className="h-28 w-28 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex items-center justify-center mb-4 border-4 border-white dark:border-zinc-900 shadow-md">
                 {avatarPreview ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={avatarPreview} alt="Preview" className="h-full w-full object-cover" />
+                  <img
+                    src={avatarPreview}
+                    alt="Preview"
+                    className="h-full w-full object-cover"
+                  />
                 ) : (
                   <User className="h-12 w-12 text-zinc-400" />
                 )}
@@ -412,7 +488,9 @@ useEffect(() => {
                 />
               </label>
 
-              <p className="text-xs text-zinc-400">Allowed formats: PNG, JPG, WEBP (Max 5MB)</p>
+              <p className="text-xs text-zinc-400">
+                Allowed formats: PNG, JPG, WEBP (Max 5MB)
+              </p>
             </div>
           </div>
         )}
@@ -421,11 +499,18 @@ useEffect(() => {
         {activeTab === "password" && (
           <div className="space-y-6">
             <div className="border-b border-zinc-150 pb-4 dark:border-zinc-800">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">Change Password</h2>
-              <p className="text-xs text-zinc-500">Update your password to keep your administrator account secure.</p>
+              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
+                Change Password
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Update your password to keep your administrator account secure.
+              </p>
             </div>
 
-            <form onSubmit={handlePasswordChange} className="space-y-4 max-w-md">
+            <form
+              onSubmit={handlePasswordChange}
+              className="space-y-4 max-w-md"
+            >
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Current Password
@@ -487,8 +572,12 @@ useEffect(() => {
         {activeTab === "history" && (
           <div className="space-y-6">
             <div className="border-b border-zinc-150 pb-4 dark:border-zinc-800">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">Recent Login History</h2>
-              <p className="text-xs text-zinc-500">Audit log of your admin login sessions and devices.</p>
+              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
+                Recent Login History
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Audit log of your admin login sessions and devices.
+              </p>
             </div>
 
             <div className="space-y-3">
@@ -502,9 +591,12 @@ useEffect(() => {
                       <Smartphone className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="text-xs font-bold text-zinc-900 dark:text-white">{item.device}</p>
+                      <p className="text-xs font-bold text-zinc-900 dark:text-white">
+                        {item.device}
+                      </p>
                       <p className="text-[11px] text-zinc-500 flex items-center gap-2">
-                        <Globe className="h-3.5 w-3.5" /> {item.ip} · {item.location}
+                        <Globe className="h-3.5 w-3.5" /> {item.ip} ·{" "}
+                        {item.location}
                       </p>
                     </div>
                   </div>
@@ -518,8 +610,8 @@ useEffect(() => {
                         item.status === "Active Session"
                           ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
                           : item.status === "Success"
-                          ? "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400"
-                          : "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-400"
+                            ? "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400"
+                            : "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-400"
                       }`}
                     >
                       {item.status}
@@ -535,8 +627,12 @@ useEffect(() => {
         {activeTab === "security" && (
           <div className="space-y-6">
             <div className="border-b border-zinc-150 pb-4 dark:border-zinc-800">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">Account Security & Protection</h2>
-              <p className="text-xs text-zinc-500">Manage two-factor authentication and security credentials.</p>
+              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
+                Account Security & Protection
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Manage two-factor authentication and security credentials.
+              </p>
             </div>
 
             <div className="space-y-4">
@@ -546,14 +642,20 @@ useEffect(() => {
                     <ShieldCheck className="h-5 w-5" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-zinc-900 dark:text-white">Two-Factor Authentication (2FA)</p>
-                    <p className="text-xs text-zinc-500">Requires authenticator code on admin sign in.</p>
+                    <p className="text-xs font-bold text-zinc-900 dark:text-white">
+                      Two-Factor Authentication (2FA)
+                    </p>
+                    <p className="text-xs text-zinc-500">
+                      Requires authenticator code on admin sign in.
+                    </p>
                   </div>
                 </div>
                 <button
                   onClick={() => setTwoFactorEnabled(!twoFactorEnabled)}
                   className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
-                    twoFactorEnabled ? "bg-emerald-600" : "bg-zinc-300 dark:bg-zinc-700"
+                    twoFactorEnabled
+                      ? "bg-emerald-600"
+                      : "bg-zinc-300 dark:bg-zinc-700"
                   }`}
                 >
                   <div
@@ -570,8 +672,12 @@ useEffect(() => {
                     <ShieldAlert className="h-5 w-5" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-zinc-900 dark:text-white">Terminate Active Sessions</p>
-                    <p className="text-xs text-zinc-500">Log out from all other browsers and mobile devices.</p>
+                    <p className="text-xs font-bold text-zinc-900 dark:text-white">
+                      Terminate Active Sessions
+                    </p>
+                    <p className="text-xs text-zinc-500">
+                      Log out from all other browsers and mobile devices.
+                    </p>
                   </div>
                 </div>
                 <button
@@ -594,7 +700,13 @@ useEffect(() => {
 
 export default function ProfilePage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-xs text-zinc-400">Loading profile...</div>}>
+    <Suspense
+      fallback={
+        <div className="p-8 text-center text-xs text-zinc-400">
+          Loading profile...
+        </div>
+      }
+    >
       <ProfileContent />
     </Suspense>
   );

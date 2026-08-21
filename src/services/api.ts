@@ -2,7 +2,7 @@ import {
   AUTH_TOKEN_STORAGE_KEY,
   REFRESH_TOKEN_STORAGE_KEY,
   logout,
-  setAuthTokens
+  setAuthTokens,
 } from "./auth.service";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
@@ -55,10 +55,11 @@ async function refreshAccessToken(): Promise<string | null> {
  */
 export async function authenticatedFetch(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
 ): Promise<Response> {
   // 1. Dynamic Content-Type handling for FormData
-  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  const isFormData =
+    typeof FormData !== "undefined" && options.body instanceof FormData;
 
   const headers: Record<string, string> = {
     ...(!isFormData ? { "Content-Type": "application/json" } : {}),

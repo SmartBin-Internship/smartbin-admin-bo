@@ -4,7 +4,11 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "@radix-ui/react-icons";
+import {
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+} from "@radix-ui/react-icons";
 
 const Select = SelectPrimitive.Root;
 
@@ -38,7 +42,10 @@ const SelectScrollUpButton = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SelectPrimitive.ScrollUpButton
     ref={ref}
-    className={cn("flex cursor-default items-center justify-center py-1 text-zinc-400", className)}
+    className={cn(
+      "flex cursor-default items-center justify-center py-1 text-zinc-400",
+      className,
+    )}
     {...props}
   >
     <ChevronUpIcon className="h-4 w-4" />
@@ -52,13 +59,17 @@ const SelectScrollDownButton = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SelectPrimitive.ScrollDownButton
     ref={ref}
-    className={cn("flex cursor-default items-center justify-center py-1 text-zinc-400", className)}
+    className={cn(
+      "flex cursor-default items-center justify-center py-1 text-zinc-400",
+      className,
+    )}
     {...props}
   >
     <ChevronDownIcon className="h-4 w-4" />
   </SelectPrimitive.ScrollDownButton>
 ));
-SelectScrollDownButton.displayName = SelectPrimitive.ScrollDownButton.displayName;
+SelectScrollDownButton.displayName =
+  SelectPrimitive.ScrollDownButton.displayName;
 
 const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
@@ -78,7 +89,10 @@ const SelectContent = React.forwardRef<
     >
       <SelectScrollUpButton />
       <SelectPrimitive.Viewport
-        className={cn("p-1.5", position === "popper" && "h-[var(--radix-select-trigger-height)]")}
+        className={cn(
+          "p-1.5",
+          position === "popper" && "h-[var(--radix-select-trigger-height)]",
+        )}
       >
         {children}
       </SelectPrimitive.Viewport>
@@ -94,7 +108,10 @@ const SelectLabel = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <SelectPrimitive.Label
     ref={ref}
-    className={cn("py-1.5 pe-2 ps-8 text-xs font-semibold text-zinc-400", className)}
+    className={cn(
+      "py-1.5 pe-2 ps-8 text-xs font-semibold text-zinc-400",
+      className,
+    )}
     {...props}
   />
 ));

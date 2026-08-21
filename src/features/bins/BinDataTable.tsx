@@ -130,7 +130,8 @@ export default function BinDataTable({
           No Smart Bins Found
         </h3>
         <p className="mt-1 max-w-sm text-xs text-zinc-500 dark:text-zinc-400">
-          No records match your active search or dropdown criteria. Try resetting filters or register a new bin.
+          No records match your active search or dropdown criteria. Try
+          resetting filters or register a new bin.
         </p>
         <button
           type="button"
@@ -163,8 +164,15 @@ export default function BinDataTable({
                 </span>
               ) : (
                 <>
-                  Showing <strong className="text-zinc-900 dark:text-zinc-100">1–{bins.length}</strong> of{" "}
-                  <strong className="text-zinc-900 dark:text-zinc-100">{bins.length}</strong> bins
+                  Showing{" "}
+                  <strong className="text-zinc-900 dark:text-zinc-100">
+                    1–{bins.length}
+                  </strong>{" "}
+                  of{" "}
+                  <strong className="text-zinc-900 dark:text-zinc-100">
+                    {bins.length}
+                  </strong>{" "}
+                  bins
                 </>
               )}
             </div>
@@ -269,10 +277,16 @@ export default function BinDataTable({
                   <th scope="col" className="px-3 py-2.5 font-bold">
                     Battery
                   </th>
-                  <th scope="col" className="px-3 py-2.5 font-bold whitespace-nowrap">
+                  <th
+                    scope="col"
+                    className="px-3 py-2.5 font-bold whitespace-nowrap"
+                  >
                     Last Heartbeat
                   </th>
-                  <th scope="col" className="w-20 px-3 py-2.5 text-right font-bold">
+                  <th
+                    scope="col"
+                    className="w-20 px-3 py-2.5 text-right font-bold"
+                  >
                     Actions
                   </th>
                 </tr>
@@ -284,7 +298,7 @@ export default function BinDataTable({
                   const isSelected = selectedBinIds.includes(bin.id);
                   const fillPct = bin.status?.fillLevelPct;
                   const statusInfo = getStatusBadgeStyle(
-                    bin.status?.status || BinStatusEnum.OFFLINE
+                    bin.status?.status || BinStatusEnum.OFFLINE,
                   );
                   const fillInfo = getFillLevelColor(fillPct ?? 0);
                   const batteryPct = bin.status?.batteryPct;
@@ -338,7 +352,9 @@ export default function BinDataTable({
                               </span>
                               <button
                                 type="button"
-                                onClick={() => handleCopyEui(bin.deviceEui, bin.id)}
+                                onClick={() =>
+                                  handleCopyEui(bin.deviceEui, bin.id)
+                                }
                                 className="rounded p-0.5 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 transition-colors shrink-0"
                                 title="Copy EUI to clipboard"
                               >
@@ -367,7 +383,8 @@ export default function BinDataTable({
                           !isNaN(Number(bin.latitude)) &&
                           !isNaN(Number(bin.longitude)) ? (
                             <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono truncate">
-                              GPS: {Number(bin.latitude).toFixed(3)}, {Number(bin.longitude).toFixed(3)}
+                              GPS: {Number(bin.latitude).toFixed(3)},{" "}
+                              {Number(bin.longitude).toFixed(3)}
                             </span>
                           ) : (
                             <span className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
@@ -395,7 +412,9 @@ export default function BinDataTable({
                       <td className="px-3 py-2 min-w-[110px]">
                         <div className="space-y-0.5">
                           <div className="flex items-center justify-between text-xs">
-                            <span className={`font-bold ${fillPct != null ? fillInfo.textClass : "text-zinc-400 font-medium"}`}>
+                            <span
+                              className={`font-bold ${fillPct != null ? fillInfo.textClass : "text-zinc-400 font-medium"}`}
+                            >
                               {fillPct != null ? `${fillPct}%` : "N/A"}
                             </span>
                             <span className="text-[9px] text-zinc-400">
@@ -403,17 +422,24 @@ export default function BinDataTable({
                                 ? fillPct >= bin.criticalThreshold
                                   ? "Critical"
                                   : fillPct >= bin.warningThreshold
-                                  ? "Warning"
-                                  : "Normal"
+                                    ? "Warning"
+                                    : "Normal"
                                 : "No Telemetry"}
                             </span>
                           </div>
                           <div className="h-1.5 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all duration-300 ${
-                                fillPct != null ? fillInfo.barClass : "bg-zinc-300 dark:bg-zinc-700"
+                                fillPct != null
+                                  ? fillInfo.barClass
+                                  : "bg-zinc-300 dark:bg-zinc-700"
                               }`}
-                              style={{ width: fillPct != null ? `${Math.min(100, Math.max(0, fillPct))}%` : "0%" }}
+                              style={{
+                                width:
+                                  fillPct != null
+                                    ? `${Math.min(100, Math.max(0, fillPct))}%`
+                                    : "0%",
+                              }}
                             />
                           </div>
                         </div>
@@ -424,7 +450,9 @@ export default function BinDataTable({
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusInfo.className}`}
                         >
-                          <span className={`h-1.5 w-1.5 rounded-full ${statusInfo.dotColor}`} />
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${statusInfo.dotColor}`}
+                          />
                           {statusInfo.label}
                         </span>
                       </td>
@@ -432,8 +460,12 @@ export default function BinDataTable({
                       {/* Battery */}
                       <td className="px-3 py-2 whitespace-nowrap">
                         <div className="flex items-center gap-1 text-zinc-700 dark:text-zinc-300">
-                          <Battery className={`h-3.5 w-3.5 ${batteryInfo.colorClass}`} />
-                          <span className={`font-mono text-xs ${batteryInfo.colorClass}`}>
+                          <Battery
+                            className={`h-3.5 w-3.5 ${batteryInfo.colorClass}`}
+                          />
+                          <span
+                            className={`font-mono text-xs ${batteryInfo.colorClass}`}
+                          >
                             {batteryPct != null ? `${batteryPct}%` : "N/A"}
                           </span>
                         </div>
@@ -443,7 +475,9 @@ export default function BinDataTable({
                       <td className="px-3 py-2 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
                         <div className="flex items-center gap-1 text-[11px]">
                           <Clock className="h-3 w-3 text-zinc-400 shrink-0" />
-                          <span>{formatRelativeTime(bin.status?.recordedAt)}</span>
+                          <span>
+                            {formatRelativeTime(bin.status?.recordedAt)}
+                          </span>
                         </div>
                       </td>
 
@@ -498,7 +532,9 @@ export default function BinDataTable({
           {bins.map((bin) => {
             const isSelected = selectedBinIds.includes(bin.id);
             const fillPct = bin.status?.fillLevelPct;
-            const statusInfo = getStatusBadgeStyle(bin.status?.status || BinStatusEnum.OFFLINE);
+            const statusInfo = getStatusBadgeStyle(
+              bin.status?.status || BinStatusEnum.OFFLINE,
+            );
             const fillInfo = getFillLevelColor(fillPct ?? 0);
             const batteryPct = bin.status?.batteryPct;
             const batteryInfo = getBatteryIconStyle(batteryPct);
@@ -524,7 +560,9 @@ export default function BinDataTable({
                         />
                       )}
                       <div>
-                        <h4 className="font-bold text-zinc-900 dark:text-zinc-50">{bin.name}</h4>
+                        <h4 className="font-bold text-zinc-900 dark:text-zinc-50">
+                          {bin.name}
+                        </h4>
                         <div className="flex items-center gap-1 text-xs text-zinc-500 font-mono">
                           <span>{bin.deviceEui}</span>
                           <button
@@ -544,7 +582,9 @@ export default function BinDataTable({
                     <span
                       className={`shrink-0 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusInfo.className}`}
                     >
-                      <span className={`h-1.5 w-1.5 rounded-full ${statusInfo.dotColor}`} />
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${statusInfo.dotColor}`}
+                      />
                       {statusInfo.label}
                     </span>
                   </div>
@@ -552,11 +592,15 @@ export default function BinDataTable({
                   <div className="mt-3 space-y-1.5 text-xs text-zinc-600 dark:text-zinc-400">
                     <div className="flex items-center gap-1.5">
                       <MapPin className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-                      <span className="truncate">{bin.locationName || "Unassigned Location"}</span>
+                      <span className="truncate">
+                        {bin.locationName || "Unassigned Location"}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Building2 className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-                      <span className="truncate">Owner: {bin.owner?.name || "Unassigned"}</span>
+                      <span className="truncate">
+                        Owner: {bin.owner?.name || "Unassigned"}
+                      </span>
                     </div>
                   </div>
 
@@ -564,16 +608,27 @@ export default function BinDataTable({
                   <div className="mt-4 space-y-1.5">
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-zinc-500">Fill level</span>
-                      <span className={fillPct != null ? fillInfo.textClass : "text-zinc-400"}>
+                      <span
+                        className={
+                          fillPct != null ? fillInfo.textClass : "text-zinc-400"
+                        }
+                      >
                         {fillPct != null ? `${fillPct}%` : "N/A"}
                       </span>
                     </div>
                     <div className="h-2 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-300 ${
-                          fillPct != null ? fillInfo.barClass : "bg-zinc-300 dark:bg-zinc-700"
+                          fillPct != null
+                            ? fillInfo.barClass
+                            : "bg-zinc-300 dark:bg-zinc-700"
                         }`}
-                        style={{ width: fillPct != null ? `${Math.min(100, Math.max(0, fillPct))}%` : "0%" }}
+                        style={{
+                          width:
+                            fillPct != null
+                              ? `${Math.min(100, Math.max(0, fillPct))}%`
+                              : "0%",
+                        }}
                       />
                     </div>
                   </div>

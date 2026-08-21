@@ -1,6 +1,14 @@
 "use client";
 
-import React, { useState, useMemo, useRef, useEffect, useCallback } from "react";
+/* eslint-disable @typescript-eslint/no-explicit-any -- The owner API currently exposes smartBinCount as a backward-compatible field outside its declared response type. */
+
+import React, {
+  useState,
+  useMemo,
+  useRef,
+  useEffect,
+  useCallback,
+} from "react";
 import {
   Search,
   ChevronDown,
@@ -9,9 +17,6 @@ import {
   Building2,
   Inbox,
   X,
-  MapPin,
-  Mail,
-  Layers,
 } from "lucide-react";
 import { OwnerRecord } from "@/services/owner.service";
 
@@ -62,7 +67,7 @@ export default function OwnerSelectCombobox({
 
   const selectedOwner = useMemo(
     () => owners.find((o) => o.id === selectedOwnerId),
-    [owners, selectedOwnerId]
+    [owners, selectedOwnerId],
   );
 
   // Close dropdown on outside click
@@ -122,7 +127,7 @@ export default function OwnerSelectCombobox({
       setIsOpen(false);
       setSearch("");
     },
-    [onSelect]
+    [onSelect],
   );
 
   const handleClear = (e: React.MouseEvent) => {
@@ -159,14 +164,18 @@ export default function OwnerSelectCombobox({
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setHighlightedIndex((prev) =>
-        prev < flatList.length - 1 ? prev + 1 : 0
+        prev < flatList.length - 1 ? prev + 1 : 0,
       );
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setHighlightedIndex((prev) =>
-        prev > 0 ? prev - 1 : flatList.length - 1
+        prev > 0 ? prev - 1 : flatList.length - 1,
       );
-    } else if (e.key === "Enter" && highlightedIndex >= 0 && flatList[highlightedIndex]) {
+    } else if (
+      e.key === "Enter" &&
+      highlightedIndex >= 0 &&
+      flatList[highlightedIndex]
+    ) {
       e.preventDefault();
       handleSelectOwner(flatList[highlightedIndex].id);
     }
@@ -176,7 +185,7 @@ export default function OwnerSelectCombobox({
   useEffect(() => {
     if (highlightedIndex >= 0 && listRef.current) {
       const activeEl = listRef.current.querySelector(
-        `[data-index="${highlightedIndex}"]`
+        `[data-index="${highlightedIndex}"]`,
       );
       if (activeEl) {
         activeEl.scrollIntoView({ block: "nearest" });
@@ -185,11 +194,17 @@ export default function OwnerSelectCombobox({
   }, [highlightedIndex]);
 
   const selectedBinCount = selectedOwner
-    ? selectedOwner.assignedBinsCount ?? (selectedOwner as any).smartBinCount ?? 0
+    ? (selectedOwner.assignedBinsCount ??
+      (selectedOwner as any).smartBinCount ??
+      0)
     : 0;
 
   return (
-    <div ref={containerRef} className="relative w-full" onKeyDown={handleKeyDown}>
+    <div
+      ref={containerRef}
+      className="relative w-full"
+      onKeyDown={handleKeyDown}
+    >
       {/* Direct Unified Search & Select Input */}
       <div
         className={`group relative flex w-full items-center rounded-xl border transition-all duration-150 ${
@@ -200,8 +215,8 @@ export default function OwnerSelectCombobox({
           hasError
             ? "border-rose-500 ring-2 ring-rose-500/20 dark:border-rose-500"
             : isOpen
-            ? "border-blue-600 ring-2 ring-blue-600/20 dark:border-blue-400 dark:ring-blue-400/20"
-            : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700"
+              ? "border-blue-600 ring-2 ring-blue-600/20 dark:border-blue-400 dark:ring-blue-400/20"
+              : "border-zinc-200 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700"
         }`}
       >
         {/* Left Icon or Avatar */}
@@ -209,7 +224,7 @@ export default function OwnerSelectCombobox({
           {selectedOwner && !isOpen ? (
             <div
               className={`flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br text-[10px] font-bold shadow-2xs ${getAvatarGradient(
-                selectedOwner.name
+                selectedOwner.name,
               )}`}
             >
               {selectedOwner.name.charAt(0).toUpperCase()}
@@ -231,9 +246,7 @@ export default function OwnerSelectCombobox({
           }}
           onFocus={handleInputFocus}
           placeholder={
-            selectedOwner && !isOpen
-              ? selectedOwner.name
-              : placeholder
+            selectedOwner && !isOpen ? selectedOwner.name : placeholder
           }
           className="flex-1 min-w-0 bg-transparent py-2.5 px-2 text-xs font-medium text-zinc-900 placeholder:text-zinc-400 outline-none dark:text-zinc-100 dark:placeholder:text-zinc-500"
         />
@@ -318,7 +331,9 @@ export default function OwnerSelectCombobox({
               <div className="space-y-0.5 mt-0.5">
                 {recommendedOwners.map((owner) => {
                   const isSelected = owner.id === selectedOwnerId;
-                  const flatIndex = flatList.findIndex((o) => o.id === owner.id);
+                  const flatIndex = flatList.findIndex(
+                    (o) => o.id === owner.id,
+                  );
                   const isHighlighted = highlightedIndex === flatIndex;
 
                   return (
@@ -331,14 +346,14 @@ export default function OwnerSelectCombobox({
                         isSelected
                           ? "bg-blue-50 text-blue-900 dark:bg-blue-950/60 dark:text-blue-100 font-semibold"
                           : isHighlighted
-                          ? "bg-emerald-50/80 dark:bg-emerald-950/40 text-zinc-900 dark:text-zinc-100"
-                          : "hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 text-zinc-800 dark:text-zinc-200"
+                            ? "bg-emerald-50/80 dark:bg-emerald-950/40 text-zinc-900 dark:text-zinc-100"
+                            : "hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20 text-zinc-800 dark:text-zinc-200"
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">
                         <div
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-xs font-bold shadow-2xs ${getAvatarGradient(
-                            owner.name
+                            owner.name,
                           )}`}
                         >
                           {owner.name.charAt(0).toUpperCase()}
@@ -388,7 +403,9 @@ export default function OwnerSelectCombobox({
                     owner.assignedBinsCount ??
                     (owner as any).smartBinCount ??
                     0;
-                  const flatIndex = flatList.findIndex((o) => o.id === owner.id);
+                  const flatIndex = flatList.findIndex(
+                    (o) => o.id === owner.id,
+                  );
                   const isHighlighted = highlightedIndex === flatIndex;
 
                   return (
@@ -401,8 +418,8 @@ export default function OwnerSelectCombobox({
                         isSelected
                           ? "bg-blue-50 text-blue-900 dark:bg-blue-950/60 dark:text-blue-100 font-semibold"
                           : isHighlighted
-                          ? "bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
-                          : "hover:bg-zinc-50 dark:hover:bg-zinc-900/60 text-zinc-800 dark:text-zinc-200"
+                            ? "bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
+                            : "hover:bg-zinc-50 dark:hover:bg-zinc-900/60 text-zinc-800 dark:text-zinc-200"
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0 flex-1">

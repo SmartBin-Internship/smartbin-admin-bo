@@ -1,4 +1,8 @@
-import { DashboardStats, MapBin, DashboardAlert } from "../services/dashboard.service";
+import {
+  DashboardStats,
+  MapBin,
+  DashboardAlert,
+} from "../services/dashboard.service";
 
 /**
  * Downloads raw text content as a file in the browser
@@ -18,12 +22,16 @@ function downloadFile(content: string, fileName: string, contentType: string) {
 /**
  * Formats a Date range label for report headers
  */
-export function getFilterLabel(dateRange: string, region: string): { dateLabel: string; regionLabel: string } {
+export function getFilterLabel(
+  dateRange: string,
+  region: string,
+): { dateLabel: string; regionLabel: string } {
   let dateLabel = "Today (24h)";
   if (dateRange === "7d") dateLabel = "Last 7 Days";
   if (dateRange === "30d") dateLabel = "Last 30 Days";
 
-  const regionLabel = region === "all" || !region ? "All Regions / Stations" : region;
+  const regionLabel =
+    region === "all" || !region ? "All Regions / Stations" : region;
   return { dateLabel, regionLabel };
 }
 
@@ -34,7 +42,7 @@ export function exportTelemetryCSV(
   bins: MapBin[],
   stats: DashboardStats | null,
   dateRange: string = "7d",
-  region: string = "all"
+  region: string = "all",
 ) {
   const { dateLabel, regionLabel } = getFilterLabel(dateRange, region);
   const generatedAt = new Date().toLocaleString();
@@ -61,7 +69,9 @@ export function exportTelemetryCSV(
   bins.forEach((b) => {
     const fill = b.fillLevelPct !== null ? `${b.fillLevelPct}%` : "N/A";
     const battery = b.batteryPct !== null ? `${b.batteryPct}%` : "N/A";
-    const recorded = b.recordedAt ? new Date(b.recordedAt).toLocaleString() : "N/A";
+    const recorded = b.recordedAt
+      ? new Date(b.recordedAt).toLocaleString()
+      : "N/A";
 
     const idEscaped = sanitizeCsvCell(b.id);
     const euiEscaped = sanitizeCsvCell(b.deviceEui);
@@ -94,7 +104,7 @@ function sanitizeCsvCell(value: string | null | undefined): string {
 export function exportAlertsCSV(
   alerts: DashboardAlert[],
   dateRange: string = "7d",
-  region: string = "all"
+  region: string = "all",
 ) {
   const { dateLabel, regionLabel } = getFilterLabel(dateRange, region);
   const generatedAt = new Date().toLocaleString();
@@ -107,18 +117,18 @@ export function exportAlertsCSV(
 
   csvContent += `ALERT ID,BIN ID,BIN NAME,LOCATION,TYPE/SEVERITY,TRIGGERED TIME,MESSAGE\n`;
 
-alerts.forEach((a) => {
-  const triggered = new Date(a.triggeredAt).toLocaleString();
-  
-  const idEscaped = sanitizeCsvCell(a.id);
-  const binIdEscaped = sanitizeCsvCell(a.binId);
-  const binNameEscaped = sanitizeCsvCell(a.binName);
-  const locEscaped = sanitizeCsvCell(a.locationName);
-  const typeEscaped = sanitizeCsvCell(a.type);
-  const msgEscaped = sanitizeCsvCell(a.message);
+  alerts.forEach((a) => {
+    const triggered = new Date(a.triggeredAt).toLocaleString();
 
-  csvContent += `${idEscaped},${binIdEscaped},${binNameEscaped},${locEscaped},${typeEscaped},"${triggered}",${msgEscaped}\n`;
-});
+    const idEscaped = sanitizeCsvCell(a.id);
+    const binIdEscaped = sanitizeCsvCell(a.binId);
+    const binNameEscaped = sanitizeCsvCell(a.binName);
+    const locEscaped = sanitizeCsvCell(a.locationName);
+    const typeEscaped = sanitizeCsvCell(a.type);
+    const msgEscaped = sanitizeCsvCell(a.message);
+
+    csvContent += `${idEscaped},${binIdEscaped},${binNameEscaped},${locEscaped},${typeEscaped},"${triggered}",${msgEscaped}\n`;
+  });
 
   const filename = `SmartBin_Alert_History_${dateRange}_${Date.now()}.csv`;
   downloadFile(csvContent, filename, "text/csv;charset=utf-8;");
@@ -282,15 +292,18 @@ export function exportTelemetryPDF(
   bins: MapBin[],
   stats: DashboardStats | null,
   dateRange: string = "7d",
-  region: string = "all"
+  region: string = "all",
 ) {
   const { dateLabel, regionLabel } = getFilterLabel(dateRange, region);
   const generatedAt = new Date().toLocaleString();
 
   const totalBins = stats?.totalBins ?? bins.length;
-  const onlineCount = stats?.onlineCount ?? bins.filter((b) => b.status !== "offline").length;
-  const offlineCount = stats?.offlineCount ?? bins.filter((b) => b.status === "offline").length;
-  const fullCount = stats?.fullCount ?? bins.filter((b) => b.status === "full").length;
+  const onlineCount =
+    stats?.onlineCount ?? bins.filter((b) => b.status !== "offline").length;
+  const offlineCount =
+    stats?.offlineCount ?? bins.filter((b) => b.status === "offline").length;
+  const fullCount =
+    stats?.fullCount ?? bins.filter((b) => b.status === "full").length;
 
   const rows = bins
     .map(
@@ -306,7 +319,7 @@ export function exportTelemetryPDF(
       <td>${b.batteryPct !== null ? `${b.batteryPct}%` : "N/A"}</td>
       <td>${b.recordedAt ? escapeHtml(new Date(b.recordedAt).toLocaleString()) : "N/A"}</td>
     </tr>
-  `
+  `,
     )
     .join("");
 
@@ -383,7 +396,10 @@ export function exportTelemetryPDF(
     </div>
   `;
 
-  openPrintWindow(`SmartBin Telemetry Summary Report - ${escapeHtml(dateLabel)}`, bodyContent);
+  openPrintWindow(
+    `SmartBin Telemetry Summary Report - ${escapeHtml(dateLabel)}`,
+    bodyContent,
+  );
 }
 
 /**
@@ -392,12 +408,14 @@ export function exportTelemetryPDF(
 export function exportAlertsPDF(
   alerts: DashboardAlert[],
   dateRange: string = "7d",
-  region: string = "all"
+  region: string = "all",
 ) {
   const { dateLabel, regionLabel } = getFilterLabel(dateRange, region);
   const generatedAt = new Date().toLocaleString();
 
-  const criticalCount = alerts.filter((a) => a.type.includes("full") || a.type.includes("offline")).length;
+  const criticalCount = alerts.filter(
+    (a) => a.type.includes("full") || a.type.includes("offline"),
+  ).length;
   const warningCount = alerts.length - criticalCount;
 
   const rows = alerts
@@ -414,7 +432,7 @@ export function exportAlertsPDF(
       <td>${escapeHtml(a.message)}</td>
       <td>${escapeHtml(new Date(a.triggeredAt).toLocaleString())}</td>
     </tr>
-  `
+  `,
     )
     .join("");
 
@@ -489,5 +507,8 @@ export function exportAlertsPDF(
     </div>
   `;
 
-  openPrintWindow(`SmartBin Alert History Report - ${escapeHtml(dateLabel)}`, bodyContent);
+  openPrintWindow(
+    `SmartBin Alert History Report - ${escapeHtml(dateLabel)}`,
+    bodyContent,
+  );
 }

@@ -5,7 +5,10 @@ import { UserRecord } from "../components/users/UserManagement";
 /**
  * Utility function to convert records array to CSV and trigger browser download.
  */
-export function exportToCSV(records: UserRecord[], filenamePrefix: string = "user-management") {
+export function exportToCSV(
+  records: UserRecord[],
+  filenamePrefix: string = "user-management",
+) {
   const headers = [
     "ID",
     "First Name",
@@ -36,16 +39,16 @@ export function exportToCSV(records: UserRecord[], filenamePrefix: string = "use
     ];
   });
 
- const escapeCSV = (val: string) => {
+  const escapeCSV = (val: string) => {
     if (val === null || val === undefined) return '""';
-    
+
     let str = String(val);
-    
+
     // Prevent CSV Formula Injection by prefixing dangerous starting characters with an apostrophe
     if (/^[=\-+\@]/.test(str)) {
       str = "'" + str;
     }
-    
+
     str = str.replace(/"/g, '""');
     return `"${str}"`;
   };
@@ -73,7 +76,7 @@ export function exportToCSV(records: UserRecord[], filenamePrefix: string = "use
 export function exportToPDF(
   records: UserRecord[],
   counts: { total: number; owners: number; collectors: number },
-  activeFilter: string = "all"
+  activeFilter: string = "all",
 ) {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
 
@@ -90,7 +93,11 @@ export function exportToPDF(
   doc.setFont("helvetica", "normal");
   doc.setTextColor(200, 200, 200);
   const nowStr = new Date().toLocaleString();
-  doc.text(`Generated: ${nowStr}  |  Filter: ${activeFilter.toUpperCase()} (${records.length} records)`, 14, 22);
+  doc.text(
+    `Generated: ${nowStr}  |  Filter: ${activeFilter.toUpperCase()} (${records.length} records)`,
+    14,
+    22,
+  );
 
   // 2. KPI Summary Section
   doc.setFillColor(245, 245, 245);
@@ -107,7 +114,14 @@ export function exportToPDF(
 
   // 3. Format Table Columns & Rows
   const tableHeaders = [
-    ["Member Name", "Role", "Status", "Contact Details", "Zone / Location", "Created Date"],
+    [
+      "Member Name",
+      "Role",
+      "Status",
+      "Contact Details",
+      "Zone / Location",
+      "Created Date",
+    ],
   ];
 
   const tableData = records.map((record) => [
@@ -152,12 +166,9 @@ export function exportToPDF(
       const totalPages = doc.getNumberOfPages();
       doc.setFontSize(8);
       doc.setTextColor(150, 150, 150);
-      doc.text(
-        `Page ${data.pageNumber} of ${totalPages}`,
-        200 - 15,
-        287,
-        { align: "right" }
-      );
+      doc.text(`Page ${data.pageNumber} of ${totalPages}`, 200 - 15, 287, {
+        align: "right",
+      });
     },
   });
 

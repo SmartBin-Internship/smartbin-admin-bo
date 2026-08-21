@@ -1,4 +1,4 @@
-'use client';
+"use client";
 
 import { useState } from "react";
 import Image from "next/image";
@@ -34,7 +34,9 @@ export default function LoginPage() {
       const result = await loginRequest({ email, password });
 
       if (!isAdminRole(result.user?.role)) {
-        throw new Error("Access denied. Only administrator accounts can sign in to this portal.");
+        throw new Error(
+          "Access denied. Only administrator accounts can sign in to this portal.",
+        );
       }
 
       const storage = rememberMe ? window.localStorage : window.sessionStorage;
@@ -53,7 +55,8 @@ export default function LoginPage() {
 
       window.location.href = "/dashboard";
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to sign in";
+      const message =
+        error instanceof Error ? error.message : "Unable to sign in";
       setErrorMessage(message);
     } finally {
       setIsSubmitting(false);
@@ -82,7 +85,9 @@ export default function LoginPage() {
                 <BadgeCheck className="h-6 w-6 text-cyan-300" />
               </div>
               <div>
-                <p className="text-sm font-semibold tracking-wide text-white/90">SmartBin Admin</p>
+                <p className="text-sm font-semibold tracking-wide text-white/90">
+                  SmartBin Admin
+                </p>
                 <p className="text-xs text-white/60">Operations dashboard</p>
               </div>
             </div>
@@ -100,7 +105,8 @@ export default function LoginPage() {
                   Connect Anywhere.
                 </h1>
                 <p className="max-w-md text-sm leading-6 text-white/72 sm:text-base">
-                  Track smart bins, gateways, owners, and activity from a single command center built for daily operations.
+                  Track smart bins, gateways, owners, and activity from a single
+                  command center built for daily operations.
                 </p>
               </div>
             </div>
@@ -124,7 +130,9 @@ export default function LoginPage() {
 
               <form className="space-y-5" onSubmit={handleSubmit}>
                 <label className="block space-y-2">
-                  <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Email</span>
+                  <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    Email
+                  </span>
                   <div className="relative">
                     <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
                     <input
@@ -140,7 +148,9 @@ export default function LoginPage() {
                 </label>
 
                 <label className="block space-y-2">
-                  <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Password</span>
+                  <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    Password
+                  </span>
                   <div className="relative">
                     <LockKeyhole className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
                     <input
@@ -158,7 +168,11 @@ export default function LoginPage() {
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 transition-colors hover:text-zinc-600 dark:hover:text-zinc-200"
                       aria-label="Toggle password visibility"
                     >
-                      {showPassword ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
+                      {showPassword ? (
+                        <Eye className="h-4 w-4" />
+                      ) : (
+                        <EyeOff className="h-4 w-4" />
+                      )}
                     </button>
                   </div>
                 </label>
@@ -171,7 +185,9 @@ export default function LoginPage() {
                       onChange={(e) => setRememberMe(e.target.checked)}
                       className="h-4 w-4 rounded border-zinc-300 text-emerald-600 focus:ring-emerald-500"
                     />
-                    <span className="text-zinc-600 dark:text-zinc-400">Remember session</span>
+                    <span className="text-zinc-600 dark:text-zinc-400">
+                      Remember session
+                    </span>
                   </label>
                 </div>
 

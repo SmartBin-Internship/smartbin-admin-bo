@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+/* eslint-disable @typescript-eslint/no-explicit-any -- The batch API error shape is not typed yet. */
+
+import React, { useState, useEffect, useRef } from "react";
 import {
   X,
   Loader2,
@@ -32,7 +34,7 @@ interface RegisterBinModalProps {
   onSubmitSingle: (e: React.FormEvent) => void;
   onSubmitBatch?: (
     payload: BatchCreateBinPayload,
-    onProgress: (current: number, total: number) => void
+    onProgress: (current: number, total: number) => void,
   ) => Promise<BatchCreateBinResult | void>;
   owners: OwnerRecord[];
   submitting: boolean;
@@ -61,14 +63,20 @@ export default function RegisterBinModal({
   const [namingPrefix, setNamingPrefix] = useState("");
   const [showPrefixTool, setShowPrefixTool] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+  } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  const wasOpenRef = useRef(false);
 
   const euiRegex = /^[0-9A-Fa-f]{16}$/;
 
   // Reset state when modal opens
   useEffect(() => {
-    if (isOpen) {
+    const justOpened = isOpen && !wasOpenRef.current;
+
+    if (justOpened) {
       setTouched({});
       setLocalError(null);
       setBatchProgress(null);
@@ -80,7 +88,9 @@ export default function RegisterBinModal({
         },
       ]);
     }
-  }, [isOpen]);
+
+    wasOpenRef.current = isOpen;
+  }, [isOpen, createFormData.name, createFormData.deviceEui]);
 
   if (!isOpen) return null;
 
@@ -111,7 +121,7 @@ export default function RegisterBinModal({
               name: namingPrefix ? `${namingPrefix.trim()}-${padded}` : "",
               deviceEui: "",
             };
-          }
+          },
         );
         return [...prev, ...added];
       } else {
@@ -131,14 +141,14 @@ export default function RegisterBinModal({
           ...item,
           name: `${prefix}-${padded}`,
         };
-      })
+      }),
     );
   };
 
   const handleUpdateItem = (
     index: number,
     field: "name" | "deviceEui",
-    val: string
+    val: string,
   ) => {
     setBinItems((prev) => {
       const next = [...prev];
@@ -180,15 +190,11 @@ export default function RegisterBinModal({
   };
 
   // Validation
-  const isOwnerValid = Boolean(createFormData.ownerId && createFormData.ownerId.length > 0);
+  const isOwnerValid = Boolean(
+    createFormData.ownerId && createFormData.ownerId.length > 0,
+  );
   const warnVal = Number(createFormData.warningThreshold ?? 80);
   const critVal = Number(createFormData.criticalThreshold ?? 90);
-  const isThresholdValid =
-    !isNaN(warnVal) &&
-    !isNaN(critVal) &&
-    warnVal >= 1 &&
-    critVal <= 100 &&
-    warnVal < critVal;
 
   const validateAllItems = () => {
     const euiSet = new Set<string>();
@@ -231,7 +237,9 @@ export default function RegisterBinModal({
     setTouched(touchedMap);
 
     if (!validateAllItems()) {
-      setLocalError("Please make sure all bin names and 16-hex Device EUIs are valid and not duplicated.");
+      setLocalError(
+        "Please make sure all bin names and 16-hex Device EUIs are valid and not duplicated.",
+      );
       return;
     }
 
@@ -271,7 +279,6 @@ export default function RegisterBinModal({
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-3 sm:p-4 backdrop-blur-xs animate-in fade-in duration-200">
       {/* Modal Card with constrained max-height and fixed layout */}
       <div className="relative flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl border border-zinc-200/90 bg-white shadow-2xl transition-all dark:border-zinc-800 dark:bg-zinc-950 overflow-hidden">
-        
         {/* Compact Modal Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-4 py-3 dark:border-zinc-800/80">
           <div className="flex items-center gap-2.5">
@@ -298,10 +305,12 @@ export default function RegisterBinModal({
         </div>
 
         {/* Scrollable Form Body */}
-        <form noValidate onSubmit={handleFormSubmit} className="flex flex-1 flex-col overflow-hidden">
-          
+        <form
+          noValidate
+          onSubmit={handleFormSubmit}
+          className="flex flex-1 flex-col overflow-hidden"
+        >
           <div className="flex-1 overflow-y-auto p-4 space-y-3">
-            
             {/* Error Banner */}
             {(formError || localError) && (
               <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50/90 p-2.5 text-xs text-rose-800 shadow-2xs dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300 animate-in fade-in duration-150">
@@ -317,9 +326,15 @@ export default function RegisterBinModal({
             {batchProgress && (
               <div className="rounded-xl border border-blue-200 bg-blue-50/80 p-2.5 text-xs text-blue-900 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
                 <div className="flex items-center justify-between mb-1">
-                  <span className="font-semibold text-[11px]">Registering Bins ({batchProgress.current}/{batchProgress.total})...</span>
+                  <span className="font-semibold text-[11px]">
+                    Registering Bins ({batchProgress.current}/
+                    {batchProgress.total})...
+                  </span>
                   <span className="font-mono font-bold text-[11px]">
-                    {Math.round((batchProgress.current / batchProgress.total) * 100)}%
+                    {Math.round(
+                      (batchProgress.current / batchProgress.total) * 100,
+                    )}
+                    %
                   </span>
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-blue-200 dark:bg-blue-900">
@@ -431,18 +446,28 @@ export default function RegisterBinModal({
               )}
 
               {/* Dynamic Bin Inputs - Fixed max height scroll so size remains stable */}
-              <div className={`space-y-2 ${binCount > 1 ? "max-h-48 overflow-y-auto pr-1" : ""}`}>
+              <div
+                className={`space-y-2 ${binCount > 1 ? "max-h-48 overflow-y-auto pr-1" : ""}`}
+              >
                 {binItems.map((item, idx) => {
-                  const cleanEui = (item.deviceEui || "").replace(/\s+/g, "").toUpperCase();
-                  const isEuiValid = Boolean(cleanEui && euiRegex.test(cleanEui));
-                  const isNameValid = Boolean(item.name && item.name.trim().length > 0);
+                  const cleanEui = (item.deviceEui || "")
+                    .replace(/\s+/g, "")
+                    .toUpperCase();
+                  const isEuiValid = Boolean(
+                    cleanEui && euiRegex.test(cleanEui),
+                  );
+                  const isNameValid = Boolean(
+                    item.name && item.name.trim().length > 0,
+                  );
 
                   const isDuplicateEui =
                     cleanEui &&
                     binItems.filter(
                       (b, bIdx) =>
                         bIdx !== idx &&
-                        (b.deviceEui || "").replace(/\s+/g, "").toUpperCase() === cleanEui
+                        (b.deviceEui || "")
+                          .replace(/\s+/g, "")
+                          .toUpperCase() === cleanEui,
                     ).length > 0;
 
                   const nameTouched = touched[`name_${idx}`];
@@ -487,7 +512,11 @@ export default function RegisterBinModal({
                           <input
                             type="text"
                             required
-                            placeholder={binCount > 1 ? `Bin-Unit-0${idx + 1}` : "e.g. Bin-HallA-01"}
+                            placeholder={
+                              binCount > 1
+                                ? `Bin-Unit-0${idx + 1}`
+                                : "e.g. Bin-HallA-01"
+                            }
                             value={item.name}
                             onChange={(e) =>
                               handleUpdateItem(idx, "name", e.target.value)
@@ -505,11 +534,14 @@ export default function RegisterBinModal({
                         <div>
                           <div className="flex items-center justify-between">
                             <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
-                              Device EUI (16 HEX) <span className="text-rose-500">*</span>
+                              Device EUI (16 HEX){" "}
+                              <span className="text-rose-500">*</span>
                             </label>
                             <span
                               className={`text-[9px] font-mono px-1 rounded ${
-                                cleanEui.length === 16 && isEuiValid && !isDuplicateEui
+                                cleanEui.length === 16 &&
+                                isEuiValid &&
+                                !isDuplicateEui
                                   ? "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400"
                                   : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
                               }`}
@@ -568,7 +600,10 @@ export default function RegisterBinModal({
                   placeholder="Zone or Building (e.g. Building A - 2nd Floor)"
                   value={createFormData.locationName || ""}
                   onChange={(e) =>
-                    setCreateFormData((prev) => ({ ...prev, locationName: e.target.value }))
+                    setCreateFormData((prev) => ({
+                      ...prev,
+                      locationName: e.target.value,
+                    }))
                   }
                   className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 placeholder:text-zinc-400 outline-none transition-all focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                 />
@@ -674,7 +709,6 @@ export default function RegisterBinModal({
                 </div>
               </div>
             </div>
-
           </div>
 
           {/* Fixed Modal Footer */}
@@ -706,7 +740,11 @@ export default function RegisterBinModal({
               ) : (
                 <>
                   {binCount > 1 && <Boxes className="h-3.5 w-3.5" />}
-                  <span>{binCount > 1 ? `Register ${binCount} Bins` : "Register Bin"}</span>
+                  <span>
+                    {binCount > 1
+                      ? `Register ${binCount} Bins`
+                      : "Register Bin"}
+                  </span>
                 </>
               )}
             </button>

@@ -4,7 +4,6 @@ import React, { useState, useRef, useEffect } from "react";
 import {
   LayoutList,
   LayoutGrid,
-  Filter,
   Building2,
   MapPin,
   SlidersHorizontal,
@@ -19,8 +18,6 @@ import {
   WifiOff,
 } from "lucide-react";
 import SearchBar from "@/components/common/SearchBar";
-import { OwnerRecord } from "@/services/owner.service";
-
 export type ViewMode = "table" | "card";
 
 interface CustomDropdownOption {
@@ -47,11 +44,15 @@ function CustomFilterDropdown({
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const selectedOption = options.find((o) => o.id === selectedValue) || options[0];
+  const selectedOption =
+    options.find((o) => o.id === selectedValue) || options[0];
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
         setIsOpen(false);
       }
     }
@@ -87,7 +88,9 @@ function CustomFilterDropdown({
         <div className="absolute left-0 top-full mt-1.5 z-50 w-52 sm:w-60 origin-top-left rounded-2xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-2 shadow-xl animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 duration-150 dark:border-zinc-800/90 dark:bg-zinc-900/95">
           <div className="px-2 pt-1 pb-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 border-b border-zinc-100 dark:border-zinc-800/80 mb-1 flex items-center justify-between">
             <span>{headerTitle}</span>
-            <span className="text-[9px] font-normal text-zinc-400">({options.length})</span>
+            <span className="text-[9px] font-normal text-zinc-400">
+              ({options.length})
+            </span>
           </div>
           <div className="max-h-56 overflow-y-auto space-y-0.5 pr-0.5">
             {options.map((opt) => {
@@ -142,10 +145,6 @@ interface BinFilterBarProps {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   locations: string[];
-  owners: OwnerRecord[];
-  onResetFilters: () => void;
-  totalFilteredCount: number;
-  totalCount: number;
 }
 
 export default function BinFilterBar({
@@ -160,17 +159,7 @@ export default function BinFilterBar({
   viewMode,
   onViewModeChange,
   locations,
-  owners,
-  onResetFilters,
-  totalFilteredCount,
-  totalCount,
 }: BinFilterBarProps) {
-  const hasActiveFilters =
-    searchTerm !== "" ||
-    statusFilter !== "all" ||
-    locationFilter !== "all" ||
-    ownerFilter !== "all";
-
   const locationOptions: CustomDropdownOption[] = [
     { id: "all", label: "All Locations", icon: SlidersHorizontal },
     ...locations.map((loc) => ({

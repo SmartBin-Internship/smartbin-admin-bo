@@ -136,14 +136,18 @@ export async function fetchBinByIdApi(id: string): Promise<SmartBinRecord> {
   return json.data ?? json;
 }
 
-export async function createBinApi(payload: CreateBinPayload): Promise<SmartBinRecord> {
+export async function createBinApi(
+  payload: CreateBinPayload,
+): Promise<SmartBinRecord> {
   const res = await authenticatedFetch("/bins", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to create smart bin" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to create smart bin" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to create smart bin";
@@ -156,7 +160,7 @@ export async function createBinApi(payload: CreateBinPayload): Promise<SmartBinR
 
 export async function createBinsBatchApi(
   payload: BatchCreateBinPayload,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
 ): Promise<BatchCreateBinResult> {
   const successful: SmartBinRecord[] = [];
   const failed: { item: BatchCreateBinItem; error: string }[] = [];
@@ -179,10 +183,13 @@ export async function createBinsBatchApi(
         criticalThreshold: payload.criticalThreshold,
       });
       successful.push(created);
-    } catch (err: any) {
+    } catch (err: unknown) {
       failed.push({
         item,
-        error: err.message || `Failed to create bin ${item.name}`,
+        error:
+          err instanceof Error
+            ? err.message
+            : `Failed to create bin ${item.name}`,
       });
     }
   }
@@ -190,14 +197,19 @@ export async function createBinsBatchApi(
   return { successful, failed };
 }
 
-export async function updateBinApi(id: string, payload: UpdateBinPayload): Promise<SmartBinRecord> {
+export async function updateBinApi(
+  id: string,
+  payload: UpdateBinPayload,
+): Promise<SmartBinRecord> {
   const res = await authenticatedFetch(`/bins/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to update smart bin" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to update smart bin" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to update smart bin";
@@ -208,14 +220,19 @@ export async function updateBinApi(id: string, payload: UpdateBinPayload): Promi
   return json.data ?? json;
 }
 
-export async function updateBinStatusApi(id: string, status: BinStatusEnum): Promise<SmartBinRecord> {
+export async function updateBinStatusApi(
+  id: string,
+  status: BinStatusEnum,
+): Promise<SmartBinRecord> {
   const res = await authenticatedFetch(`/bins/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ status }),
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to update bin status" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to update bin status" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to update bin status";
@@ -226,14 +243,19 @@ export async function updateBinStatusApi(id: string, status: BinStatusEnum): Pro
   return json.data ?? json;
 }
 
-export async function assignBinOwnerApi(id: string, ownerId: string): Promise<SmartBinRecord> {
+export async function assignBinOwnerApi(
+  id: string,
+  ownerId: string,
+): Promise<SmartBinRecord> {
   const res = await authenticatedFetch(`/bins/${id}/assign`, {
     method: "POST",
     body: JSON.stringify({ ownerId }),
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to assign bin owner" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to assign bin owner" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to assign bin owner";
@@ -250,7 +272,9 @@ export async function deleteBinApi(id: string): Promise<void> {
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to delete smart bin" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to delete smart bin" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to delete smart bin";

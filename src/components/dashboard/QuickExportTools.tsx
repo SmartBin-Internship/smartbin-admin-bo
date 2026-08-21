@@ -1,9 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileSpreadsheet, FileText, ChevronDown, Check } from "lucide-react";
-import { MapBin, DashboardStats, DashboardAlert } from "../../services/dashboard.service";
-import { exportTelemetryCSV, exportTelemetryPDF } from "../../utils/export.utils";
+import {
+  Download,
+  FileSpreadsheet,
+  FileText,
+  ChevronDown,
+  Check,
+} from "lucide-react";
+import {
+  MapBin,
+  DashboardStats,
+  DashboardAlert,
+} from "../../services/dashboard.service";
+import {
+  exportTelemetryCSV,
+  exportTelemetryPDF,
+} from "../../utils/export.utils";
 
 interface QuickExportToolsProps {
   bins: MapBin[];
@@ -49,12 +62,16 @@ export default function QuickExportTools({
           type="button"
           onClick={() => setDropdownOpen(!dropdownOpen)}
           className={`flex h-11 items-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 text-xs font-semibold text-zinc-800 shadow-sm transition hover:border-zinc-300 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700/80 ${
-            dropdownOpen ? "ring-2 ring-zinc-400/20 border-zinc-400 dark:border-zinc-600" : ""
+            dropdownOpen
+              ? "ring-2 ring-zinc-400/20 border-zinc-400 dark:border-zinc-600"
+              : ""
           }`}
         >
           <Download className="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
           <span>Export Reports</span>
-          <ChevronDown className={`h-3.5 w-3.5 text-zinc-400 transition-transform duration-200 ${dropdownOpen ? "rotate-180 text-zinc-700 dark:text-zinc-300" : ""}`} />
+          <ChevronDown
+            className={`h-3.5 w-3.5 text-zinc-400 transition-transform duration-200 ${dropdownOpen ? "rotate-180 text-zinc-700 dark:text-zinc-300" : ""}`}
+          />
         </button>
 
         {/* DROPDOWN MENU BOX */}

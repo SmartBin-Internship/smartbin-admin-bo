@@ -12,6 +12,9 @@
 
 # testing
 /coverage
+/coverage-summary.json
+/clover.xml
+/lcov.info
 
 # next.js
 /.next/

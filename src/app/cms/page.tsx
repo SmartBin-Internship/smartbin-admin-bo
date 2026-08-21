@@ -1,67 +1,69 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { 
-  FileText, 
-  Plus, 
-  Globe, 
-  Eye, 
-  Edit3, 
-  Trash2, 
-  Megaphone, 
-} from 'lucide-react';
+import { useState } from "react";
+import {
+  FileText,
+  Plus,
+  Globe,
+  Eye,
+  Edit3,
+  Trash2,
+  Megaphone,
+} from "lucide-react";
 
 interface ContentItem {
   id: string;
   title: string;
-  category: 'Announcement' | 'Mobile Banner' | 'Guide / FAQ' | 'System Notice';
-  targetAudience: 'Public App' | 'Driver App' | 'Admin Portal';
+  category: "Announcement" | "Mobile Banner" | "Guide / FAQ" | "System Notice";
+  targetAudience: "Public App" | "Driver App" | "Admin Portal";
   updatedAt: string;
-  status: 'Published' | 'Draft' | 'Archived';
+  status: "Published" | "Draft" | "Archived";
   author: string;
 }
 
 const mockContent: ContentItem[] = [
   {
-    id: 'CMS-01',
-    title: 'Phnom Penh Clean City Community Recycling Initiative',
-    category: 'Announcement',
-    targetAudience: 'Public App',
-    updatedAt: '2 hours ago',
-    status: 'Published',
-    author: 'Admin Team',
+    id: "CMS-01",
+    title: "Phnom Penh Clean City Community Recycling Initiative",
+    category: "Announcement",
+    targetAudience: "Public App",
+    updatedAt: "2 hours ago",
+    status: "Published",
+    author: "Admin Team",
   },
   {
-    id: 'CMS-02',
-    title: 'New Route Optimization Guidelines for Drivers',
-    category: 'Guide / FAQ',
-    targetAudience: 'Driver App',
-    updatedAt: 'Yesterday',
-    status: 'Published',
-    author: 'Operations Lead',
+    id: "CMS-02",
+    title: "New Route Optimization Guidelines for Drivers",
+    category: "Guide / FAQ",
+    targetAudience: "Driver App",
+    updatedAt: "Yesterday",
+    status: "Published",
+    author: "Operations Lead",
   },
   {
-    id: 'CMS-03',
-    title: 'Scheduled Gateway Maintenance in Siem Reap District',
-    category: 'System Notice',
-    targetAudience: 'Public App',
-    updatedAt: '3 days ago',
-    status: 'Draft',
-    author: 'System Admin',
+    id: "CMS-03",
+    title: "Scheduled Gateway Maintenance in Siem Reap District",
+    category: "System Notice",
+    targetAudience: "Public App",
+    updatedAt: "3 days ago",
+    status: "Draft",
+    author: "System Admin",
   },
   {
-    id: 'CMS-04',
-    title: 'Proper Hazardous Waste Sorting Campaign',
-    category: 'Mobile Banner',
-    targetAudience: 'Public App',
-    updatedAt: '1 week ago',
-    status: 'Published',
-    author: 'Marketing Team',
+    id: "CMS-04",
+    title: "Proper Hazardous Waste Sorting Campaign",
+    category: "Mobile Banner",
+    targetAudience: "Public App",
+    updatedAt: "1 week ago",
+    status: "Published",
+    author: "Marketing Team",
   },
 ];
 
 export default function CMSPage() {
-  const [activeTab, setActiveTab] = useState<'all' | 'published' | 'drafts'>('all');
+  const [activeTab, setActiveTab] = useState<"all" | "published" | "drafts">(
+    "all",
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-100 flex flex-col">
@@ -69,9 +71,12 @@ export default function CMSPage() {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Content Management (CMS)</h1>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+              Content Management (CMS)
+            </h1>
             <p className="text-sm text-slate-500 dark:text-zinc-400">
-              Manage public announcements, mobile app banners, and user notifications.
+              Manage public announcements, mobile app banners, and user
+              notifications.
             </p>
           </div>
           <button className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
@@ -83,24 +88,36 @@ export default function CMSPage() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm flex items-center justify-between">
             <div>
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">PUBLIC ANNOUNCEMENTS</span>
-              <div className="text-xl font-bold text-slate-900 dark:text-white mt-1">12 Active</div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                PUBLIC ANNOUNCEMENTS
+              </span>
+              <div className="text-xl font-bold text-slate-900 dark:text-white mt-1">
+                12 Active
+              </div>
             </div>
             <Megaphone className="w-8 h-8 text-blue-600 opacity-80" />
           </div>
 
           <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm flex items-center justify-between">
             <div>
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">MOBILE BANNERS</span>
-              <div className="text-xl font-bold text-slate-900 dark:text-white mt-1">4 Active Banners</div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                MOBILE BANNERS
+              </span>
+              <div className="text-xl font-bold text-slate-900 dark:text-white mt-1">
+                4 Active Banners
+              </div>
             </div>
             <Globe className="w-8 h-8 text-emerald-600 opacity-80" />
           </div>
 
           <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm flex items-center justify-between">
             <div>
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">DRIVER GUIDES & FAQS</span>
-              <div className="text-xl font-bold text-slate-900 dark:text-white mt-1">8 Documents</div>
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                DRIVER GUIDES & FAQS
+              </span>
+              <div className="text-xl font-bold text-slate-900 dark:text-white mt-1">
+                8 Documents
+              </div>
             </div>
             <FileText className="w-8 h-8 text-indigo-600 opacity-80" />
           </div>
@@ -111,25 +128,31 @@ export default function CMSPage() {
           <div className="p-4 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between">
             <div className="flex gap-2">
               <button
-                onClick={() => setActiveTab('all')}
+                onClick={() => setActiveTab("all")}
                 className={`text-xs px-3 py-1.5 rounded-lg font-semibold ${
-                  activeTab === 'all' ? 'bg-blue-600 text-white' : 'text-slate-500 hover:text-slate-800'
+                  activeTab === "all"
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 All Articles
               </button>
               <button
-                onClick={() => setActiveTab('published')}
+                onClick={() => setActiveTab("published")}
                 className={`text-xs px-3 py-1.5 rounded-lg font-semibold ${
-                  activeTab === 'published' ? 'bg-blue-600 text-white' : 'text-slate-500 hover:text-slate-800'
+                  activeTab === "published"
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 Published
               </button>
               <button
-                onClick={() => setActiveTab('drafts')}
+                onClick={() => setActiveTab("drafts")}
                 className={`text-xs px-3 py-1.5 rounded-lg font-semibold ${
-                  activeTab === 'drafts' ? 'bg-blue-600 text-white' : 'text-slate-500 hover:text-slate-800'
+                  activeTab === "drafts"
+                    ? "bg-blue-600 text-white"
+                    : "text-slate-500 hover:text-slate-800"
                 }`}
               >
                 Drafts
@@ -145,15 +168,24 @@ export default function CMSPage() {
                 <th className="py-3.5 px-6 font-semibold">Audience</th>
                 <th className="py-3.5 px-6 font-semibold">Last Modified</th>
                 <th className="py-3.5 px-6 font-semibold">Status</th>
-                <th className="py-3.5 px-6 font-semibold text-right">Actions</th>
+                <th className="py-3.5 px-6 font-semibold text-right">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/60">
               {mockContent.map((item) => (
-                <tr key={item.id} className="hover:bg-slate-50/80 dark:hover:bg-zinc-900/40 transition-colors">
+                <tr
+                  key={item.id}
+                  className="hover:bg-slate-50/80 dark:hover:bg-zinc-900/40 transition-colors"
+                >
                   <td className="py-4 px-6 max-w-sm">
-                    <div className="font-bold text-slate-900 dark:text-white line-clamp-1">{item.title}</div>
-                    <div className="text-xs text-slate-400">By {item.author}</div>
+                    <div className="font-bold text-slate-900 dark:text-white line-clamp-1">
+                      {item.title}
+                    </div>
+                    <div className="text-xs text-slate-400">
+                      By {item.author}
+                    </div>
                   </td>
 
                   <td className="py-4 px-6">
@@ -171,11 +203,13 @@ export default function CMSPage() {
                   </td>
 
                   <td className="py-4 px-6">
-                    <span className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-wider ${
-                      item.status === 'Published'
-                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
-                        : 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400'
-                    }`}>
+                    <span
+                      className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-wider ${
+                        item.status === "Published"
+                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                          : "bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400"
+                      }`}
+                    >
                       {item.status}
                     </span>
                   </td>

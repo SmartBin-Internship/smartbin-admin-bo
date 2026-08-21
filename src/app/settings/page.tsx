@@ -1,55 +1,65 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { 
-  Sliders, 
-  ShieldCheck, 
-  Webhook, 
-  Radio, 
-  HardDrive, 
-  UploadCloud, 
-  Wrench, 
-  Activity, 
+import { useState } from "react";
+import {
+  Sliders,
+  ShieldCheck,
+  Webhook,
+  Radio,
+  HardDrive,
+  UploadCloud,
+  Wrench,
+  Activity,
   Database,
   CheckCircle2,
   Save,
   RotateCcw,
   Lock,
-  RefreshCw
-} from 'lucide-react';
+  RefreshCw,
+} from "lucide-react";
 
-type TabType = 'general' | 'security' | 'api' | 'lorawan' | 'backup';
+type TabType = "general" | "security" | "api" | "lorawan" | "backup";
 
 export default function SettingsPage() {
-  const [activeTab, setActiveTab] = useState<TabType>('general');
+  const [activeTab, setActiveTab] = useState<TabType>("general");
   const [showSavedToast, setShowSavedToast] = useState(false);
 
   // General Settings State
-  const [systemName, setSystemName] = useState('SmartBin Enterprise Network (Cambodia)');
-  const [timezone, setTimezone] = useState('ICT (Indochina Time - Phnom Penh, UTC+7)');
-  const [language, setLanguage] = useState('English (United States)');
+  const [systemName, setSystemName] = useState(
+    "SmartBin Enterprise Network (Cambodia)",
+  );
+  const [timezone, setTimezone] = useState(
+    "ICT (Indochina Time - Phnom Penh, UTC+7)",
+  );
+  const [language, setLanguage] = useState("English (United States)");
   const [maintenanceMode, setMaintenanceMode] = useState(false);
 
   // Security Settings State
-  const [jwtExpiryHours, setJwtExpiryHours] = useState('24');
+  const [jwtExpiryHours, setJwtExpiryHours] = useState("24");
   const [require2FA, setRequire2FA] = useState(true);
-  const [sessionTimeoutMin, setSessionTimeoutMin] = useState('30');
-  const [passwordMinLength, setPasswordMinLength] = useState('8');
+  const [sessionTimeoutMin, setSessionTimeoutMin] = useState("30");
+  const [passwordMinLength, setPasswordMinLength] = useState("8");
 
   // API & WebSockets State
-  const [webhookUrl, setWebhookUrl] = useState('https://api.smartbin.gov.kh/v1/telemetry/uplink');
-  const [rateLimitReqPerMin, setRateLimitReqPerMin] = useState('120');
-  const [wsHeartbeatSec, setWsHeartbeatSec] = useState('15');
+  const [webhookUrl, setWebhookUrl] = useState(
+    "https://api.smartbin.gov.kh/v1/telemetry/uplink",
+  );
+  const [rateLimitReqPerMin, setRateLimitReqPerMin] = useState("120");
+  const [wsHeartbeatSec, setWsHeartbeatSec] = useState("15");
 
   // LoRaWAN Config State
-  const [networkServerHost, setNetworkServerHost] = useState('lorawan.chirpstack.smartbin.kh:1883');
-  const [appEui, setAppEui] = useState('70B3D57ED0000001');
-  const [frequencyBand, setFrequencyBand] = useState('AS923 (Asia-Pacific)');
+  const [networkServerHost, setNetworkServerHost] = useState(
+    "lorawan.chirpstack.smartbin.kh:1883",
+  );
+  const [appEui, setAppEui] = useState("70B3D57ED0000001");
+  const [frequencyBand, setFrequencyBand] = useState("AS923 (Asia-Pacific)");
   const [autoProvision, setAutoProvision] = useState(true);
 
   // Backup State
-  const [backupFrequency, setBackupFrequency] = useState('Daily (at 00:00 UTC)');
-  const [backupRetentionDays, setBackupRetentionDays] = useState('30');
+  const [backupFrequency, setBackupFrequency] = useState(
+    "Daily (at 00:00 UTC)",
+  );
+  const [backupRetentionDays, setBackupRetentionDays] = useState("30");
   const [isBackingUp, setIsBackingUp] = useState(false);
 
   const handleSave = () => {
@@ -60,23 +70,23 @@ export default function SettingsPage() {
   };
 
   const handleDiscard = () => {
-    setSystemName('SmartBin Enterprise Network (Cambodia)');
-    setTimezone('ICT (Indochina Time - Phnom Penh, UTC+7)');
-    setLanguage('English (United States)');
+    setSystemName("SmartBin Enterprise Network (Cambodia)");
+    setTimezone("ICT (Indochina Time - Phnom Penh, UTC+7)");
+    setLanguage("English (United States)");
     setMaintenanceMode(false);
-    setJwtExpiryHours('24');
+    setJwtExpiryHours("24");
     setRequire2FA(true);
-    setSessionTimeoutMin('30');
-    setPasswordMinLength('8');
-    setWebhookUrl('https://api.smartbin.gov.kh/v1/telemetry/uplink');
-    setRateLimitReqPerMin('120');
-    setWsHeartbeatSec('15');
-    setNetworkServerHost('lorawan.chirpstack.smartbin.kh:1883');
-    setAppEui('70B3D57ED0000001');
-    setFrequencyBand('AS923 (Asia-Pacific)');
+    setSessionTimeoutMin("30");
+    setPasswordMinLength("8");
+    setWebhookUrl("https://api.smartbin.gov.kh/v1/telemetry/uplink");
+    setRateLimitReqPerMin("120");
+    setWsHeartbeatSec("15");
+    setNetworkServerHost("lorawan.chirpstack.smartbin.kh:1883");
+    setAppEui("70B3D57ED0000001");
+    setFrequencyBand("AS923 (Asia-Pacific)");
     setAutoProvision(true);
-    setBackupFrequency('Daily (at 00:00 UTC)');
-    setBackupRetentionDays('30');
+    setBackupFrequency("Daily (at 00:00 UTC)");
+    setBackupRetentionDays("30");
   };
 
   const triggerBackupNow = () => {
@@ -105,7 +115,8 @@ export default function SettingsPage() {
             System Settings
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Configure platform-wide parameters, security protocols, and LoRaWAN integrations for the SmartBin network.
+            Configure platform-wide parameters, security protocols, and LoRaWAN
+            integrations for the SmartBin network.
           </p>
         </div>
         <div className="flex items-center gap-2 pt-2 md:pt-0">
@@ -131,90 +142,103 @@ export default function SettingsPage() {
         {/* Navigation Tabs */}
         <div className="space-y-1">
           <button
-            onClick={() => setActiveTab('general')}
+            onClick={() => setActiveTab("general")}
             className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold transition-all ${
-              activeTab === 'general'
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50 shadow-sm'
-                : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900'
+              activeTab === "general"
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50 shadow-sm"
+                : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900"
             }`}
           >
             <span className="flex items-center gap-3">
               <Sliders className="h-4 w-4" />
               General
             </span>
-            {activeTab === 'general' && <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>}
+            {activeTab === "general" && (
+              <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
+            )}
           </button>
 
           <button
-            onClick={() => setActiveTab('security')}
+            onClick={() => setActiveTab("security")}
             className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold transition-all ${
-              activeTab === 'security'
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50 shadow-sm'
-                : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900'
+              activeTab === "security"
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50 shadow-sm"
+                : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900"
             }`}
           >
             <span className="flex items-center gap-3">
               <ShieldCheck className="h-4 w-4" />
               Security & Auth
             </span>
-            {activeTab === 'security' && <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>}
+            {activeTab === "security" && (
+              <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
+            )}
           </button>
 
           <button
-            onClick={() => setActiveTab('api')}
+            onClick={() => setActiveTab("api")}
             className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold transition-all ${
-              activeTab === 'api'
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50 shadow-sm'
-                : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900'
+              activeTab === "api"
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50 shadow-sm"
+                : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900"
             }`}
           >
             <span className="flex items-center gap-3">
               <Webhook className="h-4 w-4" />
               API & Telemetry
             </span>
-            {activeTab === 'api' && <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>}
+            {activeTab === "api" && (
+              <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
+            )}
           </button>
 
           <button
-            onClick={() => setActiveTab('lorawan')}
+            onClick={() => setActiveTab("lorawan")}
             className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold transition-all ${
-              activeTab === 'lorawan'
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50 shadow-sm'
-                : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900'
+              activeTab === "lorawan"
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50 shadow-sm"
+                : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900"
             }`}
           >
             <span className="flex items-center gap-3">
               <Radio className="h-4 w-4" />
               LoRaWAN Gateway
             </span>
-            {activeTab === 'lorawan' && <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>}
+            {activeTab === "lorawan" && (
+              <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
+            )}
           </button>
 
           <button
-            onClick={() => setActiveTab('backup')}
+            onClick={() => setActiveTab("backup")}
             className={`flex w-full items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold transition-all ${
-              activeTab === 'backup'
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50 shadow-sm'
-                : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900'
+              activeTab === "backup"
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-400 dark:border-emerald-900/50 shadow-sm"
+                : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900"
             }`}
           >
             <span className="flex items-center gap-3">
               <HardDrive className="h-4 w-4" />
               Backup & Retention
             </span>
-            {activeTab === 'backup' && <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>}
+            {activeTab === "backup" && (
+              <span className="h-2 w-2 rounded-full bg-emerald-600 dark:bg-emerald-400"></span>
+            )}
           </button>
         </div>
 
         {/* Tab Content Box */}
         <div className="lg:col-span-3 rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 space-y-6">
           {/* Tab 1: General */}
-          {activeTab === 'general' && (
+          {activeTab === "general" && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50">General Configuration</h2>
+                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                  General Configuration
+                </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Core identification and localization parameters for the instance.
+                  Core identification and localization parameters for the
+                  instance.
                 </p>
               </div>
 
@@ -223,7 +247,9 @@ export default function SettingsPage() {
               <div className="space-y-5">
                 {/* System Name */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">System Name</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    System Name
+                  </label>
                   <input
                     type="text"
                     value={systemName}
@@ -234,21 +260,27 @@ export default function SettingsPage() {
 
                 {/* Timezone */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Timezone</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Timezone
+                  </label>
                   <select
                     value={timezone}
                     onChange={(e) => setTimezone(e.target.value)}
                     className="sm:col-span-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs text-zinc-900 focus:border-emerald-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-emerald-500 dark:focus:bg-zinc-950 transition-colors"
                   >
                     <option>ICT (Indochina Time - Phnom Penh, UTC+7)</option>
-                    <option>EST (Eastern Standard Time - New York, UTC-5)</option>
+                    <option>
+                      EST (Eastern Standard Time - New York, UTC-5)
+                    </option>
                     <option>UTC (Coordinated Universal Time)</option>
                   </select>
                 </div>
 
                 {/* Language */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Language</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Language
+                  </label>
                   <div className="sm:col-span-2 flex gap-2">
                     <select
                       value={language}
@@ -263,9 +295,12 @@ export default function SettingsPage() {
                 {/* Brand Logo Upload */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-start pt-2">
                   <div>
-                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block">Brand Logo</label>
+                    <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block">
+                      Brand Logo
+                    </label>
                     <span className="text-[11px] text-zinc-400 block mt-0.5">
-                      Recommended: 400x100px PNG or SVG with transparent background.
+                      Recommended: 400x100px PNG or SVG with transparent
+                      background.
                     </span>
                   </div>
                   <div className="sm:col-span-2 rounded-2xl border-2 border-dashed border-zinc-200 bg-zinc-50/50 p-6 text-center cursor-pointer hover:border-emerald-500 hover:bg-emerald-50/30 dark:border-zinc-800 dark:bg-zinc-900/50 dark:hover:border-emerald-500 dark:hover:bg-emerald-950/10 transition-all">
@@ -281,21 +316,26 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-3">
                     <Wrench className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                     <div>
-                      <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 block">System Maintenance Mode</span>
+                      <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 block">
+                        System Maintenance Mode
+                      </span>
                       <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        Restricts dashboard operations and API feeds strictly to Super-Admin roles.
+                        Restricts dashboard operations and API feeds strictly to
+                        Super-Admin roles.
                       </span>
                     </div>
                   </div>
                   <button
                     onClick={() => setMaintenanceMode(!maintenanceMode)}
                     className={`h-6 w-11 flex items-center rounded-full p-1 transition-colors ${
-                      maintenanceMode ? 'bg-emerald-600' : 'bg-zinc-300 dark:bg-zinc-700'
+                      maintenanceMode
+                        ? "bg-emerald-600"
+                        : "bg-zinc-300 dark:bg-zinc-700"
                     }`}
                   >
                     <div
                       className={`h-4 w-4 rounded-full bg-white shadow-md transform transition-transform ${
-                        maintenanceMode ? 'translate-x-5' : 'translate-x-0'
+                        maintenanceMode ? "translate-x-5" : "translate-x-0"
                       }`}
                     />
                   </button>
@@ -305,12 +345,15 @@ export default function SettingsPage() {
           )}
 
           {/* Tab 2: Security */}
-          {activeTab === 'security' && (
+          {activeTab === "security" && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50">Security & Authentication</h2>
+                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                  Security & Authentication
+                </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Manage JWT secrets, user session timeouts, and two-factor enforcement policies.
+                  Manage JWT secrets, user session timeouts, and two-factor
+                  enforcement policies.
                 </p>
               </div>
 
@@ -318,7 +361,9 @@ export default function SettingsPage() {
 
               <div className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">JWT Expiration (Hours)</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    JWT Expiration (Hours)
+                  </label>
                   <input
                     type="number"
                     value={jwtExpiryHours}
@@ -328,7 +373,9 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Session Inactivity Timeout (Min)</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Session Inactivity Timeout (Min)
+                  </label>
                   <input
                     type="number"
                     value={sessionTimeoutMin}
@@ -338,7 +385,9 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Minimum Password Length</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Minimum Password Length
+                  </label>
                   <input
                     type="number"
                     value={passwordMinLength}
@@ -351,7 +400,9 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-3">
                     <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                     <div>
-                      <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 block">Enforce 2-Factor Authentication</span>
+                      <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 block">
+                        Enforce 2-Factor Authentication
+                      </span>
                       <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
                         Require TOTP authentication for all Super-Admin logins.
                       </span>
@@ -360,12 +411,14 @@ export default function SettingsPage() {
                   <button
                     onClick={() => setRequire2FA(!require2FA)}
                     className={`h-6 w-11 flex items-center rounded-full p-1 transition-colors ${
-                      require2FA ? 'bg-emerald-600' : 'bg-zinc-300 dark:bg-zinc-700'
+                      require2FA
+                        ? "bg-emerald-600"
+                        : "bg-zinc-300 dark:bg-zinc-700"
                     }`}
                   >
                     <div
                       className={`h-4 w-4 rounded-full bg-white shadow-md transform transition-transform ${
-                        require2FA ? 'translate-x-5' : 'translate-x-0'
+                        require2FA ? "translate-x-5" : "translate-x-0"
                       }`}
                     />
                   </button>
@@ -375,12 +428,15 @@ export default function SettingsPage() {
           )}
 
           {/* Tab 3: API & Telemetry */}
-          {activeTab === 'api' && (
+          {activeTab === "api" && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50">API & WebSockets Telemetry</h2>
+                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                  API & WebSockets Telemetry
+                </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Configure REST endpoints, real-time WebSocket heartbeats, and external webhooks.
+                  Configure REST endpoints, real-time WebSocket heartbeats, and
+                  external webhooks.
                 </p>
               </div>
 
@@ -388,7 +444,9 @@ export default function SettingsPage() {
 
               <div className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Telemetry Uplink Webhook</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Telemetry Uplink Webhook
+                  </label>
                   <input
                     type="text"
                     value={webhookUrl}
@@ -398,7 +456,9 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Rate Limit (Req / Min)</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Rate Limit (Req / Min)
+                  </label>
                   <input
                     type="number"
                     value={rateLimitReqPerMin}
@@ -408,7 +468,9 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">WebSocket Heartbeat (Sec)</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    WebSocket Heartbeat (Sec)
+                  </label>
                   <input
                     type="number"
                     value={wsHeartbeatSec}
@@ -421,12 +483,15 @@ export default function SettingsPage() {
           )}
 
           {/* Tab 4: LoRaWAN Gateway */}
-          {activeTab === 'lorawan' && (
+          {activeTab === "lorawan" && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50">LoRaWAN Gateway Integration</h2>
+                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                  LoRaWAN Gateway Integration
+                </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Configure network server host connection and AppEUI provision keys.
+                  Configure network server host connection and AppEUI provision
+                  keys.
                 </p>
               </div>
 
@@ -434,7 +499,9 @@ export default function SettingsPage() {
 
               <div className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Network Server Host</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Network Server Host
+                  </label>
                   <input
                     type="text"
                     value={networkServerHost}
@@ -444,7 +511,9 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">AppEUI Key</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    AppEUI Key
+                  </label>
                   <input
                     type="text"
                     value={appEui}
@@ -454,7 +523,9 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Frequency Band</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Frequency Band
+                  </label>
                   <select
                     value={frequencyBand}
                     onChange={(e) => setFrequencyBand(e.target.value)}
@@ -470,21 +541,26 @@ export default function SettingsPage() {
                   <div className="flex items-center gap-3">
                     <Radio className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                     <div>
-                      <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 block">Auto Device Provisioning</span>
+                      <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 block">
+                        Auto Device Provisioning
+                      </span>
                       <span className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        Automatically register newly detected SmartBins via OTAA join requests.
+                        Automatically register newly detected SmartBins via OTAA
+                        join requests.
                       </span>
                     </div>
                   </div>
                   <button
                     onClick={() => setAutoProvision(!autoProvision)}
                     className={`h-6 w-11 flex items-center rounded-full p-1 transition-colors ${
-                      autoProvision ? 'bg-emerald-600' : 'bg-zinc-300 dark:bg-zinc-700'
+                      autoProvision
+                        ? "bg-emerald-600"
+                        : "bg-zinc-300 dark:bg-zinc-700"
                     }`}
                   >
                     <div
                       className={`h-4 w-4 rounded-full bg-white shadow-md transform transition-transform ${
-                        autoProvision ? 'translate-x-5' : 'translate-x-0'
+                        autoProvision ? "translate-x-5" : "translate-x-0"
                       }`}
                     />
                   </button>
@@ -494,12 +570,15 @@ export default function SettingsPage() {
           )}
 
           {/* Tab 5: Backup */}
-          {activeTab === 'backup' && (
+          {activeTab === "backup" && (
             <div className="space-y-6">
               <div>
-                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50">Backup & Retention Settings</h2>
+                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
+                  Backup & Retention Settings
+                </h2>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Manage database automated snapshots and telemetry log retention policies.
+                  Manage database automated snapshots and telemetry log
+                  retention policies.
                 </p>
               </div>
 
@@ -507,7 +586,9 @@ export default function SettingsPage() {
 
               <div className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Backup Frequency</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Backup Frequency
+                  </label>
                   <select
                     value={backupFrequency}
                     onChange={(e) => setBackupFrequency(e.target.value)}
@@ -520,7 +601,9 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:items-center">
-                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Retention Period (Days)</label>
+                  <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+                    Retention Period (Days)
+                  </label>
                   <input
                     type="number"
                     value={backupRetentionDays}
@@ -535,8 +618,12 @@ export default function SettingsPage() {
                     disabled={isBackingUp}
                     className="flex items-center gap-2 rounded-xl border border-emerald-600/30 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-400 dark:hover:bg-emerald-950/70 transition-colors"
                   >
-                    <RefreshCw className={`h-3.5 w-3.5 ${isBackingUp ? 'animate-spin' : ''}`} />
-                    {isBackingUp ? 'Generating Database Backup...' : 'Trigger Immediate Backup'}
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 ${isBackingUp ? "animate-spin" : ""}`}
+                    />
+                    {isBackingUp
+                      ? "Generating Database Backup..."
+                      : "Trigger Immediate Backup"}
                   </button>
                 </div>
               </div>
@@ -573,14 +660,18 @@ export default function SettingsPage() {
           <div className="space-y-2 text-xs">
             <div className="flex justify-between">
               <span className="text-zinc-400">Server Uptime</span>
-              <span className="font-bold text-emerald-600 dark:text-emerald-400 font-mono">99.998%</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                99.998%
+              </span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
               <div className="h-full w-[99.9%] bg-emerald-600 dark:bg-emerald-500"></div>
             </div>
             <div className="flex justify-between pt-1">
               <span className="text-zinc-400 font-medium">API Latency</span>
-              <span className="font-bold text-emerald-600 dark:text-emerald-400 font-mono">42ms</span>
+              <span className="font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                42ms
+              </span>
             </div>
           </div>
         </div>
@@ -594,7 +685,9 @@ export default function SettingsPage() {
           <div className="space-y-2 text-xs">
             <div className="flex justify-between">
               <span className="text-zinc-400">Storage Used</span>
-              <span className="font-bold text-zinc-800 dark:text-zinc-200 font-mono">2.4 TB / 10 TB</span>
+              <span className="font-bold text-zinc-800 dark:text-zinc-200 font-mono">
+                2.4 TB / 10 TB
+              </span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
               <div className="h-full w-[24%] bg-amber-500"></div>

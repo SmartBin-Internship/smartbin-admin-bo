@@ -95,7 +95,9 @@ export default function BinSummaryKpis({
           <button
             key={item.id}
             type="button"
-            onClick={() => onSelectStatusFilter && onSelectStatusFilter(item.id)}
+            onClick={() =>
+              onSelectStatusFilter && onSelectStatusFilter(item.id)
+            }
             className={`group relative flex flex-col justify-between rounded-xl border bg-white p-2.5 text-left transition-all duration-200 ease-in-out hover:-translate-y-0.5 hover:shadow-md dark:bg-zinc-900 dark:hover:shadow-black/40 ${
               isActive
                 ? `${item.activeBorder} ${item.activeRing} shadow-xs`

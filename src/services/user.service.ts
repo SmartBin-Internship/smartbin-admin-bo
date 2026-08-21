@@ -17,14 +17,18 @@ export interface GenericUserRecord {
   createdAt: string;
 }
 
-export async function createUserApi(payload: CreateUserPayload): Promise<GenericUserRecord> {
+export async function createUserApi(
+  payload: CreateUserPayload,
+): Promise<GenericUserRecord> {
   const res = await authenticatedFetch("/users", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to create user" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to create user" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to create user";

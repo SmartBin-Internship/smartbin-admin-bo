@@ -46,7 +46,14 @@ export default function GlobalFilterControls({
     });
 
     // Default regions list in Phnom Penh if non-dynamic
-    const defaultList = ["Daun Penh", "Chamkarmon", "Tuol Kork", "Sen Sok", "BKK1", "Chroy Changvar"];
+    const defaultList = [
+      "Daun Penh",
+      "Chamkarmon",
+      "Tuol Kork",
+      "Sen Sok",
+      "BKK1",
+      "Chroy Changvar",
+    ];
     defaultList.forEach((r) => set.add(r));
 
     return Array.from(set).sort();
@@ -61,10 +68,8 @@ export default function GlobalFilterControls({
   return (
     <div className="rounded-3xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-5">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        
         {/* LEFT: FILTER LABEL & REGION / LOCATION DROPDOWN */}
         <div className="flex flex-wrap items-center gap-3">
-
           {/* Region / Station Dropdown */}
           <div className="relative flex-1 min-w-[220px] sm:w-60">
             <MapPin className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" />
@@ -116,16 +121,16 @@ export default function GlobalFilterControls({
                       : "text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
                   }`}
                 >
-                  {isActive && <Check className="h-3 w-3 text-zinc-700 dark:text-zinc-300" />}
+                  {isActive && (
+                    <Check className="h-3 w-3 text-zinc-700 dark:text-zinc-300" />
+                  )}
                   <span>{option.label}</span>
                 </button>
               );
             })}
           </div>
         </div>
-
       </div>
     </div>
   );
 }
-

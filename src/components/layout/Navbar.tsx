@@ -1,12 +1,12 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { 
-  Menu, 
-  Bell, 
-  Search, 
-  X, 
-  Sun, 
+import {
+  Menu,
+  Bell,
+  Search,
+  X,
+  Sun,
   Moon,
   LayoutDashboard,
   Users,
@@ -15,11 +15,15 @@ import {
   AlertTriangle,
   BarChart3,
   FileText,
+  Package,
+  Newspaper,
+  CircleHelp,
+  Images,
   Settings,
   ArrowRight,
   CornerDownLeft,
   ArrowDown,
-  ArrowUp
+  ArrowUp,
 } from "lucide-react";
 import { useEffect, useState, useMemo, useRef } from "react";
 
@@ -67,7 +71,14 @@ const SEARCHABLE_ITEMS: SearchItem[] = [
     description: "Manage admin, super admin, and operator accounts",
     href: "/users",
     icon: Users,
-    keywords: ["users", "accounts", "admin", "super admin", "roles", "permissions"],
+    keywords: [
+      "users",
+      "accounts",
+      "admin",
+      "super admin",
+      "roles",
+      "permissions",
+    ],
   },
   {
     id: "user-2",
@@ -127,7 +138,14 @@ const SEARCHABLE_ITEMS: SearchItem[] = [
     description: "Critical bin capacity alerts, offline gateways, low battery",
     href: "/alerts",
     icon: AlertTriangle,
-    keywords: ["alerts", "warnings", "critical", "full bin", "offline", "notifications"],
+    keywords: [
+      "alerts",
+      "warnings",
+      "critical",
+      "full bin",
+      "offline",
+      "notifications",
+    ],
   },
 
   // Analytics & Reports
@@ -135,10 +153,18 @@ const SEARCHABLE_ITEMS: SearchItem[] = [
     id: "rep-1",
     title: "Analytics & Fill Rate Reports",
     category: "Reports",
-    description: "Waste generation trends, pickup route efficiency, district stats",
+    description:
+      "Waste generation trends, pickup route efficiency, district stats",
     href: "/reports",
     icon: BarChart3,
-    keywords: ["analytics", "reports", "metrics", "fill rate", "district", "graphs"],
+    keywords: [
+      "analytics",
+      "reports",
+      "metrics",
+      "fill rate",
+      "district",
+      "graphs",
+    ],
   },
 
   // Activity Logs
@@ -151,18 +177,52 @@ const SEARCHABLE_ITEMS: SearchItem[] = [
     icon: FileText,
     keywords: ["history", "trips", "collection", "drivers", "logs", "pickup"],
   },
-
-  // CMS
+  // CMS Management
   {
-    id: "cms-1",
-    title: "CMS & Public Announcements",
-    category: "CMS",
-    description: "Manage homepage banners, public news, and educational content",
-    href: "/cms",
+    id: "cms-content",
+    title: "Website Content",
+    category: "CMS Management",
+    description: "Manage public website content and sections",
+    href: "/cms/content",
     icon: FileText,
-    keywords: ["cms", "announcements", "news", "banners", "articles"],
+    keywords: ["cms", "website", "content", "homepage", "public website"],
   },
-
+  {
+    id: "cms-products",
+    title: "Products",
+    category: "CMS Management",
+    description: "Manage SmartBin products shown on the public website",
+    href: "/cms/products",
+    icon: Package,
+    keywords: ["cms", "products", "product", "smartbin products"],
+  },
+  {
+    id: "cms-news",
+    title: "News & Announcements",
+    category: "CMS Management",
+    description: "Manage public news and announcements",
+    href: "/cms/news-announcements",
+    icon: Newspaper,
+    keywords: ["cms", "news", "announcement", "announcements", "articles"],
+  },
+  {
+    id: "cms-faq",
+    title: "FAQ",
+    category: "CMS Management",
+    description: "Manage frequently asked questions",
+    href: "/cms/faqs",
+    icon: CircleHelp,
+    keywords: ["cms", "faq", "faqs", "questions", "answers"],
+  },
+  {
+    id: "cms-media",
+    title: "Media",
+    category: "CMS Management",
+    description: "Manage website images and media files",
+    href: "/cms/media",
+    icon: Images,
+    keywords: ["cms", "media", "images", "photos", "files"],
+  },
   // Settings
   {
     id: "set-1",
@@ -171,7 +231,13 @@ const SEARCHABLE_ITEMS: SearchItem[] = [
     description: "System instance name, timezone, maintenance mode",
     href: "/settings",
     icon: Settings,
-    keywords: ["settings", "general", "system name", "timezone", "maintenance mode"],
+    keywords: [
+      "settings",
+      "general",
+      "system name",
+      "timezone",
+      "maintenance mode",
+    ],
   },
   {
     id: "set-2",
@@ -195,7 +261,8 @@ const SEARCHABLE_ITEMS: SearchItem[] = [
     id: "set-4",
     title: "Database Backup & Retention",
     category: "Settings",
-    description: "Automated DB snapshots, retention days, trigger manual backup",
+    description:
+      "Automated DB snapshots, retention days, trigger manual backup",
     href: "/settings",
     icon: Settings,
     keywords: ["backup", "database", "retention", "snapshots", "export"],
@@ -207,7 +274,7 @@ const THEME_STORAGE_KEY = "smartbin-theme";
 const getPageTitle = (pathname: string): string => {
   const parts = pathname.split("/").filter(Boolean);
   if (parts.length === 0) return "Dashboard";
-  
+
   const rawTitle = parts[parts.length - 1];
   return rawTitle
     .split("-")
@@ -263,8 +330,12 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
     }
 
     const savedTheme = window.localStorage.getItem(THEME_STORAGE_KEY);
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    return savedTheme === "dark" || (!savedTheme && prefersDark) ? "dark" : "light";
+    const prefersDark = window.matchMedia(
+      "(prefers-color-scheme: dark)",
+    ).matches;
+    return savedTheme === "dark" || (!savedTheme && prefersDark)
+      ? "dark"
+      : "light";
   });
 
   const unreadCount = notifications.filter((n) => n.unread).length;
@@ -279,7 +350,9 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
       const titleMatch = item.title.toLowerCase().includes(query);
       const descMatch = item.description.toLowerCase().includes(query);
       const categoryMatch = item.category.toLowerCase().includes(query);
-      const keywordMatch = item.keywords.some((k) => k.toLowerCase().includes(query));
+      const keywordMatch = item.keywords.some((k) =>
+        k.toLowerCase().includes(query),
+      );
       return titleMatch || descMatch || categoryMatch || keywordMatch;
     });
   }, [searchQuery]);
@@ -320,10 +393,14 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev < filteredResults.length - 1 ? prev + 1 : 0));
+      setSelectedIndex((prev) =>
+        prev < filteredResults.length - 1 ? prev + 1 : 0,
+      );
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setSelectedIndex((prev) => (prev > 0 ? prev - 1 : filteredResults.length - 1));
+      setSelectedIndex((prev) =>
+        prev > 0 ? prev - 1 : filteredResults.length - 1,
+      );
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (filteredResults.length > 0 && filteredResults[selectedIndex]) {
@@ -371,7 +448,11 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
             className="rounded-lg p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-900 transition-colors"
             aria-label={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
           >
-            {isSidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {isSidebarOpen ? (
+              <X className="h-5 w-5" />
+            ) : (
+              <Menu className="h-5 w-5" />
+            )}
           </button>
 
           {/* Dynamic Page Title */}
@@ -389,7 +470,9 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
           >
             <span className="flex items-center gap-2 truncate">
               <Search className="h-4 w-4 shrink-0 transition-all duration-300 text-zinc-400 group-hover:scale-110 group-hover:-rotate-6 group-hover:text-blue-600 dark:text-zinc-500 dark:group-hover:text-blue-400" />
-              <span className="hidden sm:inline truncate">Search tasks & pages...</span>
+              <span className="hidden sm:inline truncate">
+                Search tasks & pages...
+              </span>
               <span className="sm:hidden">Search...</span>
             </span>
             <kbd className="hidden sm:inline-flex items-center gap-0.5 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-all duration-300 border-zinc-200 bg-zinc-100 text-zinc-500 group-hover:scale-105 group-hover:border-zinc-400 group-hover:bg-zinc-200 group-hover:text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400 dark:group-hover:border-zinc-500 dark:group-hover:bg-zinc-700 dark:group-hover:text-zinc-200">
@@ -462,8 +545,8 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
                               item.type === "critical"
                                 ? "bg-rose-500"
                                 : item.type === "warning"
-                                ? "bg-amber-500"
-                                : "bg-sky-500"
+                                  ? "bg-amber-500"
+                                  : "bg-sky-500"
                             }`}
                           />
                           <div className="flex-1 min-w-0">
@@ -511,10 +594,18 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
           <button
             onClick={toggleTheme}
             className="flex items-center gap-2 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-900 transition-colors"
-            aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+            aria-label={
+              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+            }
           >
-            {theme === "dark" ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-zinc-600" />}
-            <span className="hidden sm:inline">{theme === "dark" ? "Light" : "Dark"}</span>
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4 text-zinc-600" />
+            )}
+            <span className="hidden sm:inline">
+              {theme === "dark" ? "Light" : "Dark"}
+            </span>
           </button>
         </div>
       </header>
@@ -526,7 +617,7 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
             className="fixed inset-0"
             onClick={() => setIsSearchOpen(false)}
           />
-          
+
           <div className="relative z-50 w-full max-w-2xl rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 overflow-hidden animate-in zoom-in-95 duration-150">
             {/* Search Input Box */}
             <div className="flex items-center border-b border-zinc-100 dark:border-zinc-900 px-4 py-3">
@@ -558,7 +649,9 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
               {filteredResults.length === 0 ? (
                 <div className="py-12 text-center">
                   <Search className="h-8 w-8 mx-auto text-zinc-300 dark:text-zinc-700 mb-2" />
-                  <p className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">No matching task or page found</p>
+                  <p className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">
+                    No matching task or page found
+                  </p>
                 </div>
               ) : (
                 filteredResults.map((item, index) => {
@@ -568,7 +661,9 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
                   return (
                     <button
                       key={item.id}
-                      ref={(el) => { itemRefs.current[index] = el; }}
+                      ref={(el) => {
+                        itemRefs.current[index] = el;
+                      }}
                       onClick={() => handleSelectSearchResult(item.href)}
                       onMouseEnter={() => setSelectedIndex(index)}
                       className={`group flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-left transition-all duration-200 ease-out ${
@@ -591,7 +686,9 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
                           <div className="flex items-center gap-2">
                             <p
                               className={`text-xs font-bold truncate transition-colors duration-200 ${
-                                isSelected ? "text-white" : "text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400"
+                                isSelected
+                                  ? "text-white"
+                                  : "text-zinc-900 dark:text-zinc-100 group-hover:text-blue-600 dark:group-hover:text-blue-400"
                               }`}
                             >
                               {item.title}
@@ -608,7 +705,9 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
                           </div>
                           <p
                             className={`text-[11px] truncate mt-0.5 transition-colors duration-200 ${
-                              isSelected ? "text-blue-100" : "text-zinc-500 dark:text-zinc-400"
+                              isSelected
+                                ? "text-blue-100"
+                                : "text-zinc-500 dark:text-zinc-400"
                             }`}
                           >
                             {item.description}
@@ -617,7 +716,9 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
                       </div>
                       <ArrowRight
                         className={`h-4 w-4 transition-all duration-300 shrink-0 ml-2 ${
-                          isSelected ? "text-white opacity-100 translate-x-1" : "text-zinc-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 group-hover:text-blue-600 dark:group-hover:text-blue-400"
+                          isSelected
+                            ? "text-white opacity-100 translate-x-1"
+                            : "text-zinc-400 opacity-0 group-hover:opacity-100 group-hover:translate-x-1 group-hover:text-blue-600 dark:group-hover:text-blue-400"
                         }`}
                       />
                     </button>

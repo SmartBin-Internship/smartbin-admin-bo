@@ -30,14 +30,18 @@ export interface OwnerRecord {
   createdAt: string;
 }
 
-export async function createOwnerApi(payload: CreateOwnerPayload): Promise<OwnerRecord> {
+export async function createOwnerApi(
+  payload: CreateOwnerPayload,
+): Promise<OwnerRecord> {
   const res = await authenticatedFetch("/owners", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to create owner" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to create owner" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to create owner";
@@ -48,7 +52,10 @@ export async function createOwnerApi(payload: CreateOwnerPayload): Promise<Owner
   return json.data ?? json;
 }
 
-export async function fetchOwnersApi(search?: string, isActive?: boolean): Promise<OwnerRecord[]> {
+export async function fetchOwnersApi(
+  search?: string,
+  isActive?: boolean,
+): Promise<OwnerRecord[]> {
   const params = new URLSearchParams();
   if (search) params.append("search", search);
   if (isActive !== undefined) params.append("isActive", String(isActive));
@@ -64,14 +71,19 @@ export async function fetchOwnersApi(search?: string, isActive?: boolean): Promi
   return json.data ?? json;
 }
 
-export async function updateOwnerApi(id: string, payload: UpdateOwnerPayload): Promise<OwnerRecord> {
+export async function updateOwnerApi(
+  id: string,
+  payload: UpdateOwnerPayload,
+): Promise<OwnerRecord> {
   const res = await authenticatedFetch(`/owners/${id}`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to update owner" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to update owner" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to update owner";
@@ -82,14 +94,19 @@ export async function updateOwnerApi(id: string, payload: UpdateOwnerPayload): P
   return json.data ?? json;
 }
 
-export async function toggleOwnerStatusApi(id: string, isActive: boolean): Promise<OwnerRecord> {
+export async function toggleOwnerStatusApi(
+  id: string,
+  isActive: boolean,
+): Promise<OwnerRecord> {
   const res = await authenticatedFetch(`/owners/${id}/status`, {
     method: "PATCH",
     body: JSON.stringify({ isActive }),
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to toggle owner status" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to toggle owner status" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to toggle owner status";
@@ -100,13 +117,17 @@ export async function toggleOwnerStatusApi(id: string, isActive: boolean): Promi
   return json.data ?? json;
 }
 
-export async function deleteOwnerApi(id: string): Promise<{ success: boolean; message?: string }> {
+export async function deleteOwnerApi(
+  id: string,
+): Promise<{ success: boolean; message?: string }> {
   const res = await authenticatedFetch(`/owners/${id}`, {
     method: "DELETE",
   });
 
   if (!res.ok) {
-    const errorData = await res.json().catch(() => ({ message: "Failed to delete owner" }));
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to delete owner" }));
     const errorMsg = Array.isArray(errorData.message)
       ? errorData.message.join(", ")
       : errorData.message || "Failed to delete owner";

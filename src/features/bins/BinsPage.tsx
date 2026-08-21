@@ -1,12 +1,9 @@
 "use client";
 
+/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect -- Bin API errors have a legacy untyped shape, and data/filter effects intentionally synchronize the page's local state. */
+
 import React, { useState, useEffect, useMemo, useCallback } from "react";
-import {
-  MapPin,
-  RefreshCw,
-  Plus,
-  CheckCircle2,
-} from "lucide-react";
+import { MapPin, RefreshCw, Plus, CheckCircle2 } from "lucide-react";
 
 import {
   fetchBinsApi,
@@ -101,7 +98,9 @@ export default function BinsPage() {
     criticalThreshold: 90,
   });
 
-  const [targetStatus, setTargetStatus] = useState<BinStatusEnum>(BinStatusEnum.AVAILABLE);
+  const [targetStatus, setTargetStatus] = useState<BinStatusEnum>(
+    BinStatusEnum.AVAILABLE,
+  );
   const [targetOwnerId, setTargetOwnerId] = useState<string>("");
 
   const showToast = (msg: string) => {
@@ -125,7 +124,7 @@ export default function BinsPage() {
       setBins(fetchedBins);
       setOwners(fetchedOwners);
       setSelectedBinIds((prev) =>
-        prev.filter((id) => fetchedBins.some((b) => b.id === id))
+        prev.filter((id) => fetchedBins.some((b) => b.id === id)),
       );
 
       if (fetchedStats) {
@@ -134,16 +133,29 @@ export default function BinsPage() {
         // Fallback calculation
         setStats({
           total: fetchedBins.length,
-          available: fetchedBins.filter((b) => b.status?.status === BinStatusEnum.AVAILABLE).length,
-          warning: fetchedBins.filter((b) => b.status?.status === BinStatusEnum.WARNING).length,
-          full: fetchedBins.filter((b) => b.status?.status === BinStatusEnum.FULL).length,
-          offline: fetchedBins.filter((b) => !b.status?.status || b.status.status === BinStatusEnum.OFFLINE).length,
-          maintenance: fetchedBins.filter((b) => b.status?.status === BinStatusEnum.MAINTENANCE).length,
+          available: fetchedBins.filter(
+            (b) => b.status?.status === BinStatusEnum.AVAILABLE,
+          ).length,
+          warning: fetchedBins.filter(
+            (b) => b.status?.status === BinStatusEnum.WARNING,
+          ).length,
+          full: fetchedBins.filter(
+            (b) => b.status?.status === BinStatusEnum.FULL,
+          ).length,
+          offline: fetchedBins.filter(
+            (b) =>
+              !b.status?.status || b.status.status === BinStatusEnum.OFFLINE,
+          ).length,
+          maintenance: fetchedBins.filter(
+            (b) => b.status?.status === BinStatusEnum.MAINTENANCE,
+          ).length,
         });
       }
     } catch (err: any) {
       console.error("Failed to load bins data:", err);
-      const errMsg = err.message || "Failed to load smart bins telemetry. Please check server connection.";
+      const errMsg =
+        err.message ||
+        "Failed to load smart bins telemetry. Please check server connection.";
       setLoadError(errMsg);
       showToast("Error loading bins: " + errMsg);
     } finally {
@@ -187,22 +199,32 @@ export default function BinsPage() {
     // Status filter
     if (statusFilter !== "all") {
       if (statusFilter === "available") {
-        result = result.filter((b) => b.status?.status === BinStatusEnum.AVAILABLE);
+        result = result.filter(
+          (b) => b.status?.status === BinStatusEnum.AVAILABLE,
+        );
       } else if (statusFilter === "warning") {
-        result = result.filter((b) => b.status?.status === BinStatusEnum.WARNING);
+        result = result.filter(
+          (b) => b.status?.status === BinStatusEnum.WARNING,
+        );
       } else if (statusFilter === "full") {
         result = result.filter((b) => b.status?.status === BinStatusEnum.FULL);
       } else if (statusFilter === "maintenance") {
-        result = result.filter((b) => b.status?.status === BinStatusEnum.MAINTENANCE);
+        result = result.filter(
+          (b) => b.status?.status === BinStatusEnum.MAINTENANCE,
+        );
       } else if (statusFilter === "offline") {
-        result = result.filter((b) => !b.status?.status || b.status?.status === BinStatusEnum.OFFLINE);
+        result = result.filter(
+          (b) =>
+            !b.status?.status || b.status?.status === BinStatusEnum.OFFLINE,
+        );
       }
     }
 
     // Location filter
     if (locationFilter !== "all") {
       result = result.filter(
-        (b) => (b.locationName?.trim() || "Unassigned Location") === locationFilter
+        (b) =>
+          (b.locationName?.trim() || "Unassigned Location") === locationFilter,
       );
     }
 
@@ -211,7 +233,9 @@ export default function BinsPage() {
       if (ownerFilter === "unassigned") {
         result = result.filter((b) => !b.ownerId && !b.owner);
       } else {
-        result = result.filter((b) => b.ownerId === ownerFilter || b.owner?.id === ownerFilter);
+        result = result.filter(
+          (b) => b.ownerId === ownerFilter || b.owner?.id === ownerFilter,
+        );
       }
     }
 
@@ -241,32 +265,31 @@ export default function BinsPage() {
   // Selection handlers
   const handleToggleSelectAll = () => {
     const currentPageIds = paginatedBins.map((b) => b.id);
-    const allSelectedOnPage = currentPageIds.every((id) => selectedBinIds.includes(id));
+    const allSelectedOnPage = currentPageIds.every((id) =>
+      selectedBinIds.includes(id),
+    );
 
     if (allSelectedOnPage) {
       // Unselect page IDs
-      setSelectedBinIds((prev) => prev.filter((id) => !currentPageIds.includes(id)));
+      setSelectedBinIds((prev) =>
+        prev.filter((id) => !currentPageIds.includes(id)),
+      );
     } else {
       // Select all page IDs
-      setSelectedBinIds((prev) => Array.from(new Set([...prev, ...currentPageIds])));
+      setSelectedBinIds((prev) =>
+        Array.from(new Set([...prev, ...currentPageIds])),
+      );
     }
   };
 
   const handleToggleSelectBin = (id: string) => {
     setSelectedBinIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
   };
 
   const handleClearSelection = () => {
     setSelectedBinIds([]);
-  };
-
-  const handleResetFilters = () => {
-    setSearchTerm("");
-    setStatusFilter("all");
-    setLocationFilter("all");
-    setOwnerFilter("all");
   };
 
   // ---------------------------------------------------------------------------
@@ -300,15 +323,20 @@ export default function BinsPage() {
     const rawEui = createFormData.deviceEui.replace(/\s+/g, "").toUpperCase();
     if (!rawEui) return setFormError("Device EUI is required.");
     if (!/^[0-9A-F]{16}$/.test(rawEui)) {
-      return setFormError("Device EUI must be a 16-character hexadecimal string (0-9, A-F).");
+      return setFormError(
+        "Device EUI must be a 16-character hexadecimal string (0-9, A-F).",
+      );
     }
 
-    if (!createFormData.ownerId) return setFormError("Owner selection is required.");
+    if (!createFormData.ownerId)
+      return setFormError("Owner selection is required.");
 
     const warningThreshold = Number(createFormData.warningThreshold ?? 80);
     const criticalThreshold = Number(createFormData.criticalThreshold ?? 90);
     if (warningThreshold >= criticalThreshold) {
-      return setFormError("Warning threshold must be strictly less than Critical threshold.");
+      return setFormError(
+        "Warning threshold must be strictly less than Critical threshold.",
+      );
     }
 
     const latitude =
@@ -350,7 +378,7 @@ export default function BinsPage() {
 
   const handleCreateBatchSubmit = async (
     payload: BatchCreateBinPayload,
-    onProgress: (current: number, total: number) => void
+    onProgress: (current: number, total: number) => void,
   ) => {
     setFormError(null);
     setSubmitting(true);
@@ -359,18 +387,19 @@ export default function BinsPage() {
       const result = await createBinsBatchApi(payload, onProgress);
       if (result.failed.length === 0) {
         showToast(
-          `Successfully registered all ${result.successful.length} smart bins!`
+          `Successfully registered all ${result.successful.length} smart bins!`,
         );
         setIsCreateModalOpen(false);
         await loadData(true);
       } else if (result.successful.length > 0) {
         showToast(
-          `Registered ${result.successful.length} bins (${result.failed.length} failed)`
+          `Registered ${result.successful.length} bins (${result.failed.length} failed)`,
         );
         setIsCreateModalOpen(false);
         await loadData(true);
       } else {
-        const firstError = result.failed[0]?.error || "Failed to register batch";
+        const firstError =
+          result.failed[0]?.error || "Failed to register batch";
         setFormError(firstError);
       }
       return result;
@@ -402,7 +431,8 @@ export default function BinsPage() {
     e.preventDefault();
     if (!selectedBin) return;
     setFormError(null);
-    if (!editFormData.name?.trim()) return setFormError("Bin Name is required.");
+    if (!editFormData.name?.trim())
+      return setFormError("Bin Name is required.");
 
     setSubmitting(true);
     try {
@@ -410,7 +440,9 @@ export default function BinsPage() {
         name: editFormData.name.trim(),
         deviceEui: editFormData.deviceEui?.trim(),
         ownerId: editFormData.ownerId,
-        locationName: editFormData.locationName ? editFormData.locationName.trim() : "",
+        locationName: editFormData.locationName
+          ? editFormData.locationName.trim()
+          : "",
         binDepthCm: Number(editFormData.binDepthCm),
         warningThreshold: Number(editFormData.warningThreshold),
         criticalThreshold: Number(editFormData.criticalThreshold),
@@ -447,7 +479,9 @@ export default function BinsPage() {
     try {
       await assignBinOwnerApi(selectedBin.id, targetOwnerId);
       const newOwner = owners.find((o) => o.id === targetOwnerId);
-      showToast(`Bin "${selectedBin.name}" assigned to owner ${newOwner?.name || targetOwnerId}`);
+      showToast(
+        `Bin "${selectedBin.name}" assigned to owner ${newOwner?.name || targetOwnerId}`,
+      );
       setIsAssignModalOpen(false);
       setSelectedBin(null);
       await loadData(true);
@@ -459,19 +493,11 @@ export default function BinsPage() {
   };
 
   // 5. Toggle Status / Maintenance
-  const handleOpenStatusModal = (bin: SmartBinRecord) => {
-    setSelectedBin(bin);
-    const initialStatus =
-      bin.status?.status === BinStatusEnum.MAINTENANCE
-        ? recomputeOperationalStatus(bin)
-        : bin.status?.status || BinStatusEnum.AVAILABLE;
-    setTargetStatus(initialStatus);
-    setIsStatusModalOpen(true);
-  };
-
   const handleToggleMaintenanceMode = async (bin: SmartBinRecord) => {
     const isMaint = bin.status?.status === BinStatusEnum.MAINTENANCE;
-    const newStatus = isMaint ? recomputeOperationalStatus(bin) : BinStatusEnum.MAINTENANCE;
+    const newStatus = isMaint
+      ? recomputeOperationalStatus(bin)
+      : BinStatusEnum.MAINTENANCE;
     try {
       await updateBinStatusApi(bin.id, newStatus);
       showToast(
@@ -479,7 +505,7 @@ export default function BinsPage() {
           newStatus === BinStatusEnum.MAINTENANCE
             ? "placed in Maintenance mode"
             : `restored to ${newStatus.toUpperCase()} mode based on fill telemetry`
-        }`
+        }`,
       );
       await loadData(true);
     } catch (err: any) {
@@ -535,7 +561,7 @@ export default function BinsPage() {
     try {
       const selectedBins = bins.filter((b) => selectedBinIds.includes(b.id));
       const allInMaintenance = selectedBins.every(
-        (b) => b.status?.status === BinStatusEnum.MAINTENANCE
+        (b) => b.status?.status === BinStatusEnum.MAINTENANCE,
       );
 
       const results = await Promise.allSettled(
@@ -544,7 +570,7 @@ export default function BinsPage() {
             ? recomputeOperationalStatus(bin)
             : BinStatusEnum.MAINTENANCE;
           return updateBinStatusApi(bin.id, targetStatus).then(() => bin.id);
-        })
+        }),
       );
 
       const successfulIds: string[] = [];
@@ -562,16 +588,18 @@ export default function BinsPage() {
         showToast(
           allInMaintenance
             ? `Restored ${successfulIds.length} bin(s) from Maintenance Mode based on fill telemetry.`
-            : `Set ${successfulIds.length} bin(s) to Maintenance Mode.`
+            : `Set ${successfulIds.length} bin(s) to Maintenance Mode.`,
         );
         setSelectedBinIds([]);
       } else if (successfulIds.length > 0) {
         showToast(
-          `${allInMaintenance ? "Restored" : "Set"} ${successfulIds.length} bin(s). ${failedIds.length} failed.`
+          `${allInMaintenance ? "Restored" : "Set"} ${successfulIds.length} bin(s). ${failedIds.length} failed.`,
         );
         setSelectedBinIds(failedIds);
       } else {
-        showToast(`Bulk status update failed for all ${failedIds.length} selected bin(s).`);
+        showToast(
+          `Bulk status update failed for all ${failedIds.length} selected bin(s).`,
+        );
       }
     } catch (err: any) {
       showToast(`Bulk status change error: ${err.message}`);
@@ -586,7 +614,7 @@ export default function BinsPage() {
     setSubmitting(true);
     try {
       const results = await Promise.allSettled(
-        selectedBinIds.map((id) => deleteBinApi(id).then(() => id))
+        selectedBinIds.map((id) => deleteBinApi(id).then(() => id)),
       );
 
       const successfulIds: string[] = [];
@@ -601,17 +629,21 @@ export default function BinsPage() {
       });
 
       if (failedIds.length === 0) {
-        showToast(`Successfully deleted ${successfulIds.length} selected bin(s).`);
+        showToast(
+          `Successfully deleted ${successfulIds.length} selected bin(s).`,
+        );
         setSelectedBinIds([]);
         setIsBulkDeleteModalOpen(false);
       } else if (successfulIds.length > 0) {
         showToast(
-          `Partially deleted ${successfulIds.length} bin(s). ${failedIds.length} bin(s) failed.`
+          `Partially deleted ${successfulIds.length} bin(s). ${failedIds.length} bin(s) failed.`,
         );
         setSelectedBinIds(failedIds);
         setIsBulkDeleteModalOpen(false);
       } else {
-        showToast(`Bulk delete failed for all ${failedIds.length} selected bin(s).`);
+        showToast(
+          `Bulk delete failed for all ${failedIds.length} selected bin(s).`,
+        );
       }
     } catch (err: any) {
       showToast(`Bulk delete failed: ${err.message}`);
@@ -644,7 +676,8 @@ export default function BinsPage() {
             </h1>
           </div>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Monitor real-time telemetry, operational states, and owner assignments across zones.
+            Monitor real-time telemetry, operational states, and owner
+            assignments across zones.
           </p>
         </div>
 
@@ -657,7 +690,9 @@ export default function BinsPage() {
             className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-xs font-semibold text-zinc-700 shadow-2xs hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 disabled:opacity-50 transition-colors"
             title="Refresh telemetry"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin text-blue-500" : ""}`} />
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${refreshing ? "animate-spin text-blue-500" : ""}`}
+            />
             <span>Refresh</span>
           </button>
 
@@ -692,10 +727,6 @@ export default function BinsPage() {
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         locations={locationsList}
-        owners={owners}
-        onResetFilters={handleResetFilters}
-        totalFilteredCount={filteredBins.length}
-        totalCount={bins.length}
       />
 
       {/* Requirement 2: Enterprise High-Density Admin Data Table */}
