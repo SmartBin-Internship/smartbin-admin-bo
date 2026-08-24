@@ -1,0 +1,608 @@
+"use client";
+
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  fetchGatewayStatsApi,
+  fetchGatewaysApi,
+  fetchGatewayByIdApi,
+  createGatewayApi,
+  updateGatewayApi,
+  deleteGatewayApi,
+  assignBinsToGatewayApi,
+  unassignBinFromGatewayApi,
+  updateGatewayStatusApi,
+  GatewayRecord,
+  GatewayStatsRecord,
+  CreateGatewayPayload,
+  UpdateGatewayPayload,
+} from "@/services/gateway.service";
+import { fetchBinsApi, SmartBinRecord } from "@/services/bin.service";
+import { getStoredUser, isAdminRole } from "@/services/auth.service";
+
+import GatewaySummaryKpis from "./GatewaySummaryKpis";
+import GatewayFilterBar, { ViewMode } from "./GatewayFilterBar";
+import GatewayDataTable from "./GatewayDataTable";
+import GatewayCardsView from "./GatewayCardsView";
+import GatewayDetailsDrawer from "./GatewayDetailsDrawer";
+import {
+  GatewayFormModal,
+  AssignBinsModal,
+  DeleteGatewayModal,
+} from "./GatewayModals";
+import { CheckCircle2, AlertTriangle, X } from "lucide-react";
+
+export default function GatewaysPage() {
+  // Current user role
+  const [currentUser] = useState(() => getStoredUser());
+  const canManage = isAdminRole(currentUser?.role);
+
+  // Data states
+  const [gateways, setGateways] = useState<GatewayRecord[]>([]);
+  const [stats, setStats] = useState<GatewayStatsRecord>({
+    total: 0,
+    online: 0,
+    offline: 0,
+    totalConnectedBins: 0,
+  });
+  const [allBins, setAllBins] = useState<SmartBinRecord[]>([]);
+
+  // UI / Loading states
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
+
+  // Filter states
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "online" | "offline"
+  >("all");
+  const [viewMode, setViewMode] = useState<ViewMode>("table");
+
+  // Selection & Drawer states
+  const [selectedGateway, setSelectedGateway] = useState<GatewayRecord | null>(
+    null,
+  );
+
+  // Modal states
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+  const [activeGateway, setActiveGateway] = useState<GatewayRecord | null>(
+    null,
+  );
+  const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  // Toast notification helper
+  const showToast = (
+    message: string,
+    type: "success" | "error" = "success",
+  ) => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  // Keep ref of selected gateway id for background data sync
+  const selectedGatewayIdRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    selectedGatewayIdRef.current = selectedGateway?.id || null;
+  }, [selectedGateway?.id]);
+
+  // Fetch gateways and stats on search / filter changes
+  useEffect(() => {
+    let cancelled = false;
+
+    const isOnlineParam =
+      statusFilter === "online"
+        ? true
+        : statusFilter === "offline"
+          ? false
+          : undefined;
+
+    Promise.allSettled([
+      fetchGatewayStatsApi(),
+      fetchGatewaysApi({
+        search: searchTerm,
+        isOnline: isOnlineParam,
+      }),
+    ])
+      .then(([statsResult, gatewaysResult]) => {
+        if (cancelled) return;
+
+        if (statsResult.status === "fulfilled") {
+          setStats(statsResult.value);
+        }
+
+        if (gatewaysResult.status === "fulfilled") {
+          const gatewaysData = gatewaysResult.value;
+          setGateways(gatewaysData);
+
+          // Update selected gateway if open without triggering effect loops
+          const currentSelectedId = selectedGatewayIdRef.current;
+          if (currentSelectedId) {
+            const updatedSelected = gatewaysData.find(
+              (g) => g.id === currentSelectedId,
+            );
+            if (updatedSelected) {
+              fetchGatewayByIdApi(updatedSelected.id)
+                .then((fullGw) => {
+                  if (!cancelled) {
+                    setSelectedGateway((prev) =>
+                      prev?.id === updatedSelected.id ? fullGw : prev,
+                    );
+                  }
+                })
+                .catch(() => {
+                  if (!cancelled) {
+                    setSelectedGateway((prev) =>
+                      prev?.id === updatedSelected.id ? updatedSelected : prev,
+                    );
+                  }
+                });
+            }
+          }
+        } else {
+          showToast(
+            gatewaysResult.reason?.message ||
+              "Failed to load gateway fleet data",
+            "error",
+          );
+        }
+      })
+      .catch((err: any) => {
+        if (!cancelled) {
+          showToast(
+            err?.message || "Failed to load gateway fleet data",
+            "error",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchTerm, statusFilter]);
+
+  // Explicit refresh / reload triggered by user actions
+  const loadData = useCallback(
+    async (isManualRefresh = false) => {
+      if (isManualRefresh) setRefreshing(true);
+      else setLoading(true);
+
+      try {
+        const isOnlineParam =
+          statusFilter === "online"
+            ? true
+            : statusFilter === "offline"
+              ? false
+              : undefined;
+
+        const [statsResult, gatewaysResult] = await Promise.allSettled([
+          fetchGatewayStatsApi(),
+          fetchGatewaysApi({
+            search: searchTerm,
+            isOnline: isOnlineParam,
+          }),
+        ]);
+
+        if (statsResult.status === "fulfilled") {
+          setStats(statsResult.value);
+        }
+
+        if (gatewaysResult.status === "fulfilled") {
+          const gatewaysData = gatewaysResult.value;
+          setGateways(gatewaysData);
+
+          const currentSelectedId = selectedGatewayIdRef.current;
+          if (currentSelectedId) {
+            const updatedSelected = gatewaysData.find(
+              (g) => g.id === currentSelectedId,
+            );
+            if (updatedSelected) {
+              fetchGatewayByIdApi(updatedSelected.id)
+                .then((fullGw) => {
+                  setSelectedGateway((prev) =>
+                    prev?.id === updatedSelected.id ? fullGw : prev,
+                  );
+                })
+                .catch(() => {
+                  setSelectedGateway((prev) =>
+                    prev?.id === updatedSelected.id ? updatedSelected : prev,
+                  );
+                });
+            }
+          }
+        } else {
+          showToast(
+            gatewaysResult.reason?.message ||
+              "Failed to load gateway fleet data",
+            "error",
+          );
+        }
+      } catch (err: any) {
+        showToast(err.message || "Failed to load gateway fleet data", "error");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [searchTerm, statusFilter],
+  );
+
+  // Periodic background live polling (every 20 seconds) for dynamic gateway online/offline updates
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const isOnlineParam =
+        statusFilter === "online"
+          ? true
+          : statusFilter === "offline"
+            ? false
+            : undefined;
+
+      Promise.allSettled([
+        fetchGatewayStatsApi(),
+        fetchGatewaysApi({
+          search: searchTerm,
+          isOnline: isOnlineParam,
+        }),
+      ])
+        .then(([statsResult, gatewaysResult]) => {
+          if (statsResult.status === "fulfilled") {
+            setStats(statsResult.value);
+          }
+
+          if (gatewaysResult.status === "fulfilled") {
+            const gatewaysData = gatewaysResult.value;
+            setGateways(gatewaysData);
+
+            const currentSelectedId = selectedGatewayIdRef.current;
+            if (currentSelectedId) {
+              const updated = gatewaysData.find(
+                (g) => g.id === currentSelectedId,
+              );
+              if (updated) {
+                fetchGatewayByIdApi(updated.id)
+                  .then((fullGw) => {
+                    setSelectedGateway((prev) =>
+                      prev?.id === updated.id ? fullGw : prev,
+                    );
+                  })
+                  .catch(() => {});
+              }
+            }
+          }
+        })
+        .catch(() => {
+          // Silent catch for background polling
+        });
+    }, 20000);
+
+    return () => clearInterval(interval);
+  }, [searchTerm, statusFilter]);
+
+  // Load all bins when assign modal is opened
+  const handleOpenAssignModal = async (gateway: GatewayRecord) => {
+    setActiveGateway(gateway);
+    setModalError(null);
+    try {
+      // Ensure we have latest full gateway with bins
+      const fullGateway = await fetchGatewayByIdApi(gateway.id);
+      setActiveGateway(fullGateway);
+      const binsData = await fetchBinsApi();
+      setAllBins(binsData);
+      setIsAssignModalOpen(true);
+    } catch (err: any) {
+      showToast(err.message || "Failed to load smart bins list", "error");
+    }
+  };
+
+  // Open Details Drawer instantly without flashing loading state
+  const handleSelectGateway = async (gateway: GatewayRecord) => {
+    // Set immediately for instantaneous UI response
+    setSelectedGateway(gateway);
+    try {
+      const fullGateway = await fetchGatewayByIdApi(gateway.id);
+      setSelectedGateway((prev) =>
+        prev?.id === gateway.id ? fullGateway : prev,
+      );
+    } catch {
+      // Keep basic gateway if fetch fails
+    }
+  };
+
+  // Open Edit Modal
+  const handleOpenEditModal = (gateway: GatewayRecord) => {
+    setActiveGateway(gateway);
+    setModalError(null);
+    setIsEditModalOpen(true);
+  };
+
+  // Open Delete Modal
+  const handleOpenDeleteModal = (gateway: GatewayRecord) => {
+    setActiveGateway(gateway);
+    setIsDeleteModalOpen(true);
+  };
+
+  // Create Gateway Submit
+  const handleCreateGateway = async (
+    payload: CreateGatewayPayload | UpdateGatewayPayload,
+  ) => {
+    setSubmitting(true);
+    setModalError(null);
+    try {
+      const newGateway = await createGatewayApi(
+        payload as CreateGatewayPayload,
+      );
+      showToast(`Gateway "${newGateway.name}" registered successfully!`);
+      setIsCreateModalOpen(false);
+      await loadData(true);
+    } catch (err: any) {
+      setModalError(err.message || "Failed to register gateway");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Edit Gateway Submit
+  const handleUpdateGateway = async (
+    payload: CreateGatewayPayload | UpdateGatewayPayload,
+  ) => {
+    if (!activeGateway) return;
+    setSubmitting(true);
+    setModalError(null);
+    try {
+      const updated = await updateGatewayApi(
+        activeGateway.id,
+        payload as UpdateGatewayPayload,
+      );
+      showToast(`Gateway "${updated.name}" updated successfully!`);
+      setIsEditModalOpen(false);
+      await loadData(true);
+    } catch (err: any) {
+      setModalError(err.message || "Failed to update gateway");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Toggle Status
+  const handleToggleStatus = async (gateway: GatewayRecord) => {
+    try {
+      const nextStatus = !gateway.isOnline;
+      await updateGatewayStatusApi(gateway.id, nextStatus);
+      showToast(
+        `Gateway "${gateway.name}" marked as ${nextStatus ? "Online" : "Offline"}`,
+      );
+      await loadData(true);
+    } catch (err: any) {
+      showToast(err.message || "Failed to toggle status", "error");
+    }
+  };
+
+  // Assign Bins Submit
+  const handleAssignBins = async (gatewayId: string, binIds: string[]) => {
+    setSubmitting(true);
+    setModalError(null);
+    try {
+      const originalBinIds =
+        (activeGateway?.id === gatewayId && activeGateway?.bins
+          ? activeGateway.bins.map((b) => b.id)
+          : gateways.find((g) => g.id === gatewayId)?.bins?.map((b) => b.id)) ??
+        [];
+
+      const originalSet = new Set(originalBinIds);
+      const selectedSet = new Set(binIds);
+
+      const binsToAdd = binIds.filter((id) => !originalSet.has(id));
+      const binsToRemove = originalBinIds.filter((id) => !selectedSet.has(id));
+
+      if (binsToRemove.length > 0) {
+        await Promise.all(
+          binsToRemove.map((binId) =>
+            unassignBinFromGatewayApi(gatewayId, binId),
+          ),
+        );
+      }
+
+      if (binsToAdd.length > 0) {
+        await assignBinsToGatewayApi(gatewayId, binsToAdd);
+      }
+
+      showToast("SmartBins assigned to gateway successfully!");
+      setIsAssignModalOpen(false);
+      await loadData(true);
+    } catch (err: any) {
+      setModalError(err.message || "Failed to assign smart bins");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Unassign Single Bin
+  const handleUnassignBin = async (gatewayId: string, binId: string) => {
+    try {
+      await unassignBinFromGatewayApi(gatewayId, binId);
+      showToast("SmartBin unassigned from gateway.");
+      await loadData(true);
+    } catch (err: any) {
+      showToast(err.message || "Failed to unassign bin", "error");
+    }
+  };
+
+  // Delete Gateway Confirm
+  const handleDeleteGateway = async (gatewayId: string) => {
+    setSubmitting(true);
+    try {
+      await deleteGatewayApi(gatewayId);
+      showToast("Gateway successfully removed.");
+      setIsDeleteModalOpen(false);
+      if (selectedGateway?.id === gatewayId) {
+        setSelectedGateway(null);
+      }
+      await loadData(true);
+    } catch (err: any) {
+      showToast(err.message || "Failed to delete gateway", "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-zinc-50/50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 flex flex-col">
+      {/* Toast Banner */}
+      {toast && (
+        <div className="fixed top-4 right-4 z-50 animate-in fade-in slide-in-from-top-3 duration-200">
+          <div
+            className={`flex items-center gap-2.5 rounded-xl border p-4 shadow-xl text-xs font-medium ${
+              toast.type === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200"
+            }`}
+          >
+            {toast.type === "success" ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            )}
+            <span>{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="ml-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex overflow-hidden">
+        <main className="flex-1 p-6 overflow-y-auto space-y-6 min-w-0">
+          {/* Header Title & Intro */}
+          <div>
+            <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">
+              Gateway Fleet Management
+            </h1>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+              Monitor, configure, and manage LoRaWAN gateways and connected
+              SmartBin networks.
+            </p>
+          </div>
+
+          {/* KPI Summary Cards */}
+          <GatewaySummaryKpis
+            stats={stats}
+            selectedStatusFilter={statusFilter}
+            onSelectStatusFilter={setStatusFilter}
+          />
+
+          {/* Filter Bar */}
+          <GatewayFilterBar
+            searchTerm={searchTerm}
+            onSearchChange={setSearchTerm}
+            statusFilter={statusFilter}
+            onStatusFilterChange={setStatusFilter}
+            viewMode={viewMode}
+            onViewModeChange={setViewMode}
+            onRefresh={() => loadData(true)}
+            onOpenCreateModal={() => {
+              setActiveGateway(null);
+              setModalError(null);
+              setIsCreateModalOpen(true);
+            }}
+            refreshing={refreshing}
+            canCreateGateway={canManage}
+          />
+
+          {/* View Container: Table or Grid Cards with smooth crossfade */}
+          <div className="transition-all duration-200">
+            {viewMode === "table" ? (
+              <GatewayDataTable
+                gateways={gateways}
+                loading={loading}
+                selectedGatewayId={selectedGateway?.id}
+                onSelectGateway={handleSelectGateway}
+                onEditGateway={handleOpenEditModal}
+                onManageBins={handleOpenAssignModal}
+                onToggleStatus={handleToggleStatus}
+                onDeleteGateway={handleOpenDeleteModal}
+                canManage={canManage}
+              />
+            ) : (
+              <GatewayCardsView
+                gateways={gateways}
+                loading={loading}
+                selectedGatewayId={selectedGateway?.id}
+                onSelectGateway={handleSelectGateway}
+                onEditGateway={handleOpenEditModal}
+                onManageBins={handleOpenAssignModal}
+                onToggleStatus={handleToggleStatus}
+                onDeleteGateway={handleOpenDeleteModal}
+                canManage={canManage}
+              />
+            )}
+          </div>
+        </main>
+
+        {/* Details Drawer */}
+        {selectedGateway && (
+          <GatewayDetailsDrawer
+            gateway={selectedGateway}
+            onClose={() => setSelectedGateway(null)}
+            onEdit={handleOpenEditModal}
+            onManageBins={handleOpenAssignModal}
+            onToggleStatus={handleToggleStatus}
+            onDelete={handleOpenDeleteModal}
+            onUnassignBin={handleUnassignBin}
+            canManage={canManage}
+          />
+        )}
+      </div>
+
+      {/* Register / Edit Modal */}
+      <GatewayFormModal
+        isOpen={isCreateModalOpen || isEditModalOpen}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setIsEditModalOpen(false);
+        }}
+        onSubmit={isEditModalOpen ? handleUpdateGateway : handleCreateGateway}
+        initialData={isEditModalOpen ? activeGateway : null}
+        submitting={submitting}
+        error={modalError}
+      />
+
+      {/* Assign Bins Modal */}
+      <AssignBinsModal
+        isOpen={isAssignModalOpen}
+        gateway={activeGateway}
+        allBins={allBins}
+        onClose={() => setIsAssignModalOpen(false)}
+        onAssign={handleAssignBins}
+        submitting={submitting}
+        error={modalError}
+      />
+
+      {/* Delete Gateway Modal */}
+      <DeleteGatewayModal
+        isOpen={isDeleteModalOpen}
+        gateway={activeGateway}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirm={handleDeleteGateway}
+        submitting={submitting}
+      />
+    </div>
+  );
+}

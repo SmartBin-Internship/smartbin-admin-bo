@@ -1,0 +1,196 @@
+import { describe, it, expect } from "vitest";
+import { BinStatusEnum, SmartBinRecord } from "@/services/bin.service";
+import {
+  recomputeOperationalStatus,
+  formatRelativeTime,
+  getStatusBadgeStyle,
+  getFillLevelColor,
+  getBatteryIconStyle,
+} from "./binUtils";
+
+describe("binUtils Unit Tests", () => {
+  describe("recomputeOperationalStatus", () => {
+    it("returns OFFLINE if status is missing or offline", () => {
+      const bin1 = {
+        id: "1",
+        name: "BIN-001",
+      } as unknown as SmartBinRecord;
+      expect(recomputeOperationalStatus(bin1)).toBe(BinStatusEnum.OFFLINE);
+
+      const bin2 = {
+        id: "2",
+        name: "BIN-002",
+        status: { status: BinStatusEnum.OFFLINE, fillLevelPct: 50 },
+      } as unknown as SmartBinRecord;
+      expect(recomputeOperationalStatus(bin2)).toBe(BinStatusEnum.OFFLINE);
+
+      const bin3 = {
+        id: "3",
+        name: "BIN-003",
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: null },
+      } as unknown as SmartBinRecord;
+      expect(recomputeOperationalStatus(bin3)).toBe(BinStatusEnum.OFFLINE);
+    });
+
+    it("returns FULL if fill level exceeds critical threshold", () => {
+      const bin = {
+        id: "1",
+        name: "BIN-001",
+        criticalThreshold: 90,
+        warningThreshold: 80,
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 95 },
+      } as unknown as SmartBinRecord;
+      expect(recomputeOperationalStatus(bin)).toBe(BinStatusEnum.FULL);
+    });
+
+    it("returns WARNING if fill level exceeds warning threshold", () => {
+      const bin = {
+        id: "1",
+        name: "BIN-001",
+        criticalThreshold: 90,
+        warningThreshold: 80,
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 85 },
+      } as unknown as SmartBinRecord;
+      expect(recomputeOperationalStatus(bin)).toBe(BinStatusEnum.WARNING);
+    });
+
+    it("returns AVAILABLE if fill level is below warning threshold", () => {
+      const bin = {
+        id: "1",
+        name: "BIN-001",
+        criticalThreshold: 90,
+        warningThreshold: 80,
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 40 },
+      } as unknown as SmartBinRecord;
+      expect(recomputeOperationalStatus(bin)).toBe(BinStatusEnum.AVAILABLE);
+    });
+
+    it("uses default thresholds when not provided", () => {
+      const fullBin = {
+        id: "1",
+        name: "BIN-001",
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 92 },
+      } as unknown as SmartBinRecord;
+      expect(recomputeOperationalStatus(fullBin)).toBe(BinStatusEnum.FULL);
+
+      const warningBin = {
+        id: "2",
+        name: "BIN-002",
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 82 },
+      } as unknown as SmartBinRecord;
+      expect(recomputeOperationalStatus(warningBin)).toBe(
+        BinStatusEnum.WARNING,
+      );
+    });
+  });
+
+  describe("formatRelativeTime", () => {
+    it("handles null or empty date strings", () => {
+      expect(formatRelativeTime(null)).toBe("No heartbeat");
+      expect(formatRelativeTime(undefined)).toBe("No heartbeat");
+      expect(formatRelativeTime("")).toBe("No heartbeat");
+      expect(formatRelativeTime("invalid-date")).toBe("Unknown");
+    });
+
+    it("returns relative strings for different time ranges", () => {
+      const now = Date.now();
+      expect(formatRelativeTime(new Date(now - 10 * 1000).toISOString())).toBe(
+        "Just now",
+      );
+      expect(formatRelativeTime(new Date(now - 60 * 1000).toISOString())).toBe(
+        "1 min ago",
+      );
+      expect(
+        formatRelativeTime(new Date(now - 5 * 60 * 1000).toISOString()),
+      ).toBe("5 mins ago");
+      expect(
+        formatRelativeTime(new Date(now - 60 * 60 * 1000).toISOString()),
+      ).toBe("1 hr ago");
+      expect(
+        formatRelativeTime(new Date(now - 3 * 60 * 60 * 1000).toISOString()),
+      ).toBe("3 hrs ago");
+      expect(
+        formatRelativeTime(new Date(now - 25 * 60 * 60 * 1000).toISOString()),
+      ).toBe("1 day ago");
+      expect(
+        formatRelativeTime(new Date(now - 72 * 60 * 60 * 1000).toISOString()),
+      ).toBe("3 days ago");
+    });
+  });
+
+  describe("getStatusBadgeStyle", () => {
+    it("returns correct style for AVAILABLE and 'Online' / 'online'", () => {
+      const style1 = getStatusBadgeStyle(BinStatusEnum.AVAILABLE);
+      expect(style1.label).toBe("Online");
+      expect(style1.dotColor).toContain("emerald");
+
+      const style2 = getStatusBadgeStyle("Online");
+      expect(style2.label).toBe("Online");
+
+      const style3 = getStatusBadgeStyle("online");
+      expect(style3.label).toBe("Online");
+    });
+
+    it("returns correct style for WARNING", () => {
+      const style = getStatusBadgeStyle(BinStatusEnum.WARNING);
+      expect(style.label).toBe("Warning");
+      expect(style.dotColor).toContain("amber");
+    });
+
+    it("returns correct style for FULL", () => {
+      const style = getStatusBadgeStyle(BinStatusEnum.FULL);
+      expect(style.label).toBe("Critical (Full)");
+      expect(style.dotColor).toContain("rose");
+    });
+
+    it("returns correct style for MAINTENANCE and 'Maintenance'", () => {
+      const style1 = getStatusBadgeStyle(BinStatusEnum.MAINTENANCE);
+      expect(style1.label).toBe("Maintenance");
+      expect(style1.dotColor).toContain("purple");
+
+      const style2 = getStatusBadgeStyle("Maintenance");
+      expect(style2.label).toBe("Maintenance");
+    });
+
+    it("returns correct style for OFFLINE, 'Offline' and fallback default", () => {
+      const style1 = getStatusBadgeStyle(BinStatusEnum.OFFLINE);
+      expect(style1.label).toBe("Offline");
+      expect(style1.dotColor).toContain("zinc");
+
+      const style2 = getStatusBadgeStyle("Offline");
+      expect(style2.label).toBe("Offline");
+
+      const style3 = getStatusBadgeStyle("unknown-status");
+      expect(style3.label).toBe("Offline");
+    });
+  });
+
+  describe("getFillLevelColor", () => {
+    it("returns rose style for 90% and above", () => {
+      expect(getFillLevelColor(95).barClass).toContain("rose");
+      expect(getFillLevelColor(90).barClass).toContain("rose");
+    });
+
+    it("returns amber style for 70% to 89%", () => {
+      expect(getFillLevelColor(75).barClass).toContain("amber");
+      expect(getFillLevelColor(70).barClass).toContain("amber");
+    });
+
+    it("returns emerald style for below 70%", () => {
+      expect(getFillLevelColor(50).barClass).toContain("emerald");
+      expect(getFillLevelColor(0).barClass).toContain("emerald");
+    });
+  });
+
+  describe("getBatteryIconStyle", () => {
+    it("returns correct styles based on battery level", () => {
+      expect(getBatteryIconStyle(null).colorClass).toContain("zinc");
+      expect(getBatteryIconStyle(undefined).colorClass).toContain("zinc");
+      expect(getBatteryIconStyle(15).colorClass).toContain("rose");
+      expect(getBatteryIconStyle(20).colorClass).toContain("rose");
+      expect(getBatteryIconStyle(40).colorClass).toContain("amber");
+      expect(getBatteryIconStyle(50).colorClass).toContain("amber");
+      expect(getBatteryIconStyle(80).colorClass).toContain("emerald");
+    });
+  });
+});

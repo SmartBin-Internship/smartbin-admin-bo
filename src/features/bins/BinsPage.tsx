@@ -165,8 +165,55 @@ export default function BinsPage() {
   }, []);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let cancelled = false;
+
+    Promise.allSettled([fetchBinsApi(), fetchOwnersApi()]).then(
+      ([binsResult, ownersResult]) => {
+        if (cancelled) return;
+
+        if (ownersResult.status === "fulfilled") {
+          setOwners(ownersResult.value);
+        }
+
+        if (binsResult.status === "fulfilled") {
+          const fetchedBins = binsResult.value;
+          setBins(fetchedBins);
+          setLoadError(null);
+
+          setStats({
+            total: fetchedBins.length,
+            available: fetchedBins.filter(
+              (b) => b.status?.status === BinStatusEnum.AVAILABLE,
+            ).length,
+            warning: fetchedBins.filter(
+              (b) => b.status?.status === BinStatusEnum.WARNING,
+            ).length,
+            full: fetchedBins.filter(
+              (b) => b.status?.status === BinStatusEnum.FULL,
+            ).length,
+            offline: fetchedBins.filter(
+              (b) =>
+                !b.status?.status || b.status.status === BinStatusEnum.OFFLINE,
+            ).length,
+            maintenance: fetchedBins.filter(
+              (b) => b.status?.status === BinStatusEnum.MAINTENANCE,
+            ).length,
+          });
+        } else {
+          const errMsg =
+            binsResult.reason?.message ||
+            "Failed to load smart bins telemetry. Please check server connection.";
+          setLoadError(errMsg);
+          showToast("Error loading bins: " + errMsg);
+        }
+        setLoading(false);
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Unique Location List for Dropdown 2
   const locationsList = useMemo(() => {
@@ -191,8 +238,19 @@ export default function BinsPage() {
         const euiMatch = b.deviceEui.toLowerCase().includes(q);
         const locMatch = b.locationName?.toLowerCase().includes(q) ?? false;
         const ownerMatch = b.owner?.name.toLowerCase().includes(q) ?? false;
+        const gatewayMatch =
+          (b.gateway?.name.toLowerCase().includes(q) ||
+            b.gateway?.eui.toLowerCase().includes(q)) ??
+          false;
         const statusMatch = b.status?.status.toLowerCase().includes(q) ?? false;
-        return nameMatch || euiMatch || locMatch || ownerMatch || statusMatch;
+        return (
+          nameMatch ||
+          euiMatch ||
+          locMatch ||
+          ownerMatch ||
+          gatewayMatch ||
+          statusMatch
+        );
       });
     }
 
@@ -242,25 +300,37 @@ export default function BinsPage() {
     return result;
   }, [bins, searchTerm, statusFilter, locationFilter, ownerFilter]);
 
-  // Reset page to 1 and clear selected bins on filter changes
-  useEffect(() => {
+  // Adjust pagination and selection when filters change during render
+  const [prevFilters, setPrevFilters] = useState({
+    searchTerm,
+    statusFilter,
+    locationFilter,
+    ownerFilter,
+  });
+  if (
+    prevFilters.searchTerm !== searchTerm ||
+    prevFilters.statusFilter !== statusFilter ||
+    prevFilters.locationFilter !== locationFilter ||
+    prevFilters.ownerFilter !== ownerFilter
+  ) {
+    setPrevFilters({
+      searchTerm,
+      statusFilter,
+      locationFilter,
+      ownerFilter,
+    });
     setCurrentPage(1);
     setSelectedBinIds([]);
-  }, [searchTerm, statusFilter, locationFilter, ownerFilter]);
+  }
 
-  // Clamp currentPage if it exceeds total pages when filteredBins changes (e.g., after deletion)
-  useEffect(() => {
-    const maxPage = Math.max(1, Math.ceil(filteredBins.length / pageSize));
-    if (currentPage > maxPage) {
-      setCurrentPage(maxPage);
-    }
-  }, [filteredBins.length, pageSize, currentPage]);
+  const maxPage = Math.max(1, Math.ceil(filteredBins.length / pageSize));
+  const safePage = Math.min(currentPage, maxPage);
 
   // Paginated Subset
   const paginatedBins = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
+    const start = (safePage - 1) * pageSize;
     return filteredBins.slice(start, start + pageSize);
-  }, [filteredBins, currentPage, pageSize]);
+  }, [filteredBins, safePage, pageSize]);
 
   // Selection handlers
   const handleToggleSelectAll = () => {
@@ -493,6 +563,16 @@ export default function BinsPage() {
   };
 
   // 5. Toggle Status / Maintenance
+  const _handleOpenStatusModal = (bin: SmartBinRecord) => {
+    setSelectedBin(bin);
+    const initialStatus =
+      bin.status?.status === BinStatusEnum.MAINTENANCE
+        ? recomputeOperationalStatus(bin)
+        : bin.status?.status || BinStatusEnum.AVAILABLE;
+    setTargetStatus(initialStatus);
+    setIsStatusModalOpen(true);
+  };
+
   const handleToggleMaintenanceMode = async (bin: SmartBinRecord) => {
     const isMaint = bin.status?.status === BinStatusEnum.MAINTENANCE;
     const newStatus = isMaint
@@ -727,6 +807,15 @@ export default function BinsPage() {
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         locations={locationsList}
+        owners={owners}
+        onResetFilters={() => {
+          setSearchTerm("");
+          setStatusFilter("all");
+          setLocationFilter("all");
+          setOwnerFilter("all");
+        }}
+        totalFilteredCount={filteredBins.length}
+        totalCount={bins.length}
       />
 
       {/* Requirement 2: Enterprise High-Density Admin Data Table */}

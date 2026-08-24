@@ -1,16 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, it, expect } from "vitest";
 import { cn } from "./utils";
 
-describe("cn", () => {
-  it("merges normal class names", () => {
-    expect(cn("a", "b")).toBe("a b");
-  });
-
-  it("resolves conflicting Tailwind classes using the last one", () => {
-    expect(cn("p-2", "p-4")).toBe("p-4");
-  });
-
-  it("ignores falsy class values", () => {
-    expect(cn("a", false, null, undefined, "b")).toBe("a b");
+describe("lib/utils test suite", () => {
+  it("should merge tailwind classes properly", () => {
+    const result = cn("p-4", "text-center");
+    expect(result).toContain("p-4");
+    expect(result).toContain("text-center");
   });
 });

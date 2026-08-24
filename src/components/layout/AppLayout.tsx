@@ -98,7 +98,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         />
 
         {/* Dynamic Page Content Area */}
-        <main className="flex-1 overflow-y-auto bg-[linear-gradient(180deg,#f8fafc_0%,#eef2ff_100%)] p-4 dark:bg-[radial-gradient(circle_at_top,_rgba(15,23,42,0.9),_rgba(2,6,23,1))] md:p-6 lg:p-8">
+        <main className="flex-1 overflow-y-auto bg-zinc-50 p-4 dark:bg-zinc-900/40 md:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>

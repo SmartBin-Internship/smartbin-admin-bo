@@ -324,6 +324,32 @@ export default function BinModals({
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-zinc-500 dark:text-zinc-400">
+                    Gateway:
+                  </span>
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                    {selectedBin.gateway ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${
+                            selectedBin.gateway.isOnline
+                              ? "bg-emerald-500"
+                              : "bg-zinc-400"
+                          }`}
+                        />
+                        <span>{selectedBin.gateway.name}</span>
+                        <span className="text-[10px] text-zinc-400 font-mono">
+                          ({selectedBin.gateway.eui})
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-zinc-400 font-normal">
+                        Unassigned
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-500 dark:text-zinc-400">
                     B2B Owner:
                   </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">

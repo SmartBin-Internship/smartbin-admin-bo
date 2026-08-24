@@ -266,6 +266,9 @@ export default function BinDataTable({
                     Location & Zone
                   </th>
                   <th scope="col" className="px-3 py-2.5 font-bold">
+                    Gateway
+                  </th>
+                  <th scope="col" className="px-3 py-2.5 font-bold">
                     Owner Name
                   </th>
                   <th scope="col" className="px-3 py-2.5 font-bold">
@@ -392,6 +395,37 @@ export default function BinDataTable({
                             </span>
                           )}
                         </div>
+                      </td>
+
+                      {/* Gateway */}
+                      <td className="px-3 py-2 max-w-[150px]">
+                        {bin.gateway ? (
+                          <div
+                            className="flex flex-col min-w-0"
+                            title={`Gateway EUI: ${bin.gateway.eui}`}
+                          >
+                            <div className="flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                                  bin.gateway.isOnline
+                                    ? "bg-emerald-500"
+                                    : "bg-zinc-400 dark:bg-zinc-600"
+                                }`}
+                              />
+                              <span className="truncate text-xs font-semibold">
+                                {bin.gateway.name}
+                              </span>
+                            </div>
+                            <span className="font-mono text-[10px] text-zinc-400 dark:text-zinc-500 truncate pl-3">
+                              {bin.gateway.eui}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 dark:bg-zinc-800/80 border border-zinc-200/60 dark:border-zinc-700/60 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:text-zinc-400">
+                            <span className="h-1 w-1 rounded-full bg-zinc-400" />
+                            Unassigned
+                          </span>
+                        )}
                       </td>
 
                       {/* Owner Name */}
@@ -594,6 +628,15 @@ export default function BinDataTable({
                       <MapPin className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
                       <span className="truncate">
                         {bin.locationName || "Unassigned Location"}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Radio className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+                      <span className="truncate">
+                        Gateway:{" "}
+                        <strong className="text-zinc-800 dark:text-zinc-200">
+                          {bin.gateway ? bin.gateway.name : "Unassigned"}
+                        </strong>
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5">

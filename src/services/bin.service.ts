@@ -29,6 +29,14 @@ export interface SmartBinRecord {
     email: string;
     phone?: string;
   };
+  gatewayId?: string | null;
+  gateway?: {
+    id: string;
+    name: string;
+    eui: string;
+    isOnline: boolean;
+    locationName?: string | null;
+  } | null;
   deviceEui: string;
   name: string;
   locationName?: string | null;

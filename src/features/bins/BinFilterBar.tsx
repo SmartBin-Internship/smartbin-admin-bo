@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from "react";
 import {
   LayoutList,
   LayoutGrid,
+  RotateCcw,
   Building2,
   MapPin,
   SlidersHorizontal,
@@ -18,6 +19,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import SearchBar from "@/components/common/SearchBar";
+import { OwnerRecord } from "@/services/owner.service";
 export type ViewMode = "table" | "card";
 
 interface CustomDropdownOption {
@@ -145,6 +147,10 @@ interface BinFilterBarProps {
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   locations: string[];
+  owners?: OwnerRecord[];
+  onResetFilters?: () => void;
+  totalFilteredCount?: number;
+  totalCount?: number;
 }
 
 export default function BinFilterBar({
@@ -159,7 +165,16 @@ export default function BinFilterBar({
   viewMode,
   onViewModeChange,
   locations,
+  owners = [],
+  onResetFilters,
+  totalFilteredCount,
+  totalCount,
 }: BinFilterBarProps) {
+  const hasActiveFilters =
+    searchTerm !== "" ||
+    statusFilter !== "all" ||
+    locationFilter !== "all" ||
+    ownerFilter !== "all";
   const locationOptions: CustomDropdownOption[] = [
     { id: "all", label: "All Locations", icon: SlidersHorizontal },
     ...locations.map((loc) => ({
@@ -172,6 +187,11 @@ export default function BinFilterBar({
   const ownerOptions: CustomDropdownOption[] = [
     { id: "all", label: "All Owners", icon: SlidersHorizontal },
     { id: "unassigned", label: "Unassigned", icon: UserX },
+    ...owners.map((o) => ({
+      id: o.id,
+      label: o.name,
+      icon: Building2,
+    })),
   ];
 
   const statusOptions: CustomDropdownOption[] = [
@@ -214,6 +234,24 @@ export default function BinFilterBar({
             onSelect={onStatusFilterChange}
             triggerIcon={Tag}
           />
+
+          {/* Reset Filters button */}
+          {hasActiveFilters && onResetFilters && (
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="h-8.5 inline-flex items-center gap-1.5 rounded-xl border border-dashed border-zinc-300 bg-transparent px-2.5 text-xs font-medium text-zinc-600 transition-colors hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200"
+              title="Reset all filters"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>
+                Reset
+                {totalCount !== undefined
+                  ? ` (${totalFilteredCount ?? 0}/${totalCount})`
+                  : ""}
+              </span>
+            </button>
+          )}
 
           {/* View Switcher Toggle */}
           <div className="inline-flex items-center rounded-xl bg-zinc-100/80 p-0.5 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 shrink-0">

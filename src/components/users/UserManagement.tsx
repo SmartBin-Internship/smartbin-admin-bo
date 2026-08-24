@@ -452,10 +452,14 @@ export default function UserManagement({
   const [formError, setFormError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 4000);
+  }, []);
+
   // Data Sync & Loading State
   const [loading, setLoading] = useState(true);
 
-  // Sync data with backend API
   // Sync data with backend API
   const loadData = useCallback(async () => {
     try {
@@ -469,8 +473,7 @@ export default function UserManagement({
 
       const [ownersResult, collectorsResult] = results;
       const failedRoles: string[] = [];
-      let mappedOwners: UserRecord[] = [];
-      let mappedCollectors: UserRecord[] = [];
+      let nextRecords: UserRecord[] = [];
 
       // 1. Handle Owners
       if (ownersResult.status === "fulfilled") {
@@ -478,7 +481,7 @@ export default function UserManagement({
           ? ownersResult.value
           : (ownersResult.value as any)?.data || [];
 
-        mappedOwners = ownersData.map((o: any) => ({
+        const mappedOwners: UserRecord[] = ownersData.map((o: any) => ({
           id: o.id,
           name: o.name,
           email: o.email,
@@ -490,8 +493,16 @@ export default function UserManagement({
             ? new Date(o.createdAt).toISOString().split("T")[0]
             : new Date().toISOString().split("T")[0],
         }));
+        nextRecords = nextRecords.concat(mappedOwners);
       } else {
         failedRoles.push("Owners");
+        // Preserve previously loaded owners so the table doesn't falsely show 0
+        setRecords((prev) => {
+          nextRecords = nextRecords.concat(
+            prev.filter((r) => r.role === "owner"),
+          );
+          return prev;
+        });
       }
 
       // 2. Handle Collectors
@@ -500,7 +511,7 @@ export default function UserManagement({
           ? collectorsResult.value
           : (collectorsResult.value as any)?.data || [];
 
-        mappedCollectors = collectorsData.map((c: any) => ({
+        const mappedCollectors: UserRecord[] = collectorsData.map((c: any) => ({
           id: c.id,
           name: c.name,
           email: c.email,
@@ -512,22 +523,20 @@ export default function UserManagement({
             ? new Date(c.createdAt).toISOString().split("T")[0]
             : new Date().toISOString().split("T")[0],
         }));
+        nextRecords = nextRecords.concat(mappedCollectors);
       } else {
         failedRoles.push("Collectors");
+        // Preserve previously loaded collectors
+        setRecords((prev) => {
+          nextRecords = nextRecords.concat(
+            prev.filter((r) => r.role === "collector"),
+          );
+          return prev;
+        });
       }
 
       // 3. Commit state and notify if any API failed
-      setRecords((previousRecords) => {
-        const retainedRecords = previousRecords.filter((record) => {
-          if (record.role === "owner") {
-            return ownersResult.status !== "fulfilled";
-          }
-
-          return collectorsResult.status !== "fulfilled";
-        });
-
-        return [...retainedRecords, ...mappedOwners, ...mappedCollectors];
-      });
+      setRecords(nextRecords);
 
       if (failedRoles.length > 0) {
         showToast(
@@ -540,21 +549,95 @@ export default function UserManagement({
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    let cancelled = false;
 
-  // Sync tab if defaultTab changes externally
-  useEffect(() => {
+    Promise.allSettled([fetchOwnersApi(), fetchCollectorsApi()]).then(
+      ([ownersResult, collectorsResult]) => {
+        if (cancelled) return;
+
+        let nextRecords: UserRecord[] = [];
+        const failedRoles: string[] = [];
+
+        if (ownersResult.status === "fulfilled") {
+          const ownersData = Array.isArray(ownersResult.value)
+            ? ownersResult.value
+            : (ownersResult.value as any)?.data || [];
+
+          const mappedOwners: UserRecord[] = ownersData.map((o: any) => ({
+            id: o.id,
+            name: o.name,
+            email: o.email,
+            phone: o.phone || "",
+            role: "owner",
+            status: o.isActive ? "Active" : "Suspended",
+            location: o.location || "",
+            createdAt: o.createdAt
+              ? new Date(o.createdAt).toISOString().split("T")[0]
+              : new Date().toISOString().split("T")[0],
+          }));
+          nextRecords = nextRecords.concat(mappedOwners);
+        } else {
+          failedRoles.push("Owners");
+        }
+
+        if (collectorsResult.status === "fulfilled") {
+          const collectorsData = Array.isArray(collectorsResult.value)
+            ? collectorsResult.value
+            : (collectorsResult.value as any)?.data || [];
+
+          const mappedCollectors: UserRecord[] = collectorsData.map(
+            (c: any) => ({
+              id: c.id,
+              name: c.name,
+              email: c.email,
+              phone: c.phone || "",
+              role: "collector",
+              status: c.isActive ? "Active" : "Suspended",
+              location: c.location || "",
+              createdAt: c.createdAt
+                ? new Date(c.createdAt).toISOString().split("T")[0]
+                : new Date().toISOString().split("T")[0],
+            }),
+          );
+          nextRecords = nextRecords.concat(mappedCollectors);
+        } else {
+          failedRoles.push("Collectors");
+        }
+
+        setRecords(nextRecords);
+        setLoading(false);
+
+        if (failedRoles.length > 0) {
+          showToast(
+            `Warning: Failed to sync ${failedRoles.join(" and ")}. Displaying cached data.`,
+          );
+        }
+      },
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showToast]);
+
+  // Sync tab if defaultTab changes externally without effect setState
+  const [prevDefaultTab, setPrevDefaultTab] = useState(defaultTab);
+  if (prevDefaultTab !== defaultTab) {
+    setPrevDefaultTab(defaultTab);
     setActiveTab(defaultTab);
-  }, [defaultTab]);
+  }
 
-  // Reset page to 1 on tab or search change
-  useEffect(() => {
+  // Reset page to 1 on tab or search change during render
+  const [prevSearchTerm, setPrevSearchTerm] = useState(searchTerm);
+  const [prevActiveTab, setPrevActiveTab] = useState(activeTab);
+  if (prevSearchTerm !== searchTerm || prevActiveTab !== activeTab) {
+    setPrevSearchTerm(searchTerm);
+    setPrevActiveTab(activeTab);
     setCurrentPage(1);
-  }, [searchTerm, activeTab]);
+  }
 
   // ---------------------------------------------------------------------------
   // CREATE HANDLER
@@ -778,11 +861,6 @@ export default function UserManagement({
     setCopiedId(true);
     showToast("ID copied to clipboard");
     setTimeout(() => setCopiedId(false), 2000);
-  };
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
   };
 
   // ---------------------------------------------------------------------------

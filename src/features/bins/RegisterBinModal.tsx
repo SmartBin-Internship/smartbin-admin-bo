@@ -41,7 +41,12 @@ interface RegisterBinModalProps {
   formError: string | null;
 }
 
-export default function RegisterBinModal({
+export default function RegisterBinModal(props: RegisterBinModalProps) {
+  if (!props.isOpen) return null;
+  return <RegisterBinModalContent {...props} />;
+}
+
+function RegisterBinModalContent({
   isOpen,
   onClose,
   createFormData,
@@ -57,7 +62,10 @@ export default function RegisterBinModal({
 
   // Dynamic bin items list
   const [binItems, setBinItems] = useState<BatchCreateBinItem[]>([
-    { name: "", deviceEui: "" },
+    {
+      name: createFormData.name || "",
+      deviceEui: createFormData.deviceEui || "",
+    },
   ]);
 
   const [namingPrefix, setNamingPrefix] = useState("");
@@ -95,9 +103,6 @@ export default function RegisterBinModal({
   if (!isOpen) return null;
 
   const handleClose = () => {
-    setTouched({});
-    setLocalError(null);
-    setBatchProgress(null);
     onClose();
   };
 
@@ -195,6 +200,12 @@ export default function RegisterBinModal({
   );
   const warnVal = Number(createFormData.warningThreshold ?? 80);
   const critVal = Number(createFormData.criticalThreshold ?? 90);
+  const isThresholdValid =
+    !isNaN(warnVal) &&
+    !isNaN(critVal) &&
+    warnVal >= 1 &&
+    critVal <= 100 &&
+    warnVal < critVal;
 
   const validateAllItems = () => {
     const euiSet = new Set<string>();
@@ -219,8 +230,13 @@ export default function RegisterBinModal({
     setLocalError(null);
 
     // Validate Owner & Thresholds
-    if (!isOwnerValid) {
-      setTouched((prev) => ({ ...prev, ownerId: true }));
+    if (!isOwnerValid || !isThresholdValid) {
+      setTouched((prev) => ({
+        ...prev,
+        ownerId: true,
+        warningThreshold: true,
+        criticalThreshold: true,
+      }));
       return;
     }
 
