@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 
 import type { CmsProduct } from "./types/product.types";
+import { resolveMediaReference } from "../media/data/mediaStore";
 
 interface ProductPreviewProps {
   product: CmsProduct;
@@ -26,15 +27,15 @@ export default function ProductPreview({ product }: ProductPreviewProps) {
       </p>
 
       <div className="mt-4">
-        {currentImage ? (
+        {currentImage && resolveMediaReference(currentImage) ? (
           <>
             <div className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-slate-100 dark:bg-slate-950">
               <Image
-                src={currentImage}
+                src={resolveMediaReference(currentImage) ?? currentImage}
                 alt={product.name || "Product image"}
                 fill
                 sizes="(max-width: 1280px) 100vw, 50vw"
-                unoptimized={currentImage.startsWith("blob:")}
+                unoptimized
                 className="object-cover"
               />
             </div>
@@ -54,11 +55,11 @@ export default function ProductPreview({ product }: ProductPreviewProps) {
                     aria-label={`View product image ${index + 1}`}
                   >
                     <Image
-                      src={image}
+                      src={resolveMediaReference(image) ?? image}
                       alt={`${product.name || "Product"} image ${index + 1}`}
                       fill
                       sizes="64px"
-                      unoptimized={image.startsWith("blob:")}
+                      unoptimized
                       className="object-cover"
                     />
                   </button>

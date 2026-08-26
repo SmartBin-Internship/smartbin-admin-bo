@@ -1,7 +1,12 @@
 "use client";
 import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  type CSSProperties,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { usePathname, useRouter } from "next/navigation";
 
 import {
@@ -90,7 +95,14 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
 
       {/* Main Content Pane */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div
+        className="flex flex-1 flex-col overflow-hidden"
+        style={
+          {
+            "--sidebar-width": isSidebarOpen ? "18rem" : "5rem",
+          } as CSSProperties
+        }
+      >
         {/* Navbar Header */}
         <Navbar
           isSidebarOpen={isSidebarOpen}

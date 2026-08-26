@@ -1,19 +1,21 @@
 "use client";
+
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { Plus, X } from "lucide-react";
+
+import ContentFilters from "./components/ContentFilters";
+import ContentStats from "./components/ContentStats";
+import ContentTable from "./components/ContentTable";
+import ContentPreview from "./ContentPreview";
+import { mockContents } from "./data/mockContents";
 import { getContentItems, saveContentItems } from "./data/contentStore";
+import DeleteConfirmDialog from "../shared/DeleteConfirmDialog";
 import type {
   CmsContent,
   ContentStatus,
   PublishPage,
 } from "./types/content.type";
-import Link from "next/link";
-import ContentFilters from "./components/ContentFilters";
-import ContentTable from "./components/ContentTable";
-import ContentStats from "./components/ContentStats";
-import DeleteConfirmDialog from "../shared/DeleteConfirmDialog";
-import ContentPreview from "./ContentPreview";
-import { Plus, X } from "lucide-react";
-import { mockContents } from "./data/mockContents";
 
 export default function ContentManagement() {
   const [contents, setContents] = useState<CmsContent[]>(mockContents);
@@ -120,9 +122,16 @@ export default function ContentManagement() {
     setContents(next);
     setPendingStatus(null);
   };
+
+  const clearFilters = () => {
+    setSearch("");
+    setPage("all");
+    setStatus("all");
+  };
+
   return (
     <div className="relative min-h-[calc(100vh-2rem)] overflow-hidden rounded-[2rem] border border-slate-200 bg-white/80 p-5 shadow-[0_20px_80px_-40px_rgba(15,23,42,0.35)] backdrop-blur-sm transition-colors dark:border-slate-800 dark:bg-slate-950/80 dark:shadow-[0_25px_80px_-35px_rgba(0,0,0,0.75)] md:p-6">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(59,130,246,0.10),transparent_30%),radial-gradient(circle_at_bottom_left,rgba(16,185,129,0.08),transparent_26%)] dark:bg-[radial-gradient(circle_at_top_right,rgba(15,23,42,0.92),transparent_34%),radial-gradient(circle_at_bottom_left,rgba(30,41,59,0.80),transparent_30%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(16,185,129,0.12),transparent_28%),radial-gradient(circle_at_bottom_right,rgba(59,130,246,0.10),transparent_26%)] dark:bg-[radial-gradient(circle_at_top_left,rgba(15,23,42,0.92),transparent_34%),radial-gradient(circle_at_bottom_right,rgba(30,41,59,0.8),transparent_30%)]" />
 
       <div className="relative space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -138,7 +147,7 @@ export default function ContentManagement() {
 
           <Link
             href="/cms/content/create"
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-slate-950"
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 focus:ring-offset-white dark:focus:ring-offset-zinc-950"
           >
             <Plus className="h-4 w-4" /> Add Content
           </Link>
@@ -155,6 +164,28 @@ export default function ContentManagement() {
           onStatusChange={setStatus}
         />
 
+        {statusError && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-300">
+            {statusError}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-slate-600 dark:text-slate-300">
+            Showing {filteredContents.length} of {contents.length} content items
+          </p>
+
+          {(search || page !== "all" || status !== "all") && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="font-medium text-emerald-700 transition hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+
         <ContentTable
           contents={filteredContents}
           onDelete={setDeleteId}
@@ -164,12 +195,6 @@ export default function ContentManagement() {
             setPendingStatus({ content, status: nextStatus });
           }}
         />
-
-        {statusError && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-300">
-            {statusError}
-          </div>
-        )}
 
         <DeleteConfirmDialog
           open={deleteId !== null}
@@ -197,21 +222,22 @@ export default function ContentManagement() {
         />
         {preview && (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-md"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/40 p-4 backdrop-blur-sm dark:bg-black/70"
             onClick={() => setPreview(null)}
           >
             <div
-              className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[1.5rem] border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-950 dark:shadow-black/40"
+              className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+                <h2 className="text-lg font-semibold text-gray-900 dark:text-zinc-50">
                   Content Preview
                 </h2>
                 <button
+                  type="button"
                   onClick={() => setPreview(null)}
                   aria-label="Close preview"
-                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-900"
+                  className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 dark:text-zinc-400 dark:hover:bg-zinc-900"
                 >
                   <X className="h-5 w-5" />
                 </button>

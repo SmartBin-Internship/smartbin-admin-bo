@@ -12,7 +12,17 @@ import ProductPreview from "./ProductPreview";
 import DeleteConfirmDialog from "../shared/DeleteConfirmDialog";
 
 import { mockProducts, productCategories } from "./data/mockProducts";
-import { getProductItems, saveProductItems } from "./data/productStore";
+import {
+  getProductItems,
+  MEDIA_REFERENCE_REMOVED_EVENT,
+  updateProductItems,
+} from "./data/productStore";
+import {
+  getMediaItems,
+  MEDIA_STORAGE_KEY,
+  removeProductMediaUsage,
+  saveMediaItems,
+} from "../media/data/mediaStore";
 import { PRODUCT_REQUIRED_FIELDS_ERROR, isProductComplete } from "./validation";
 
 import type {
@@ -51,6 +61,29 @@ export default function ProductManagement() {
     return () => window.clearTimeout(hydrate);
   }, []);
 
+  useEffect(() => {
+    const refreshProducts = () => setProducts(getProductItems());
+    const handleStorageChange = (event: StorageEvent) => {
+      if (
+        event.key === "smartbin-cms-products" ||
+        event.key === MEDIA_STORAGE_KEY
+      ) {
+        refreshProducts();
+      }
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+    window.addEventListener(MEDIA_REFERENCE_REMOVED_EVENT, refreshProducts);
+
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener(
+        MEDIA_REFERENCE_REMOVED_EVENT,
+        refreshProducts,
+      );
+    };
+  }, []);
+
   const filteredProducts = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
 
@@ -76,65 +109,82 @@ export default function ProductManagement() {
    */
   const handleDelete = (id: string) => setDeleteId(id);
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!deleteId) return;
-    const latestProducts = getProductItems();
-    const next = latestProducts.filter((product) => product.id !== deleteId);
-    if (!saveProductItems(next)) {
+
+    const mediaSnapshot = getMediaItems();
+
+    if (!(await removeProductMediaUsage(deleteId))) {
+      setError(
+        "We could not update the Media Library. The product was not deleted.",
+      );
+      return;
+    }
+
+    const committedProducts = await updateProductItems((latestProducts) =>
+      latestProducts.filter((product) => product.id !== deleteId),
+    );
+    if (!committedProducts) {
+      saveMediaItems(mediaSnapshot);
       setError(
         "We could not save that change because browser storage is unavailable.",
       );
       return;
     }
     setError(null);
-    setProducts(next);
+    setProducts(committedProducts);
     setDeleteId(null);
   };
 
-  const confirmStatusChange = () => {
+  const confirmStatusChange = async () => {
     if (!pendingStatus) return;
-    const latestProducts = getProductItems();
-    const latestProduct = latestProducts.find(
-      (product) => product.id === pendingStatus.product.id,
-    );
-
-    if (!latestProduct) {
-      setError(
-        "This product could not be found. It may have been deleted in another tab.",
+    const requestedStatus = pendingStatus;
+    let validationError: string | null = null;
+    const committedProducts = await updateProductItems((latestProducts) => {
+      const latestProduct = latestProducts.find(
+        (product) => product.id === requestedStatus.product.id,
       );
+
+      if (!latestProduct) {
+        validationError =
+          "This product could not be found. It may have been deleted in another tab.";
+        return latestProducts;
+      }
+
+      if (
+        requestedStatus.status === "published" &&
+        !isProductComplete(latestProduct)
+      ) {
+        validationError = PRODUCT_REQUIRED_FIELDS_ERROR;
+        return latestProducts;
+      }
+
+      return latestProducts.map((product) =>
+        product.id === latestProduct.id
+          ? {
+              ...latestProduct,
+              status: requestedStatus.status,
+              updatedAt: new Date().toISOString().slice(0, 10),
+            }
+          : product,
+      );
+    });
+
+    if (validationError) {
+      setError(validationError);
       setPendingStatus(null);
       return;
     }
 
-    if (
-      pendingStatus.status === "published" &&
-      !isProductComplete(latestProduct)
-    ) {
-      setError(PRODUCT_REQUIRED_FIELDS_ERROR);
-      setPendingStatus(null);
-      return;
-    }
-
-    setError(null);
-
-    const next = latestProducts.map((product) =>
-      product.id === latestProduct.id
-        ? {
-            ...latestProduct,
-            status: pendingStatus.status,
-            updatedAt: new Date().toISOString().slice(0, 10),
-          }
-        : product,
-    );
-
-    if (!saveProductItems(next)) {
+    if (!committedProducts) {
       setError(
         "We could not save that change because browser storage is unavailable.",
       );
       return;
     }
 
-    setProducts(next);
+    setError(null);
+    setProducts(committedProducts);
     setPendingStatus(null);
   };
 
@@ -277,7 +327,7 @@ export default function ProductManagement() {
           title="Delete this product?"
           description="Are you sure you want to delete this product? This action cannot be undone."
           onCancel={() => setDeleteId(null)}
-          onConfirm={confirmDelete}
+          onConfirm={() => void confirmDelete()}
         />
         <DeleteConfirmDialog
           open={pendingStatus !== null}

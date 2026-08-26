@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable @typescript-eslint/no-explicit-any -- The owner API currently exposes smartBinCount as a backward-compatible field outside its declared response type. */
+
 import React, {
   useState,
   useMemo,

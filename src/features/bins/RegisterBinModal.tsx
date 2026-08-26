@@ -201,9 +201,11 @@ function RegisterBinModalContent({
   const warnVal = Number(createFormData.warningThreshold ?? 80);
   const critVal = Number(createFormData.criticalThreshold ?? 90);
   const isThresholdValid =
-    !isNaN(warnVal) &&
-    !isNaN(critVal) &&
+    Number.isFinite(warnVal) &&
+    Number.isFinite(critVal) &&
     warnVal >= 1 &&
+    warnVal <= 99 &&
+    critVal >= 2 &&
     critVal <= 100 &&
     warnVal < critVal;
 
