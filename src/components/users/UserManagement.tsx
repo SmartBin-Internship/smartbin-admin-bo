@@ -1,6 +1,6 @@
 "use client";
 
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/immutability, react-hooks/set-state-in-effect -- Legacy user APIs return role-dependent payloads, and this stateful management screen intentionally initializes and synchronizes local state from effects. */
+/* eslint-disable @typescript-eslint/no-explicit-any -- Legacy user APIs return role-dependent payloads. */
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import {

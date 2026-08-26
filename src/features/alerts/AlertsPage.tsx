@@ -1,0 +1,664 @@
+"use client";
+
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
+import {
+  AlertItem,
+  AlertStats,
+  AlertSeverity,
+  AlertStatus,
+  AlertSourceType,
+  CreateAlertPayload,
+  calculateAlertStats,
+  applyClientFilter,
+  fetchAllAlertsApi,
+  acknowledgeAlertApi,
+  acknowledgeAlertsBatchApi,
+  resolveAlertApi,
+  createAlertApi,
+  deleteAlertApi,
+  toggleAlertMaintenanceApi,
+} from "@/services/alert.service";
+import { getStoredUser, isAdminRole } from "@/services/auth.service";
+
+import AlertSummaryKpis from "./AlertSummaryKpis";
+import AlertFilterBar from "./AlertFilterBar";
+import AlertDataTable from "./AlertDataTable";
+import AlertDetailsDrawer from "./AlertDetailsDrawer";
+import IncidentStatusSummaryCard from "./IncidentStatusSummaryCard";
+import {
+  CreateIncidentModal,
+  ResolveAlertModal,
+  DeleteAlertModal,
+} from "./AlertModals";
+import {
+  CheckCircle2,
+  AlertTriangle,
+  X,
+  ShieldAlert,
+  RefreshCw,
+  WifiOff,
+} from "lucide-react";
+
+// Dynamically import Leaflet Map to ensure SSR safety
+const GeospatialAlertMap = dynamic(() => import("./GeospatialAlertMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-full min-h-[380px] bg-zinc-100 dark:bg-zinc-900 rounded-2xl flex items-center justify-center animate-pulse border border-zinc-200 dark:border-zinc-800">
+      <div className="flex flex-col items-center gap-2 text-zinc-400">
+        <ShieldAlert className="w-6 h-6 animate-spin text-blue-500" />
+        <span className="text-xs font-semibold">
+          Loading OpenStreetMap Live Telemetry...
+        </span>
+      </div>
+    </div>
+  ),
+});
+
+function deduplicateAlerts(list: AlertItem[]): AlertItem[] {
+  const seen = new Set<string>();
+  return list.filter((item) => {
+    if (!item?.id) return false;
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
+export default function AlertsPage() {
+  // Current user role
+  const [currentUser, setCurrentUser] = useState(() => getStoredUser());
+
+  useEffect(() => {
+    const handleAuthChange = () => {
+      setCurrentUser(getStoredUser());
+    };
+    window.addEventListener("auth-change", handleAuthChange);
+    window.addEventListener("storage", handleAuthChange);
+    return () => {
+      window.removeEventListener("auth-change", handleAuthChange);
+      window.removeEventListener("storage", handleAuthChange);
+    };
+  }, []);
+
+  const canManage =
+    !currentUser?.role ||
+    isAdminRole(currentUser?.role) ||
+    currentUser?.role?.toUpperCase() === "OWNER" ||
+    currentUser?.role?.toUpperCase() === "SUPER_ADMIN";
+
+  // Data states
+  const [rawAlerts, setRawAlerts] = useState<AlertItem[]>([]);
+  const [hasSucceededOnce, setHasSucceededOnce] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  // UI / Loading states
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [toast, setToast] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
+
+  // Filter states
+  const [searchTerm, setSearchTerm] = useState("");
+  const [severityFilter, setSeverityFilter] = useState<AlertSeverity | "all">(
+    "all",
+  );
+  const [statusFilter, setStatusFilter] = useState<AlertStatus | "all">("all");
+  const [sourceTypeFilter, setSourceTypeFilter] = useState<
+    AlertSourceType | "all"
+  >("all");
+
+  // Selection & Drawer states
+  const [selectedAlert, setSelectedAlert] = useState<AlertItem | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  // Modal states
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isResolveModalOpen, setIsResolveModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+
+  const [activeAlertForModal, setActiveAlertForModal] =
+    useState<AlertItem | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
+  // Toast notification helper
+  const showToast = (
+    message: string,
+    type: "success" | "error" = "success",
+  ) => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  // Main fetch function
+  const loadData = useCallback(async (isManualRefresh = false) => {
+    if (isManualRefresh) setRefreshing(true);
+
+    try {
+      const alertsRes = await fetchAllAlertsApi();
+      const list = Array.isArray(alertsRes) ? alertsRes : [];
+      setRawAlerts(deduplicateAlerts(list));
+      setFetchError(null);
+      setHasSucceededOnce(true);
+
+      // Sync active drawer alert without stale closure
+      setSelectedAlert((prev) => {
+        if (!prev) return null;
+        return list.find((a) => a.id === prev.id) ?? prev;
+      });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to load alert data";
+      setFetchError(msg);
+      showToast(msg, "error");
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  // Fetch on initial mount
+  useEffect(() => {
+    let isCancelled = false;
+    fetchAllAlertsApi()
+      .then((alertsRes) => {
+        if (isCancelled) return;
+        const list = Array.isArray(alertsRes) ? alertsRes : [];
+        setRawAlerts(deduplicateAlerts(list));
+        setFetchError(null);
+        setHasSucceededOnce(true);
+      })
+      .catch((err: unknown) => {
+        if (isCancelled) return;
+        const msg =
+          err instanceof Error ? err.message : "Failed to load alert data";
+        setFetchError(msg);
+        showToast(msg, "error");
+      })
+      .finally(() => {
+        if (!isCancelled) setLoading(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, []);
+
+  // Periodic background live polling (every 25 seconds)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchAllAlertsApi()
+        .then((alertsRes) => {
+          const list = Array.isArray(alertsRes) ? alertsRes : [];
+          setRawAlerts(deduplicateAlerts(list));
+          setFetchError(null);
+          setHasSucceededOnce(true);
+          setSelectedAlert((prev) => {
+            if (!prev) return null;
+            return list.find((a) => a.id === prev.id) ?? prev;
+          });
+        })
+        .catch((err) => {
+          console.error("Failed to poll live alerts in background:", err);
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Lost real-time connection to alert service";
+          setFetchError(msg);
+        });
+    }, 25000);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Compute stats directly from raw alerts so KPI numbers always match the underlying data
+  const stats: AlertStats = useMemo(() => {
+    return calculateAlertStats(rawAlerts);
+  }, [rawAlerts]);
+
+  // Compute filtered alerts list for table & map
+  const alerts = useMemo(() => {
+    return applyClientFilter(rawAlerts, {
+      search: searchTerm,
+      severity: severityFilter,
+      status: statusFilter,
+      sourceType: sourceTypeFilter,
+    });
+  }, [rawAlerts, searchTerm, severityFilter, statusFilter, sourceTypeFilter]);
+
+  // Tab counts calculation for FilterBar
+  const counts = useMemo(() => {
+    return {
+      all: stats.totalActive,
+      critical: stats.activeCritical,
+      warning: stats.activeWarnings,
+      info: stats.infoMessages,
+    };
+  }, [stats]);
+
+  // Selection handlers
+  const handleToggleSelect = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id],
+    );
+  };
+
+  const handleToggleSelectAll = () => {
+    const visibleIds = alerts.map((a) => a.id);
+    const allSelected =
+      visibleIds.length > 0 &&
+      visibleIds.every((id) => selectedIds.includes(id));
+
+    if (allSelected) {
+      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  // Action: Single Acknowledge
+  const handleAcknowledgeAlert = async (alert: AlertItem) => {
+    if (alert.status === "RESOLVED") return;
+    try {
+      const updated = await acknowledgeAlertApi(
+        alert.id,
+        currentUser?.name || "Admin User",
+        alert,
+      );
+      showToast(`Alert "${alert.title}" acknowledged.`);
+      setRawAlerts((prev) =>
+        prev.map((a) => (a.id === alert.id ? updated : a)),
+      );
+      setSelectedAlert((prev) => (prev?.id === alert.id ? updated : prev));
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to acknowledge alert";
+      showToast(msg, "error");
+    }
+  };
+
+  // Action: Batch Acknowledge
+  const handleBatchAcknowledge = async () => {
+    if (selectedIds.length === 0) return;
+
+    // Filter out alerts that are already resolved - resolved alerts must NEVER be reverted to ACK!
+    const targetAlerts = rawAlerts.filter(
+      (a) => selectedIds.includes(a.id) && a.status !== "RESOLVED",
+    );
+    const targetIds = targetAlerts.map((a) => a.id);
+
+    if (targetIds.length === 0) {
+      showToast("Selected alert(s) are already resolved.", "error");
+      setSelectedIds([]);
+      return;
+    }
+
+    try {
+      const res = await acknowledgeAlertsBatchApi(
+        targetIds,
+        currentUser?.name || "Admin User",
+      );
+      showToast(`${res.count} alerts successfully acknowledged.`);
+      const now = new Date().toISOString();
+      setRawAlerts((prev) =>
+        prev.map((a) => {
+          if (targetIds.includes(a.id) && a.status !== "RESOLVED") {
+            return {
+              ...a,
+              status: "ACK",
+              acknowledgedBy: currentUser?.name || "Admin User",
+              acknowledgedAt: now,
+            };
+          }
+          return a;
+        }),
+      );
+      setSelectedAlert((prev) => {
+        if (
+          !prev ||
+          !targetIds.includes(prev.id) ||
+          prev.status === "RESOLVED"
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          status: "ACK",
+          acknowledgedBy: currentUser?.name || "Admin User",
+          acknowledgedAt: now,
+        };
+      });
+      setSelectedIds([]);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to acknowledge selected alerts";
+      showToast(msg, "error");
+    }
+  };
+
+  // Action: Toggle Maintenance Mode
+  const handleToggleMaintenance = async (alert: AlertItem) => {
+    const nextState = !alert.isUnderMaintenance;
+    try {
+      const updated = await toggleAlertMaintenanceApi(
+        alert.id,
+        nextState,
+        alert,
+      );
+      setRawAlerts((prev) =>
+        prev.map((a) => (a.id === alert.id ? updated : a)),
+      );
+      setSelectedAlert((prev) => (prev?.id === alert.id ? updated : prev));
+      showToast(
+        `"${alert.title}" is now ${nextState ? "set to Maintenance Mode" : "removed from Maintenance Mode"}.`,
+      );
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to update maintenance mode";
+      showToast(msg, "error");
+    }
+  };
+
+  // Action: Create Incident Submit
+  const handleCreateAlertSubmit = async (payload: CreateAlertPayload) => {
+    setSubmitting(true);
+    setModalError(null);
+    try {
+      const created = await createAlertApi(payload);
+      showToast(`Alert incident "${created.title}" broadcasted!`);
+      setIsCreateModalOpen(false);
+      setRawAlerts((prev) => deduplicateAlerts([created, ...prev]));
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to create alert incident";
+      setModalError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Action: Resolve Alert Submit
+  const handleResolveAlertSubmit = async (
+    alertId: string,
+    resolutionNotes: string,
+  ) => {
+    setSubmitting(true);
+    try {
+      const currentAlert =
+        rawAlerts.find((a) => a.id === alertId) ||
+        selectedAlert ||
+        activeAlertForModal;
+
+      const updated = await resolveAlertApi(
+        alertId,
+        resolutionNotes,
+        currentAlert,
+      );
+      showToast(`Alert marked as resolved.`);
+      setIsResolveModalOpen(false);
+      setRawAlerts((prev) => prev.map((a) => (a.id === alertId ? updated : a)));
+      setSelectedAlert((prev) => (prev?.id === alertId ? updated : prev));
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to resolve alert";
+      showToast(msg, "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Action: Delete / Dismiss Alert Submit
+  const handleDeleteAlertSubmit = async (alertId: string) => {
+    setSubmitting(true);
+    try {
+      await deleteAlertApi(alertId);
+      showToast(`Alert dismissed.`);
+      setIsDeleteModalOpen(false);
+      setRawAlerts((prev) => prev.filter((a) => a.id !== alertId));
+      setSelectedAlert((prev) => (prev?.id === alertId ? null : prev));
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to dismiss alert";
+      showToast(msg, "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-zinc-50/50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 flex flex-col">
+      {/* Toast Notification Banner */}
+      {toast && (
+        <div className="fixed top-4 right-4 z-50 animate-in fade-in slide-in-from-top-3 duration-200">
+          <div
+            className={`flex items-center gap-2.5 rounded-xl border p-4 shadow-xl text-xs font-medium ${
+              toast.type === "success"
+                ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                : "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-200"
+            }`}
+          >
+            {toast.type === "success" ? (
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+            )}
+            <span>{toast.message}</span>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="ml-2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex overflow-hidden">
+        <main className="flex-1 p-6 overflow-y-auto space-y-6 min-w-0">
+          {/* Header Title */}
+          <div>
+            <h1 className="text-2xl font-black tracking-tight text-zinc-900 dark:text-white">
+              System Alerts & Operational Diagnostics
+            </h1>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+              Real-time monitoring of LoRaWAN gateways, smart bin telemetry, and
+              infrastructure connectivity.
+            </p>
+          </div>
+
+          {/* Persistent Background Connection Degraded Notice */}
+          {hasSucceededOnce && fetchError && (
+            <div className="flex items-center justify-between p-3.5 rounded-xl border border-amber-300 dark:border-amber-800/80 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs animate-in fade-in">
+              <div className="flex items-center gap-2.5">
+                <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  <strong>Real-time Telemetry Stale:</strong> Unable to sync
+                  latest alerts ({fetchError}). Showing cached session data.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => loadData(true)}
+                disabled={refreshing}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-200 hover:bg-amber-300 dark:bg-amber-900 dark:hover:bg-amber-800 text-amber-950 dark:text-amber-100 font-semibold cursor-pointer transition-colors"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
+                />
+                <span>Retry Sync</span>
+              </button>
+            </div>
+          )}
+
+          {/* Initial Load Failure Error State */}
+          {!hasSucceededOnce && fetchError && !loading ? (
+            <div className="p-12 text-center rounded-2xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20 max-w-2xl mx-auto my-8 space-y-4">
+              <div className="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+                <ShieldAlert className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-zinc-900 dark:text-white">
+                  Failed to Load System Alerts
+                </h3>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 max-w-md mx-auto">
+                  {fetchError}. We were unable to fetch telemetry status from
+                  the backend. Healthy dashboard states are suppressed until
+                  connection is established.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  loadData(true);
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Retry Connection</span>
+              </button>
+            </div>
+          ) : (
+            <>
+              {/* Metric Summary KPIs */}
+              <AlertSummaryKpis
+                stats={stats}
+                selectedSeverityFilter={severityFilter}
+                onSelectSeverityFilter={setSeverityFilter}
+                selectedStatusFilter={statusFilter}
+                onSelectStatusFilter={setStatusFilter}
+              />
+
+              {/* Segmented Control Filter Bar */}
+              <AlertFilterBar
+                searchTerm={searchTerm}
+                onSearchChange={setSearchTerm}
+                severityFilter={severityFilter}
+                onSeverityFilterChange={setSeverityFilter}
+                statusFilter={statusFilter}
+                onStatusFilterChange={setStatusFilter}
+                sourceTypeFilter={sourceTypeFilter}
+                onSourceTypeFilterChange={setSourceTypeFilter}
+                counts={counts}
+                onRefresh={() => loadData(true)}
+                refreshing={refreshing}
+                onOpenCreateModal={() => {
+                  setModalError(null);
+                  setIsCreateModalOpen(true);
+                }}
+                selectedCount={selectedIds.length}
+                onBatchAcknowledge={handleBatchAcknowledge}
+                onClearSelection={() => setSelectedIds([])}
+                canManage={canManage}
+              />
+
+              {/* Improved System Alerts Table */}
+              <AlertDataTable
+                alerts={alerts}
+                loading={loading}
+                selectedAlertId={selectedAlert?.id}
+                selectedIds={selectedIds}
+                onToggleSelect={handleToggleSelect}
+                onToggleSelectAll={handleToggleSelectAll}
+                onSelectAlert={(a) => setSelectedAlert(a)}
+                onAcknowledgeAlert={handleAcknowledgeAlert}
+                onOpenResolveModal={(a) => {
+                  setActiveAlertForModal(a);
+                  setIsResolveModalOpen(true);
+                }}
+                onDeleteAlert={(a) => {
+                  setActiveAlertForModal(a);
+                  setIsDeleteModalOpen(true);
+                }}
+                canManage={canManage}
+                onResetFilters={() => {
+                  setSearchTerm("");
+                  setSeverityFilter("all");
+                  setStatusFilter("all");
+                  setSourceTypeFilter("all");
+                }}
+              />
+
+              {/* Bottom Section: OpenStreetMap Live Density + Incident Status Summary */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+                {/* OpenStreetMap Live Heatmap Card (2 cols) */}
+                <div className="lg:col-span-2 flex flex-col h-full">
+                  <GeospatialAlertMap
+                    alerts={alerts}
+                    allAlerts={rawAlerts}
+                    selectedSeverity={severityFilter}
+                    onSelectSeverity={setSeverityFilter}
+                    onSelectAlert={(a) => setSelectedAlert(a)}
+                  />
+                </div>
+
+                {/* Operational Status & Triage Card (1 col) */}
+                <div className="flex flex-col h-full">
+                  <IncidentStatusSummaryCard
+                    alerts={rawAlerts}
+                    onOpenCreateModal={() => {
+                      setModalError(null);
+                      setIsCreateModalOpen(true);
+                    }}
+                    canManage={canManage}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+        </main>
+
+        {/* Slide-over Alert Details Drawer */}
+        {selectedAlert && (
+          <AlertDetailsDrawer
+            alert={selectedAlert}
+            onClose={() => setSelectedAlert(null)}
+            onAcknowledge={handleAcknowledgeAlert}
+            onToggleMaintenance={handleToggleMaintenance}
+            onOpenResolve={(a) => {
+              setActiveAlertForModal(a);
+              setIsResolveModalOpen(true);
+            }}
+            canManage={canManage}
+          />
+        )}
+      </div>
+
+      {/* Create Incident / Report Alert Modal */}
+      <CreateIncidentModal
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
+        onCreate={handleCreateAlertSubmit}
+        submitting={submitting}
+        error={modalError}
+      />
+
+      {/* Resolve Alert Modal */}
+      <ResolveAlertModal
+        isOpen={isResolveModalOpen}
+        alert={activeAlertForModal}
+        onClose={() => setIsResolveModalOpen(false)}
+        onResolve={handleResolveAlertSubmit}
+        submitting={submitting}
+      />
+
+      {/* Delete / Dismiss Modal */}
+      <DeleteAlertModal
+        isOpen={isDeleteModalOpen}
+        alert={activeAlertForModal}
+        onClose={() => setIsDeleteModalOpen(false)}
+        onConfirm={handleDeleteAlertSubmit}
+        submitting={submitting}
+      />
+    </div>
+  );
+}

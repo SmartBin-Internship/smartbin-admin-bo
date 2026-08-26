@@ -1,6 +1,6 @@
 "use client";
 
-/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect -- Bin API errors have a legacy untyped shape, and data/filter effects intentionally synchronize the page's local state. */
+/* eslint-disable @typescript-eslint/no-explicit-any -- Bin API errors have a legacy untyped shape. */
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { MapPin, RefreshCw, Plus, CheckCircle2 } from "lucide-react";
@@ -734,7 +734,7 @@ export default function BinsPage() {
   };
 
   return (
-    <div className="flex flex-col gap-3 sm:gap-4 p-3 sm:p-4 min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50">
+    <div className="flex flex-col gap-4 w-full text-zinc-900 dark:text-zinc-50 pb-8">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-5 right-5 z-[100] flex items-center gap-3 rounded-2xl bg-zinc-900 px-4 py-3 text-sm font-medium text-white shadow-2xl dark:bg-white dark:text-zinc-900 animate-in fade-in slide-in-from-bottom-3 duration-200">

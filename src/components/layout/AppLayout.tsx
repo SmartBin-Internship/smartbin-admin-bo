@@ -110,8 +110,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         />
 
         {/* Dynamic Page Content Area */}
-        <main className="flex-1 overflow-y-auto bg-zinc-50 p-4 dark:bg-zinc-900/40 md:p-6 lg:p-8">
-          <div className="mx-auto max-w-7xl">{children}</div>
+        <main className="flex-1 overflow-y-auto bg-zinc-50 dark:bg-zinc-900/40 p-3 sm:p-5 lg:p-6">
+          <div className="mx-auto w-full max-w-screen-2xl">{children}</div>
         </main>
       </div>
     </div>

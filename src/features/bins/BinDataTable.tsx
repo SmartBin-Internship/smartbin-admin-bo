@@ -151,7 +151,7 @@ export default function BinDataTable({
         <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
           {/* Top Selection Header Bar (Modern Contextual Toolbar) */}
           <div
-            className={`flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b transition-colors duration-200 ${
+            className={`flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b transition-colors duration-200 ${
               showCheckboxes
                 ? "bg-blue-50/60 dark:bg-blue-950/30 border-blue-200/80 dark:border-blue-800/50"
                 : "bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800"
@@ -187,7 +187,7 @@ export default function BinDataTable({
                       <button
                         type="button"
                         onClick={onBulkToggleMaintenance}
-                        className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50 transition-all duration-150 active:scale-95 shadow-2xs"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
                       >
                         <Power className="h-3 w-3 text-amber-600" />
                         <span>Maintenance ({selectedBinIds.length})</span>
@@ -196,7 +196,7 @@ export default function BinDataTable({
                       <button
                         type="button"
                         onClick={onBulkDelete}
-                        className="inline-flex items-center gap-1 rounded-lg bg-rose-500 hover:bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white transition-all duration-150 active:scale-95 shadow-2xs"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-500 hover:bg-rose-600 px-2.5 py-1 text-xs font-semibold text-white transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
                       >
                         <Trash2 className="h-3 w-3" />
                         <span>Remove ({selectedBinIds.length})</span>
@@ -208,9 +208,9 @@ export default function BinDataTable({
                   <button
                     type="button"
                     onClick={onToggleSelectAll}
-                    className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:bg-zinc-900 dark:text-blue-300 dark:hover:bg-blue-950/50 transition-all duration-150 active:scale-95 shadow-2xs"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:bg-zinc-900 dark:text-blue-300 dark:hover:bg-blue-950/50 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
                   >
-                    <CheckSquare className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                    <CheckSquare className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                     <span>{isAllSelected ? "Deselect All" : "Select All"}</span>
                   </button>
 
@@ -221,7 +221,7 @@ export default function BinDataTable({
                       onClearSelection();
                       setIsSelectionMode(false);
                     }}
-                    className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all duration-150 active:scale-95 shadow-2xs"
+                    className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -230,9 +230,9 @@ export default function BinDataTable({
                 <button
                   type="button"
                   onClick={() => setIsSelectionMode(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all duration-150 active:scale-95 shadow-2xs"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
                 >
-                  <CheckSquare className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                  <CheckSquare className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                   <span>Select</span>
                 </button>
               )}
@@ -242,11 +242,11 @@ export default function BinDataTable({
           <div className="w-full overflow-x-auto scrollbar-thin">
             <table className="w-full text-left text-xs border-collapse">
               {/* Header */}
-              <thead className="border-b border-zinc-200 bg-zinc-50/90 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-400">
+              <thead className="border-b border-zinc-200 bg-zinc-50/90 text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-400">
                 <tr>
                   {/* Select All Checkbox */}
                   {showCheckboxes && (
-                    <th scope="col" className="w-9 px-3 py-2.5">
+                    <th scope="col" className="w-9 px-3.5 py-2.5">
                       <input
                         type="checkbox"
                         checked={isAllSelected}
@@ -259,36 +259,39 @@ export default function BinDataTable({
                       />
                     </th>
                   )}
-                  <th scope="col" className="px-3 py-2.5 font-bold">
+                  <th scope="col" className="px-3.5 py-2.5 font-bold">
                     Serial / Device EUI
                   </th>
-                  <th scope="col" className="px-3 py-2.5 font-bold">
+                  <th scope="col" className="px-3.5 py-2.5 font-bold">
                     Location & Zone
                   </th>
-                  <th scope="col" className="px-3 py-2.5 font-bold">
+                  <th scope="col" className="px-3.5 py-2.5 font-bold">
                     Gateway
                   </th>
-                  <th scope="col" className="px-3 py-2.5 font-bold">
+                  <th scope="col" className="px-3.5 py-2.5 font-bold">
                     Owner Name
                   </th>
-                  <th scope="col" className="px-3 py-2.5 font-bold">
+                  <th
+                    scope="col"
+                    className="px-3.5 py-2.5 font-bold min-w-[120px]"
+                  >
                     Fill Level
                   </th>
-                  <th scope="col" className="px-3 py-2.5 font-bold">
+                  <th scope="col" className="px-3.5 py-2.5 font-bold">
                     Status
                   </th>
-                  <th scope="col" className="px-3 py-2.5 font-bold">
+                  <th scope="col" className="px-3.5 py-2.5 font-bold">
                     Battery
                   </th>
                   <th
                     scope="col"
-                    className="px-3 py-2.5 font-bold whitespace-nowrap"
+                    className="px-3.5 py-2.5 font-bold whitespace-nowrap"
                   >
                     Last Heartbeat
                   </th>
                   <th
                     scope="col"
-                    className="w-20 px-3 py-2.5 text-right font-bold"
+                    className="w-24 px-3.5 py-2.5 text-right font-bold"
                   >
                     Actions
                   </th>
@@ -328,7 +331,7 @@ export default function BinDataTable({
                     >
                       {/* Checkbox */}
                       {showCheckboxes && (
-                        <td className="px-3 py-2">
+                        <td className="px-3.5 py-2.5">
                           <input
                             type="checkbox"
                             checked={isSelected}
@@ -340,17 +343,17 @@ export default function BinDataTable({
                       )}
 
                       {/* Serial / Device EUI with Compact Icon Badge */}
-                      <td className="px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <div className="flex h-7.5 w-7.5 items-center justify-center rounded-lg bg-blue-50/80 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400 font-bold text-xs shrink-0 border border-blue-200/50 dark:border-blue-800/50 shadow-2xs">
+                      <td className="px-3.5 py-2.5">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50/80 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400 font-bold text-xs shrink-0 border border-blue-200/50 dark:border-blue-800/50 shadow-2xs">
                             <Radio className="h-3.5 w-3.5" />
                           </div>
                           <div className="flex flex-col min-w-0">
-                            <span className="font-bold text-zinc-900 dark:text-zinc-50 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
+                            <span className="font-bold text-xs text-zinc-900 dark:text-zinc-50 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
                               {bin.name}
                             </span>
                             <div className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
-                              <span className="font-mono text-[10px] text-zinc-600 dark:text-zinc-400 truncate">
+                              <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
                                 {bin.deviceEui}
                               </span>
                               <button
@@ -373,9 +376,9 @@ export default function BinDataTable({
                       </td>
 
                       {/* Location & Zone */}
-                      <td className="px-3 py-2 max-w-[170px]">
+                      <td className="px-3.5 py-2.5 max-w-[200px]">
                         <div className="flex flex-col min-w-0">
-                          <div className="flex items-center gap-1 text-zinc-900 dark:text-zinc-100 font-medium truncate">
+                          <div className="flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100 font-medium text-xs truncate">
                             <MapPin className="h-3 w-3 text-zinc-400 shrink-0" />
                             <span className="truncate">
                               {bin.locationName || "Unassigned Location"}
@@ -385,12 +388,12 @@ export default function BinDataTable({
                           bin.longitude != null &&
                           !isNaN(Number(bin.latitude)) &&
                           !isNaN(Number(bin.longitude)) ? (
-                            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono truncate">
+                            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono truncate mt-0.5 pl-4.5">
                               GPS: {Number(bin.latitude).toFixed(3)},{" "}
                               {Number(bin.longitude).toFixed(3)}
                             </span>
                           ) : (
-                            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
+                            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5 pl-4.5">
                               Zone: Standard Sector
                             </span>
                           )}
@@ -398,13 +401,13 @@ export default function BinDataTable({
                       </td>
 
                       {/* Gateway */}
-                      <td className="px-3 py-2 max-w-[150px]">
+                      <td className="px-3.5 py-2.5 max-w-[170px]">
                         {bin.gateway ? (
                           <div
                             className="flex flex-col min-w-0"
                             title={`Gateway EUI: ${bin.gateway.eui}`}
                           >
-                            <div className="flex items-center gap-1.5 font-medium text-zinc-900 dark:text-zinc-100 truncate">
+                            <div className="flex items-center gap-1.5 font-medium text-xs text-zinc-900 dark:text-zinc-100 truncate">
                               <span
                                 className={`h-1.5 w-1.5 rounded-full shrink-0 ${
                                   bin.gateway.isOnline
@@ -412,7 +415,7 @@ export default function BinDataTable({
                                     : "bg-zinc-400 dark:bg-zinc-600"
                                 }`}
                               />
-                              <span className="truncate text-xs font-semibold">
+                              <span className="truncate">
                                 {bin.gateway.name}
                               </span>
                             </div>
@@ -429,9 +432,9 @@ export default function BinDataTable({
                       </td>
 
                       {/* Owner Name */}
-                      <td className="px-3 py-2 max-w-[140px]">
+                      <td className="px-3.5 py-2.5 max-w-[160px]">
                         {bin.owner ? (
-                          <div className="flex items-center gap-1 text-zinc-800 dark:text-zinc-200 font-medium truncate">
+                          <div className="flex items-center gap-1 text-zinc-800 dark:text-zinc-200 font-medium text-xs truncate">
                             <Building2 className="h-3 w-3 text-zinc-400 shrink-0" />
                             <span className="truncate">{bin.owner.name}</span>
                           </div>
@@ -443,7 +446,7 @@ export default function BinDataTable({
                       </td>
 
                       {/* Fill Level */}
-                      <td className="px-3 py-2 min-w-[110px]">
+                      <td className="px-3.5 py-2.5 min-w-[120px]">
                         <div className="space-y-0.5">
                           <div className="flex items-center justify-between text-xs">
                             <span
@@ -480,9 +483,9 @@ export default function BinDataTable({
                       </td>
 
                       {/* Status Badge */}
-                      <td className="px-3 py-2 whitespace-nowrap">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${statusInfo.className}`}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${statusInfo.className}`}
                         >
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${statusInfo.dotColor}`}
@@ -492,7 +495,7 @@ export default function BinDataTable({
                       </td>
 
                       {/* Battery */}
-                      <td className="px-3 py-2 whitespace-nowrap">
+                      <td className="px-3.5 py-2.5 whitespace-nowrap">
                         <div className="flex items-center gap-1 text-zinc-700 dark:text-zinc-300">
                           <Battery
                             className={`h-3.5 w-3.5 ${batteryInfo.colorClass}`}
@@ -506,7 +509,7 @@ export default function BinDataTable({
                       </td>
 
                       {/* Last Heartbeat */}
-                      <td className="px-3 py-2 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
+                      <td className="px-3.5 py-2.5 text-zinc-500 dark:text-zinc-400 whitespace-nowrap">
                         <div className="flex items-center gap-1 text-[11px]">
                           <Clock className="h-3 w-3 text-zinc-400 shrink-0" />
                           <span>
@@ -516,12 +519,12 @@ export default function BinDataTable({
                       </td>
 
                       {/* Actions Column */}
-                      <td className="px-3 py-2 text-right">
+                      <td className="px-3.5 py-2.5 text-right">
                         <div className="flex items-center justify-end gap-0.5">
                           <button
                             type="button"
                             onClick={() => onViewDetails(bin)}
-                            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-blue-600 dark:hover:bg-zinc-800 dark:hover:text-blue-400 transition-all active:scale-90"
+                            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-blue-600 dark:hover:bg-zinc-800 dark:hover:text-blue-400 transition-all active:scale-90 cursor-pointer"
                             title="View Details"
                           >
                             <Eye className="h-3.5 w-3.5" />
@@ -529,7 +532,7 @@ export default function BinDataTable({
                           <button
                             type="button"
                             onClick={() => onEdit(bin)}
-                            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-amber-600 dark:hover:bg-zinc-800 dark:hover:text-amber-400 transition-all active:scale-90"
+                            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-amber-600 dark:hover:bg-zinc-800 dark:hover:text-amber-400 transition-all active:scale-90 cursor-pointer"
                             title="Edit Bin"
                           >
                             <Pencil className="h-3.5 w-3.5" />
@@ -537,7 +540,7 @@ export default function BinDataTable({
                           <button
                             type="button"
                             onClick={() => onDelete(bin)}
-                            className="rounded-md p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 transition-all active:scale-90"
+                            className="rounded-md p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 transition-all active:scale-90 cursor-pointer"
                             title="Delete Bin"
                           >
                             <Trash2 className="h-3.5 w-3.5" />

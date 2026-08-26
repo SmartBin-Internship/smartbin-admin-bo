@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   X,
   Loader2,
@@ -8,6 +8,8 @@ import {
   Power,
   Trash2,
   UserCheck,
+  Copy,
+  Check,
 } from "lucide-react";
 import {
   SmartBinRecord,
@@ -111,6 +113,14 @@ export default function BinModals({
   submitting,
   formError,
 }: BinModalsProps) {
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  const handleCopy = (text: string, fieldId: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedField(fieldId);
+    setTimeout(() => setCopiedField(null), 2000);
+  };
+
   return (
     <>
       {/* ------------------------------------------------------------------ */}
@@ -139,9 +149,21 @@ export default function BinModals({
                 <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
                   Edit Bin Configuration
                 </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 font-mono">
-                  EUI: {selectedBin.deviceEui}
-                </p>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
+                  <span className="flex items-center gap-1">
+                    EUI:{" "}
+                    <strong className="text-zinc-700 dark:text-zinc-300">
+                      {selectedBin.deviceEui}
+                    </strong>
+                  </span>
+                  <span>•</span>
+                  <span className="flex items-center gap-1">
+                    ID:{" "}
+                    <strong className="text-zinc-700 dark:text-zinc-300">
+                      {selectedBin.id}
+                    </strong>
+                  </span>
+                </div>
               </div>
               <button
                 type="button"
@@ -265,9 +287,23 @@ export default function BinModals({
                 <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
                   {selectedBin.name}
                 </h3>
-                <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                  Device EUI: {selectedBin.deviceEui}
-                </p>
+                <div className="flex items-center gap-1.5 text-xs font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  <span>Device EUI: {selectedBin.deviceEui}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopy(selectedBin.deviceEui, "view-eui")
+                    }
+                    className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 transition-colors"
+                    title="Copy Device EUI"
+                  >
+                    {copiedField === "view-eui" ? (
+                      <Check className="h-3 w-3 text-emerald-500" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                  </button>
+                </div>
               </div>
               <button
                 type="button"
@@ -314,6 +350,28 @@ export default function BinModals({
               </div>
 
               <div className="space-y-2 rounded-xl border border-zinc-100 bg-zinc-50 p-4 dark:border-zinc-800/60 dark:bg-zinc-900">
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    Bin ID:
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[11px] font-semibold text-zinc-900 dark:text-zinc-100 select-all">
+                      {selectedBin.id}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(selectedBin.id, "view-id")}
+                      className="rounded p-0.5 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 transition-colors"
+                      title="Copy Bin ID"
+                    >
+                      {copiedField === "view-id" ? (
+                        <Check className="h-3 w-3 text-emerald-500" />
+                      ) : (
+                        <Copy className="h-3 w-3" />
+                      )}
+                    </button>
+                  </div>
+                </div>
                 <div className="flex items-center justify-between">
                   <span className="text-zinc-500 dark:text-zinc-400">
                     Location:
@@ -372,6 +430,15 @@ export default function BinModals({
                   </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                     {selectedBin.binDepthCm} cm
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-zinc-500 dark:text-zinc-400">
+                    Thresholds:
+                  </span>
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                    Warning: {selectedBin.warningThreshold}% • Critical:{" "}
+                    {selectedBin.criticalThreshold}%
                   </span>
                 </div>
                 <div className="flex items-center justify-between">

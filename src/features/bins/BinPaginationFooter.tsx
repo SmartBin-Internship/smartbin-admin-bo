@@ -65,10 +65,10 @@ export default function BinPaginationFooter({
   };
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-2xl border border-zinc-200 bg-white p-2.5 sm:p-3 shadow-xs dark:border-zinc-800 dark:bg-zinc-950 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-white p-3 sm:p-4 shadow-xs dark:border-zinc-800 dark:bg-zinc-950 sm:flex-row sm:items-center sm:justify-between">
       {/* Items Per Page & Display Range */}
-      <div className="flex flex-wrap items-center gap-2.5 text-xs text-zinc-600 dark:text-zinc-400">
-        <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-600 dark:text-zinc-400">
+        <div className="flex items-center gap-2">
           <span>Rows per page:</span>
 
           {/* Custom Popover Page Size Selector */}
@@ -76,7 +76,7 @@ export default function BinPaginationFooter({
             <button
               type="button"
               onClick={() => setIsPageSizeOpen(!isPageSizeOpen)}
-              className={`h-7.5 inline-flex items-center justify-between gap-1 rounded-lg border bg-white px-2 text-xs font-semibold text-zinc-800 transition-all duration-150 active:scale-95 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 ${
+              className={`h-8.5 inline-flex items-center justify-between gap-1.5 rounded-xl border bg-white px-2.5 text-xs font-semibold text-zinc-800 transition-all duration-150 active:scale-95 hover:border-zinc-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 cursor-pointer ${
                 isPageSizeOpen
                   ? "border-zinc-400 ring-2 ring-zinc-900/5 dark:border-zinc-600 dark:ring-white/10"
                   : "border-zinc-200"
@@ -85,7 +85,7 @@ export default function BinPaginationFooter({
             >
               <span>{pageSize}</span>
               <ChevronDown
-                className={`h-3 w-3 text-zinc-400 transition-transform duration-200 ${
+                className={`h-3.5 w-3.5 text-zinc-400 transition-transform duration-200 ${
                   isPageSizeOpen
                     ? "rotate-180 text-zinc-900 dark:text-zinc-100"
                     : ""
@@ -94,7 +94,7 @@ export default function BinPaginationFooter({
             </button>
 
             {isPageSizeOpen && (
-              <div className="absolute bottom-full left-0 mb-1.5 z-50 min-w-[76px] origin-bottom-left rounded-xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-1 shadow-lg animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-150 dark:border-zinc-800/90 dark:bg-zinc-900/95">
+              <div className="absolute bottom-full left-0 mb-1.5 z-50 min-w-[80px] origin-bottom-left rounded-xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-1 shadow-lg animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 duration-150 dark:border-zinc-800/90 dark:bg-zinc-900/95">
                 {pageSizeOptions.map((size) => {
                   const isSelected = size === pageSize;
                   return (
@@ -105,7 +105,7 @@ export default function BinPaginationFooter({
                         onPageSizeChange(size);
                         setIsPageSizeOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between rounded-lg px-2 py-1 text-xs font-medium transition-all duration-150 text-left ${
+                      className={`w-full flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition-all duration-150 text-left cursor-pointer ${
                         isSelected
                           ? "bg-zinc-100 font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50"
                           : "text-zinc-700 hover:bg-zinc-100/70 dark:text-zinc-300 dark:hover:bg-zinc-800/60"
@@ -113,7 +113,7 @@ export default function BinPaginationFooter({
                     >
                       <span>{size}</span>
                       {isSelected && (
-                        <Check className="h-3 w-3 text-blue-600 dark:text-blue-400 ml-1" />
+                        <Check className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 ml-1" />
                       )}
                     </button>
                   );
@@ -143,16 +143,16 @@ export default function BinPaginationFooter({
       </div>
 
       {/* Pagination Nav Buttons */}
-      <div className="flex items-center gap-1 self-end sm:self-auto">
+      <div className="flex items-center gap-1.5 self-end sm:self-auto">
         {/* First Page */}
         <button
           type="button"
           onClick={() => onPageChange(1)}
           disabled={currentPage === 1}
-          className="inline-flex h-7.5 w-7.5 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150"
+          className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150 cursor-pointer"
           title="First Page"
         >
-          <ChevronsLeft className="h-3.5 w-3.5" />
+          <ChevronsLeft className="h-4 w-4" />
         </button>
 
         {/* Previous Page */}
@@ -160,14 +160,14 @@ export default function BinPaginationFooter({
           type="button"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage === 1}
-          className="inline-flex h-7.5 w-7.5 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150"
+          className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150 cursor-pointer"
           title="Previous Page"
         >
-          <ChevronLeft className="h-3.5 w-3.5" />
+          <ChevronLeft className="h-4 w-4" />
         </button>
 
         {/* Page Numbers */}
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           {getPageNumbers().map((p, idx) => {
             if (typeof p === "string") {
               return (
@@ -185,9 +185,9 @@ export default function BinPaginationFooter({
                 key={p}
                 type="button"
                 onClick={() => onPageChange(p)}
-                className={`inline-flex h-7.5 min-w-[30px] items-center justify-center rounded-lg px-2 text-xs font-semibold transition-all duration-150 active:scale-95 ${
+                className={`inline-flex h-8.5 min-w-[34px] items-center justify-center rounded-xl px-2.5 text-xs font-semibold transition-all duration-150 active:scale-95 cursor-pointer ${
                   isActive
-                    ? "bg-blue-600 text-white shadow-2xs dark:bg-blue-600"
+                    ? "bg-blue-600 text-white shadow-xs dark:bg-blue-600"
                     : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 }`}
               >
@@ -202,10 +202,10 @@ export default function BinPaginationFooter({
           type="button"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage === totalPages}
-          className="inline-flex h-7.5 w-7.5 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150"
+          className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150 cursor-pointer"
           title="Next Page"
         >
-          <ChevronRight className="h-3.5 w-3.5" />
+          <ChevronRight className="h-4 w-4" />
         </button>
 
         {/* Last Page */}
@@ -213,10 +213,10 @@ export default function BinPaginationFooter({
           type="button"
           onClick={() => onPageChange(totalPages)}
           disabled={currentPage === totalPages}
-          className="inline-flex h-7.5 w-7.5 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150"
+          className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150 cursor-pointer"
           title="Last Page"
         >
-          <ChevronsRight className="h-3.5 w-3.5" />
+          <ChevronsRight className="h-4 w-4" />
         </button>
       </div>
     </div>

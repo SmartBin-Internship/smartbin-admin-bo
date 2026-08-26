@@ -86,7 +86,7 @@ export default function BinSummaryKpis({
   ];
 
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
       {kpiItems.map((item) => {
         const Icon = item.icon;
         const isActive = selectedStatusFilter === item.id;
@@ -98,7 +98,7 @@ export default function BinSummaryKpis({
             onClick={() =>
               onSelectStatusFilter && onSelectStatusFilter(item.id)
             }
-            className={`group relative flex flex-col justify-between rounded-xl border bg-white p-2.5 text-left transition-all duration-200 ease-in-out hover:-translate-y-0.5 hover:shadow-md dark:bg-zinc-900 dark:hover:shadow-black/40 ${
+            className={`group relative flex flex-col justify-between rounded-xl border bg-white p-3 text-left transition-all duration-200 ease-in-out hover:-translate-y-0.5 hover:shadow-md dark:bg-zinc-950 dark:hover:shadow-black/40 ${
               isActive
                 ? `${item.activeBorder} ${item.activeRing} shadow-xs`
                 : "border-zinc-200 dark:border-zinc-800"
@@ -108,11 +108,11 @@ export default function BinSummaryKpis({
               <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 truncate">
                 {item.label}
               </span>
-              <div className={`rounded-md p-1 ${item.bgColor} ${item.color}`}>
+              <div className={`rounded-lg p-1.5 ${item.bgColor} ${item.color}`}>
                 <Icon className="h-3.5 w-3.5" />
               </div>
             </div>
-            <div className="mt-1 flex items-baseline justify-between">
+            <div className="mt-1.5 flex items-baseline justify-between">
               <span className="text-xl font-extrabold tracking-tight text-zinc-900 dark:text-zinc-50">
                 {item.count}
               </span>
