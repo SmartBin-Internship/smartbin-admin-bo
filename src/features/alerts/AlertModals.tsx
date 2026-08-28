@@ -477,74 +477,9 @@ export function ResolveAlertModal({
   );
 }
 
-// ---------------------------------------------------------
-// 4. DISMISS / DELETE ALERT MODAL
-// ---------------------------------------------------------
+const AlertModals = {
+  CreateIncidentModal,
+  ResolveAlertModal,
+};
 
-interface DeleteAlertModalProps {
-  isOpen: boolean;
-  alert: AlertItem | null;
-  onClose: () => void;
-  onConfirm: (alertId: string) => void;
-  submitting?: boolean;
-}
-
-export function DeleteAlertModal({
-  isOpen,
-  alert,
-  onClose,
-  onConfirm,
-  submitting = false,
-}: DeleteAlertModalProps) {
-  if (!isOpen || !alert) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div
-        className="fixed inset-0 bg-zinc-950/50 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
-      />
-
-      <div className="relative w-full max-w-md bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 duration-150 p-6 space-y-4">
-        <div className="flex items-center gap-3">
-          <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400">
-            <AlertTriangle className="w-6 h-6" />
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-              Dismiss / Delete Alert
-            </h3>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Are you sure you want to dismiss this incident?
-            </p>
-          </div>
-        </div>
-
-        <p className="text-xs text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-900 p-3 rounded-xl border border-zinc-100 dark:border-zinc-800">
-          <span className="font-bold text-zinc-900 dark:text-white">
-            {alert.title}
-          </span>{" "}
-          ({alert.source})
-        </p>
-
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white cursor-pointer"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={() => onConfirm(alert.id)}
-            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50 cursor-pointer shadow-xs"
-          >
-            {submitting ? "Dismissing..." : "Dismiss Alert"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
+export default AlertModals;

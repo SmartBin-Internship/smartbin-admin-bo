@@ -611,27 +611,6 @@ describe("alert.service", () => {
         }),
       ).rejects.toThrow("binId must be a valid UUID");
     });
-
-    it("deleteAlertApi should throw on non-2xx response", async () => {
-      setFixtureMode(false);
-      const { deleteAlertApi } = await import("./alert.service");
-
-      vi.spyOn(apiModule, "authenticatedFetch").mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            message: "Alert cannot be deleted while in active dispatch",
-          }),
-          {
-            status: 409,
-            headers: { "Content-Type": "application/json" },
-          },
-        ),
-      );
-
-      await expect(deleteAlertApi("alert-delete-fail")).rejects.toThrow(
-        "Alert cannot be deleted while in active dispatch",
-      );
-    });
   });
 
   describe("Offline drafts management", () => {

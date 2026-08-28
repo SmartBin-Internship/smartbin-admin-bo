@@ -1782,29 +1782,6 @@ export async function createAlertApi(
   return normalizeAlertItem(json.data ?? json);
 }
 
-export async function deleteAlertApi(id: string): Promise<void> {
-  if (isFixtureModeEnabled()) {
-    removeLocalAcknowledged(id);
-    removeLocalMaintenance(id);
-    inMemoryAlerts = inMemoryAlerts.filter((a) => a.id !== id);
-    return;
-  }
-
-  const res = await authenticatedFetch(`/alerts/${id}`, {
-    method: "DELETE",
-  });
-  if (!res.ok) {
-    const errorMsg = await extractErrorMessage(
-      res,
-      `Failed to delete alert ${id}`,
-    );
-    throw new Error(errorMsg);
-  }
-
-  removeLocalAcknowledged(id);
-  removeLocalMaintenance(id);
-}
-
 export async function toggleAlertMaintenanceApi(
   id: string,
   isMaintenance: boolean,

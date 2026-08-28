@@ -16,7 +16,6 @@ import {
   acknowledgeAlertsBatchApi,
   resolveAlertApi,
   createAlertApi,
-  deleteAlertApi,
   toggleAlertMaintenanceApi,
 } from "@/services/alert.service";
 import { getStoredUser, isAdminRole } from "@/services/auth.service";
@@ -26,11 +25,7 @@ import AlertFilterBar from "./AlertFilterBar";
 import AlertDataTable from "./AlertDataTable";
 import AlertDetailsDrawer from "./AlertDetailsDrawer";
 import IncidentStatusSummaryCard from "./IncidentStatusSummaryCard";
-import {
-  CreateIncidentModal,
-  ResolveAlertModal,
-  DeleteAlertModal,
-} from "./AlertModals";
+import { CreateIncidentModal, ResolveAlertModal } from "./AlertModals";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -117,7 +112,6 @@ export default function AlertsPage() {
   // Modal states
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isResolveModalOpen, setIsResolveModalOpen] = useState(false);
-  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   const [activeAlertForModal, setActiveAlertForModal] =
     useState<AlertItem | null>(null);
@@ -202,7 +196,7 @@ export default function AlertsPage() {
           });
         })
         .catch((err) => {
-          console.error("Failed to poll live alerts in background:", err);
+          console.warn("Failed to poll live alerts in background:", err);
           const msg =
             err instanceof Error
               ? err.message
@@ -414,24 +408,6 @@ export default function AlertsPage() {
     }
   };
 
-  // Action: Delete / Dismiss Alert Submit
-  const handleDeleteAlertSubmit = async (alertId: string) => {
-    setSubmitting(true);
-    try {
-      await deleteAlertApi(alertId);
-      showToast(`Alert dismissed.`);
-      setIsDeleteModalOpen(false);
-      setRawAlerts((prev) => prev.filter((a) => a.id !== alertId));
-      setSelectedAlert((prev) => (prev?.id === alertId ? null : prev));
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Failed to dismiss alert";
-      showToast(msg, "error");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-zinc-50/50 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 flex flex-col">
       {/* Toast Notification Banner */}
@@ -575,10 +551,6 @@ export default function AlertsPage() {
                   setActiveAlertForModal(a);
                   setIsResolveModalOpen(true);
                 }}
-                onDeleteAlert={(a) => {
-                  setActiveAlertForModal(a);
-                  setIsDeleteModalOpen(true);
-                }}
                 canManage={canManage}
                 onResetFilters={() => {
                   setSearchTerm("");
@@ -648,15 +620,6 @@ export default function AlertsPage() {
         alert={activeAlertForModal}
         onClose={() => setIsResolveModalOpen(false)}
         onResolve={handleResolveAlertSubmit}
-        submitting={submitting}
-      />
-
-      {/* Delete / Dismiss Modal */}
-      <DeleteAlertModal
-        isOpen={isDeleteModalOpen}
-        alert={activeAlertForModal}
-        onClose={() => setIsDeleteModalOpen(false)}
-        onConfirm={handleDeleteAlertSubmit}
         submitting={submitting}
       />
     </div>

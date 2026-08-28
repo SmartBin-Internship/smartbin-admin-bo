@@ -13,7 +13,6 @@ import {
   ChevronLeft,
   ChevronRight,
   MoreVertical,
-  Trash,
   Eye,
   Check,
   Copy,
@@ -37,7 +36,6 @@ interface AlertDataTableProps {
   onSelectAlert: (alert: AlertItem) => void;
   onAcknowledgeAlert: (alert: AlertItem) => void;
   onOpenResolveModal: (alert: AlertItem) => void;
-  onDeleteAlert: (alert: AlertItem) => void;
   canManage?: boolean;
   onResetFilters?: () => void;
 }
@@ -52,7 +50,6 @@ export default function AlertDataTable({
   onSelectAlert,
   onAcknowledgeAlert,
   onOpenResolveModal,
-  onDeleteAlert,
   canManage = true,
   onResetFilters,
 }: AlertDataTableProps) {
@@ -695,21 +692,6 @@ export default function AlertDataTable({
                                       <span>Mark as Resolved</span>
                                     </button>
                                   )}
-
-                                  <div className="my-1 border-t border-zinc-100 dark:border-zinc-800" />
-
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setOpenMenuId(null);
-                                      onDeleteAlert(alert);
-                                    }}
-                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                                  >
-                                    <Trash className="w-3.5 h-3.5 text-rose-500" />
-                                    <span>Dismiss Alert</span>
-                                  </button>
                                 </div>
                               </>
                             )}
