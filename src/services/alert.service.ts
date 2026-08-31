@@ -623,8 +623,12 @@ function getStorage(): Storage | null {
   try {
     if (typeof window !== "undefined" && window.localStorage)
       return window.localStorage;
-    if (typeof globalThis !== "undefined" && (globalThis as any).localStorage)
-      return (globalThis as any).localStorage;
+    if (
+      typeof globalThis !== "undefined" &&
+      "localStorage" in globalThis &&
+      Boolean((globalThis as unknown as { localStorage: Storage }).localStorage)
+    )
+      return (globalThis as unknown as { localStorage: Storage }).localStorage;
   } catch {
     // Ignore
   }
@@ -935,6 +939,7 @@ function normalizeSourceType(
   return "SMARTBIN";
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normalizeAlertItem(raw: any): AlertItem {
   if (!raw || typeof raw !== "object") {
     return {

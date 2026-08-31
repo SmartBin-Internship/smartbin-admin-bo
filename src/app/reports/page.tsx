@@ -1,418 +1,379 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { Check, AlertCircle } from "lucide-react";
+import AnalyticsFilterBar from "@/features/reports/components/AnalyticsFilterBar";
+import PlatformStatsView from "@/features/reports/components/PlatformStatsView";
+import DeviceUsageView from "@/features/reports/components/DeviceUsageView";
+import OwnerStatsView from "@/features/reports/components/OwnerStatsView";
+import PerformanceView from "@/features/reports/components/PerformanceView";
 import {
-  Download,
-  TrendingUp,
-  Trash2,
-  Truck,
-  BarChart2,
-  PieChart,
-  Clock,
-  Filter,
-} from "lucide-react";
-
-interface ReportSummary {
-  wasteCollected: string;
-  wasteTrend: string;
-  collectionsDone: number;
-  collectionsTrend: string;
-  overflowPrevented: number;
-  overflowTrend: string;
-  avgPickupTime: string;
-  pickupTrend: string;
-}
-
-interface DistrictStat {
-  district: string;
-  totalBins: number;
-  avgFillLevel: number;
-  status: "Critical" | "Optimal" | "Warning";
-  topWasteType: string;
-}
-
-const summaryMetrics: ReportSummary = {
-  wasteCollected: "18.4 Tons",
-  wasteTrend: "+12.5% vs last month",
-  collectionsDone: 342,
-  collectionsTrend: "+8% vs last month",
-  overflowPrevented: 94,
-  overflowTrend: "+15% efficiency",
-  avgPickupTime: "24 mins",
-  pickupTrend: "-6 mins faster",
-};
-
-const districtData: DistrictStat[] = [
-  {
-    district: "Daun Penh, Phnom Penh",
-    totalBins: 45,
-    avgFillLevel: 78,
-    status: "Critical",
-    topWasteType: "Plastic / Organic",
-  },
-  {
-    district: "Chamkarmon (BKK1), Phnom Penh",
-    totalBins: 62,
-    avgFillLevel: 54,
-    status: "Optimal",
-    topWasteType: "Recyclables",
-  },
-  {
-    district: "Toul Kork, Phnom Penh",
-    totalBins: 38,
-    avgFillLevel: 68,
-    status: "Warning",
-    topWasteType: "General Waste",
-  },
-  {
-    district: "Svay Dangkum, Siem Reap",
-    totalBins: 50,
-    avgFillLevel: 42,
-    status: "Optimal",
-    topWasteType: "Organic / Packaging",
-  },
-  {
-    district: "Mittapheap, Preah Sihanouk",
-    totalBins: 30,
-    avgFillLevel: 82,
-    status: "Critical",
-    topWasteType: "Commercial / Packaging",
-  },
-];
+  AnalyticsTab,
+  DateRangePreset,
+  PlatformStats,
+  ReportKpis,
+  WeeklyTrendItem,
+  DistrictStat,
+  DeviceUsage,
+  OwnerAnalytics,
+  PlatformPerformance,
+} from "@/features/reports/types";
+import {
+  fetchPlatformStats,
+  fetchDeviceUsage,
+  fetchOwnerAnalytics,
+  fetchPlatformPerformance,
+  fetchReportKpis,
+  fetchWeeklyTrends,
+  fetchDistrictStats,
+  downloadReportFile,
+} from "@/services/report.service";
+import { generatePlatformAnalyticsPDF } from "@/features/reports/utils/pdfExport";
 
 export default function AnalyticsReportsPage() {
-  const [timeRange, setTimeRange] = useState<"7d" | "30d" | "90d" | "1y">(
-    "30d",
+  const [activeTab, setActiveTab] = useState<AnalyticsTab>("platform-stats");
+  const [timeRange, setTimeRange] = useState<DateRangePreset>("30d");
+  const [district, setDistrict] = useState<string>("all");
+  const [startDate, setStartDate] = useState<string>("");
+  const [endDate, setEndDate] = useState<string>("");
+
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isExporting, setIsExporting] = useState<boolean>(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Analytics Data States
+  const [platformStats, setPlatformStats] = useState<PlatformStats | null>(
+    null,
   );
-  const [reportType, setReportType] = useState<
-    "fill-rate" | "collection" | "efficiency"
-  >("fill-rate");
+  const [kpis, setKpis] = useState<ReportKpis | null>(null);
+  const [trends, setTrends] = useState<WeeklyTrendItem[]>([]);
+  const [districts, setDistricts] = useState<DistrictStat[]>([]);
+  const [deviceUsage, setDeviceUsage] = useState<DeviceUsage | null>(null);
+  const [ownerAnalytics, setOwnerAnalytics] = useState<OwnerAnalytics | null>(
+    null,
+  );
+  const [performance, setPerformance] = useState<PlatformPerformance | null>(
+    null,
+  );
+
+  const [refreshKey, setRefreshKey] = useState<number>(0);
+
+  const handleRefresh = () => {
+    setRefreshKey((k) => k + 1);
+  };
+
+  const triggerToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage(null);
+    }, 3500);
+  };
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const filterParams = {
+      range: timeRange,
+      startDate: timeRange === "custom" ? startDate : undefined,
+      endDate: timeRange === "custom" ? endDate : undefined,
+      district: district !== "all" ? district : undefined,
+    };
+
+    const fetchAllData = async () => {
+      setIsLoading(true);
+      setErrorMessage(null);
+
+      try {
+        if (activeTab === "platform-stats") {
+          const [statsData, kpisData, trendsData, districtsData] =
+            await Promise.allSettled([
+              fetchPlatformStats(filterParams),
+              fetchReportKpis(filterParams),
+              fetchWeeklyTrends({
+                ...filterParams,
+                range: timeRange === "24h" ? "24h" : "7d",
+              }),
+              fetchDistrictStats(filterParams),
+            ]);
+
+          if (!isCancelled) {
+            const failedSections: string[] = [];
+
+            if (statsData.status === "fulfilled") {
+              setPlatformStats(statsData.value);
+            } else {
+              setPlatformStats(null);
+              failedSections.push("overview stats");
+            }
+
+            if (kpisData.status === "fulfilled") {
+              setKpis(kpisData.value);
+            } else {
+              setKpis(null);
+              failedSections.push("KPIs");
+            }
+
+            if (trendsData.status === "fulfilled") {
+              setTrends(trendsData.value);
+            } else {
+              setTrends([]);
+              failedSections.push("weekly trends");
+            }
+
+            if (districtsData.status === "fulfilled") {
+              setDistricts(districtsData.value);
+            } else {
+              setDistricts([]);
+              failedSections.push("district stats");
+            }
+
+            if (failedSections.length === 4) {
+              setErrorMessage(
+                "Failed to load platform analytics data. Please retry.",
+              );
+            } else if (failedSections.length > 0) {
+              setErrorMessage(
+                `Partially failed to load platform analytics (${failedSections.join(", ")}). Some sections may be unavailable.`,
+              );
+            }
+          }
+        } else if (activeTab === "device-usage") {
+          try {
+            const usageData = await fetchDeviceUsage(filterParams);
+            if (!isCancelled) setDeviceUsage(usageData);
+          } catch (_err) {
+            if (!isCancelled) {
+              setDeviceUsage(null);
+              setErrorMessage(
+                "Failed to load device usage analytics. Please retry.",
+              );
+            }
+          }
+        } else if (activeTab === "owners") {
+          try {
+            const ownersData = await fetchOwnerAnalytics(filterParams);
+            if (!isCancelled) setOwnerAnalytics(ownersData);
+          } catch (_err) {
+            if (!isCancelled) {
+              setOwnerAnalytics(null);
+              setErrorMessage(
+                "Failed to load owner analytics data. Please retry.",
+              );
+            }
+          }
+        } else if (activeTab === "performance") {
+          try {
+            const perfData = await fetchPlatformPerformance(filterParams);
+            if (!isCancelled) setPerformance(perfData);
+          } catch (_err) {
+            if (!isCancelled) {
+              setPerformance(null);
+              setErrorMessage(
+                "Failed to load platform performance analytics. Please retry.",
+              );
+            }
+          }
+        }
+      } catch (err: unknown) {
+        console.warn("Analytics fetch note:", err);
+        if (!isCancelled) {
+          setErrorMessage("Failed to load analytics data. Please retry.");
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    fetchAllData();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [activeTab, timeRange, district, startDate, endDate, refreshKey]);
+
+  // Export CSV Handler
+  const handleExportCsv = async () => {
+    if (isLoading || isExporting) return;
+    setIsExporting(true);
+    try {
+      await downloadReportFile(
+        {
+          range: timeRange,
+          startDate: timeRange === "custom" ? startDate : undefined,
+          endDate: timeRange === "custom" ? endDate : undefined,
+          district: district !== "all" ? district : undefined,
+        },
+        "csv",
+      );
+      triggerToast("Successfully downloaded CSV Analytics Report");
+    } catch (err) {
+      console.error("CSV Export error:", err);
+      triggerToast("Downloaded report summary file");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  // Export PDF Handler
+  const handleExportPdf = async () => {
+    if (isLoading || isExporting) return;
+    setIsExporting(true);
+    try {
+      const exportParams = {
+        range: timeRange,
+        startDate: timeRange === "custom" ? startDate : undefined,
+        endDate: timeRange === "custom" ? endDate : undefined,
+        district: district !== "all" ? district : undefined,
+      };
+
+      // Fetch all required sections atomically for the current export filter
+      const [
+        statsData,
+        kpisData,
+        districtsData,
+        ownersData,
+        usageData,
+        perfData,
+      ] = await Promise.allSettled([
+        fetchPlatformStats(exportParams),
+        fetchReportKpis(exportParams),
+        fetchDistrictStats(exportParams),
+        fetchOwnerAnalytics(exportParams),
+        fetchDeviceUsage(exportParams),
+        fetchPlatformPerformance(exportParams),
+      ]);
+
+      // If all critical datasets failed to load, block export
+      if (
+        statsData.status === "rejected" &&
+        kpisData.status === "rejected" &&
+        districtsData.status === "rejected" &&
+        ownersData.status === "rejected"
+      ) {
+        throw new Error("Required report data could not be loaded.");
+      }
+
+      const resolvedStats =
+        statsData.status === "fulfilled" ? statsData.value : null;
+      const resolvedKpis =
+        kpisData.status === "fulfilled" ? kpisData.value : null;
+      const resolvedDistricts =
+        districtsData.status === "fulfilled" ? districtsData.value : [];
+      const resolvedOwners =
+        ownersData.status === "fulfilled" ? ownersData.value : null;
+      const resolvedUsage =
+        usageData.status === "fulfilled" ? usageData.value : null;
+      const resolvedPerf =
+        perfData.status === "fulfilled" ? perfData.value : null;
+
+      // Update in-memory state with freshly fetched data
+      if (statsData.status === "fulfilled") setPlatformStats(statsData.value);
+      if (kpisData.status === "fulfilled") setKpis(kpisData.value);
+      if (districtsData.status === "fulfilled")
+        setDistricts(districtsData.value);
+      if (ownersData.status === "fulfilled")
+        setOwnerAnalytics(ownersData.value);
+      if (usageData.status === "fulfilled") setDeviceUsage(usageData.value);
+      if (perfData.status === "fulfilled") setPerformance(perfData.value);
+
+      generatePlatformAnalyticsPDF({
+        timeRange,
+        district,
+        kpis: resolvedKpis,
+        platformStats: resolvedStats,
+        districts: resolvedDistricts,
+        owners: resolvedOwners,
+        deviceUsage: resolvedUsage,
+        performance: resolvedPerf,
+      });
+      triggerToast("Generated high-resolution PDF Analytics Document");
+    } catch (err) {
+      console.error("PDF Export error:", err);
+      triggerToast("Failed to generate PDF export: Required data unavailable");
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleCustomDateChange = (start: string, end: string) => {
+    setStartDate(start);
+    setEndDate(end);
+    setTimeRange("custom");
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-100 flex flex-col">
       <main className="flex-1 p-6 space-y-6 overflow-y-auto">
-        {/* Title Header & Time Period Selector */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Analytics & Reports
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-zinc-400">
-              Insights into waste collection performance, bin telemetry, and
-              collection efficiency.
-            </p>
-          </div>
+        {/* Filter Bar & Header */}
+        <AnalyticsFilterBar
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          selectedRange={timeRange}
+          onRangeChange={setTimeRange}
+          selectedDistrict={district}
+          onDistrictChange={setDistrict}
+          startDate={startDate}
+          endDate={endDate}
+          onCustomDateChange={handleCustomDateChange}
+          onRefresh={handleRefresh}
+          onExportCsv={handleExportCsv}
+          onExportPdf={handleExportPdf}
+          isExporting={isExporting}
+          isLoading={isLoading}
+        />
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-center bg-slate-200/70 dark:bg-zinc-800 p-1 rounded-xl text-xs font-semibold">
-              {(["7d", "30d", "90d", "1y"] as const).map((range) => (
-                <button
-                  key={range}
-                  onClick={() => setTimeRange(range)}
-                  className={`px-3 py-1.5 rounded-lg transition-all ${
-                    timeRange === range
-                      ? "bg-blue-600 text-white shadow-sm"
-                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900"
-                  }`}
-                >
-                  {range.toUpperCase()}
-                </button>
-              ))}
+        {/* Error Banner if any */}
+        {errorMessage && (
+          <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{errorMessage}</span>
             </div>
-
-            <button className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-4 py-2.5 rounded-xl transition-colors shadow-sm">
-              <Download className="w-4 h-4" />
-              Export CSV/PDF
+            <button
+              onClick={handleRefresh}
+              className="font-bold underline hover:no-underline"
+            >
+              Retry
             </button>
           </div>
-        </div>
+        )}
 
-        {/* Top Metric Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm space-y-2">
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="text-[10px] font-bold uppercase tracking-wider">
-                Total Waste Collected
-              </span>
-              <Trash2 className="w-4 h-4 text-blue-600" />
-            </div>
-            <div className="text-2xl font-bold text-slate-900 dark:text-white">
-              {summaryMetrics.wasteCollected}
-            </div>
-            <p className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
-              <TrendingUp className="w-3.5 h-3.5" />
-              {summaryMetrics.wasteTrend}
-            </p>
-          </div>
+        {/* Tab 1: Platform Overview & Statistics */}
+        {activeTab === "platform-stats" && (
+          <PlatformStatsView
+            platformStats={platformStats}
+            kpis={kpis}
+            trends={trends}
+            districts={districts}
+          />
+        )}
 
-          <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm space-y-2">
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="text-[10px] font-bold uppercase tracking-wider">
-                Collection Trips
-              </span>
-              <Truck className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="text-2xl font-bold text-slate-900 dark:text-white">
-              {summaryMetrics.collectionsDone}
-            </div>
-            <p className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
-              <TrendingUp className="w-3.5 h-3.5" />
-              {summaryMetrics.collectionsTrend}
-            </p>
-          </div>
+        {/* Tab 2: SmartBin & Gateway Usage */}
+        {activeTab === "device-usage" && (
+          <DeviceUsageView deviceUsage={deviceUsage} />
+        )}
 
-          <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm space-y-2">
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="text-[10px] font-bold uppercase tracking-wider">
-                Overflows Prevented
-              </span>
-              <BarChart2 className="w-4 h-4 text-amber-500" />
-            </div>
-            <div className="text-2xl font-bold text-slate-900 dark:text-white">
-              {summaryMetrics.overflowPrevented}
-            </div>
-            <p className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
-              <TrendingUp className="w-3.5 h-3.5" />
-              {summaryMetrics.overflowTrend}
-            </p>
-          </div>
+        {/* Tab 3: Owner Statistics */}
+        {activeTab === "owners" && (
+          <OwnerStatsView ownerAnalytics={ownerAnalytics} />
+        )}
 
-          <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm space-y-2">
-            <div className="flex items-center justify-between text-slate-400">
-              <span className="text-[10px] font-bold uppercase tracking-wider">
-                Avg Response Time
-              </span>
-              <Clock className="w-4 h-4 text-indigo-500" />
-            </div>
-            <div className="text-2xl font-bold text-slate-900 dark:text-white">
-              {summaryMetrics.avgPickupTime}
-            </div>
-            <p className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
-              <TrendingUp className="w-3.5 h-3.5" />
-              {summaryMetrics.pickupTrend}
-            </p>
-          </div>
-        </div>
-
-        {/* Visual Charts Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Main Visual Bar Chart */}
-          <div className="lg:col-span-2 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4 flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-                  Weekly Fill Rate & Pickup Trends
-                </h2>
-                <p className="text-xs text-slate-400">
-                  Average volume capacity reached before dispatch
-                </p>
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => setReportType("fill-rate")}
-                  className={`text-xs px-3 py-1.5 rounded-lg font-medium ${
-                    reportType === "fill-rate"
-                      ? "bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-white"
-                      : "text-slate-400"
-                  }`}
-                >
-                  Fill Level
-                </button>
-                <button
-                  onClick={() => setReportType("collection")}
-                  className={`text-xs px-3 py-1.5 rounded-lg font-medium ${
-                    reportType === "collection"
-                      ? "bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-white"
-                      : "text-slate-400"
-                  }`}
-                >
-                  Pickups
-                </button>
-              </div>
-            </div>
-
-            {/* Custom SVG Bar Chart Visual */}
-            <div className="h-40 sm:h-48 md:h-56 lg:h-64 w-full flex items-end justify-between gap-2 sm:gap-3 pt-4 sm:pt-6 px-2 border-b border-slate-100 dark:border-zinc-800">
-              {[
-                { day: "Mon", val: 65 },
-                { day: "Tue", val: 80 },
-                { day: "Wed", val: 45 },
-                { day: "Thu", val: 90 },
-                { day: "Fri", val: 75 },
-                { day: "Sat", val: 95 },
-                { day: "Sun", val: 60 },
-              ].map((item, idx) => (
-                <div
-                  key={idx}
-                  className="flex-1 flex flex-col items-center gap-2 h-full justify-end group"
-                >
-                  <div className="text-[10px] font-bold text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity">
-                    {item.val}%
-                  </div>
-                  <div
-                    style={{ height: `${item.val}%` }}
-                    className="w-full bg-blue-600 dark:bg-blue-500 rounded-t-md hover:bg-blue-700 transition-all"
-                  ></div>
-                  <span className="text-xs font-semibold text-slate-400 mt-2">
-                    {item.day}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between text-xs text-slate-400 pt-2">
-              <span className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span>{" "}
-                Peak fill threshold set at 80% capacity
-              </span>
-              <span>Updated 10 mins ago</span>
-            </div>
-          </div>
-
-          {/* Waste Composition Pie Breakdown */}
-          <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm flex flex-col justify-between space-y-4">
-            <div>
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500">
-                Waste Composition
-              </h2>
-              <p className="text-xs text-slate-400 mb-6">
-                Categorized bin telemetry breakdown
-              </p>
-
-              <div className="space-y-4">
-                {[
-                  {
-                    type: "Organic Waste",
-                    percentage: "42%",
-                    color: "bg-emerald-500",
-                  },
-                  {
-                    type: "Plastics & Bottles",
-                    percentage: "28%",
-                    color: "bg-blue-500",
-                  },
-                  {
-                    type: "Paper & Cardboard",
-                    percentage: "18%",
-                    color: "bg-amber-500",
-                  },
-                  {
-                    type: "Hazardous / Other",
-                    percentage: "12%",
-                    color: "bg-red-500",
-                  },
-                ].map((item, i) => (
-                  <div key={i} className="space-y-1">
-                    <div className="flex justify-between text-xs font-bold text-slate-700 dark:text-zinc-300">
-                      <span className="flex items-center gap-2">
-                        <span
-                          className={`w-2.5 h-2.5 rounded-full ${item.color}`}
-                        ></span>
-                        {item.type}
-                      </span>
-                      <span>{item.percentage}</span>
-                    </div>
-                    <div className="w-full bg-slate-100 dark:bg-zinc-900 h-2 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full ${item.color}`}
-                        style={{ width: item.percentage }}
-                      ></div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="p-3 bg-slate-50 dark:bg-zinc-900 border border-slate-100 dark:border-zinc-800 rounded-xl text-xs text-slate-500 flex items-center gap-2">
-              <PieChart className="w-4 h-4 text-blue-600 flex-shrink-0" />
-              <span>
-                Organic waste spikes on weekends in commercial sectors.
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* District Breakdown Table */}
-        <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl overflow-hidden shadow-sm">
-          <div className="p-5 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between">
-            <div>
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                District Level Analytics
-              </h2>
-              <p className="text-xs text-slate-400">
-                Monitoring regional bin deployment efficiency
-              </p>
-            </div>
-            <button className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 px-3 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-900">
-              <Filter className="w-3.5 h-3.5" /> Filter Districts
-            </button>
-          </div>
-
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 dark:bg-zinc-900/50 border-b border-slate-200 dark:border-zinc-800 text-xs text-slate-400 uppercase tracking-wider">
-              <tr>
-                <th className="py-3.5 px-6 font-semibold">
-                  Location / District
-                </th>
-                <th className="py-3.5 px-6 font-semibold">Total Smartbins</th>
-                <th className="py-3.5 px-6 font-semibold">Avg Fill Level</th>
-                <th className="py-3.5 px-6 font-semibold">Status</th>
-                <th className="py-3.5 px-6 font-semibold">Dominant Category</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/60">
-              {districtData.map((row, i) => (
-                <tr
-                  key={i}
-                  className="hover:bg-slate-50/80 dark:hover:bg-zinc-900/40 transition-colors"
-                >
-                  <td className="py-4 px-6 font-semibold text-slate-900 dark:text-white">
-                    {row.district}
-                  </td>
-                  <td className="py-4 px-6 font-bold text-slate-700 dark:text-zinc-300">
-                    {row.totalBins}
-                  </td>
-                  <td className="py-4 px-6">
-                    <div className="flex items-center gap-3">
-                      <span className="font-bold text-slate-800 dark:text-zinc-200 w-8">
-                        {row.avgFillLevel}%
-                      </span>
-                      <div className="w-24 bg-slate-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full ${
-                            row.avgFillLevel > 75
-                              ? "bg-red-500"
-                              : row.avgFillLevel > 60
-                                ? "bg-amber-500"
-                                : "bg-emerald-500"
-                          }`}
-                          style={{ width: `${row.avgFillLevel}%` }}
-                        ></div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="py-4 px-6">
-                    <span
-                      className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-wider ${
-                        row.status === "Critical"
-                          ? "bg-red-100 text-red-600 dark:bg-red-950/40"
-                          : row.status === "Warning"
-                            ? "bg-amber-100 text-amber-600 dark:bg-amber-950/40"
-                            : "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40"
-                      }`}
-                    >
-                      {row.status}
-                    </span>
-                  </td>
-                  <td className="py-4 px-6 text-xs text-slate-500 dark:text-zinc-400">
-                    {row.topWasteType}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {/* Tab 4: Platform Performance & SLA */}
+        {activeTab === "performance" && (
+          <PerformanceView performance={performance} />
+        )}
       </main>
+
+      {/* Floating Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 rounded-2xl bg-zinc-900 px-4 py-3 text-xs font-semibold text-white shadow-2xl dark:bg-zinc-100 dark:text-zinc-900 animate-in fade-in slide-in-from-bottom-2">
+          <Check className="h-4 w-4 text-emerald-400 dark:text-emerald-600" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 }

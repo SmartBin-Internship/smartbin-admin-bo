@@ -173,7 +173,7 @@ export async function deleteGatewayApi(id: string): Promise<void> {
 export async function assignBinsToGatewayApi(
   id: string,
   binIds: string[],
-): Promise<any> {
+): Promise<unknown> {
   const res = await authenticatedFetch(`/gateways/${id}/bins`, {
     method: "POST",
     body: JSON.stringify({ binIds }),
@@ -199,7 +199,7 @@ export async function assignBinsToGatewayApi(
 export async function unassignBinFromGatewayApi(
   id: string,
   binId: string,
-): Promise<any> {
+): Promise<unknown> {
   const res = await authenticatedFetch(`/gateways/${id}/bins/${binId}`, {
     method: "DELETE",
   });

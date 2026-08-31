@@ -154,12 +154,13 @@ export default function GatewaysPage() {
           );
         }
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         if (!cancelled) {
-          showToast(
-            err?.message || "Failed to load gateway fleet data",
-            "error",
-          );
+          const msg =
+            err instanceof Error
+              ? err.message
+              : "Failed to load gateway fleet data";
+          showToast(msg, "error");
         }
       })
       .finally(() => {
@@ -230,8 +231,12 @@ export default function GatewaysPage() {
             "error",
           );
         }
-      } catch (err: any) {
-        showToast(err.message || "Failed to load gateway fleet data", "error");
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "Failed to load gateway fleet data";
+        showToast(msg, "error");
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -302,8 +307,10 @@ export default function GatewaysPage() {
       const binsData = await fetchBinsApi();
       setAllBins(binsData);
       setIsAssignModalOpen(true);
-    } catch (err: any) {
-      showToast(err.message || "Failed to load smart bins list", "error");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to load smart bins list";
+      showToast(msg, "error");
     }
   };
 
@@ -347,8 +354,10 @@ export default function GatewaysPage() {
       showToast(`Gateway "${newGateway.name}" registered successfully!`);
       setIsCreateModalOpen(false);
       await loadData(true);
-    } catch (err: any) {
-      setModalError(err.message || "Failed to register gateway");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to register gateway";
+      setModalError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -369,8 +378,10 @@ export default function GatewaysPage() {
       showToast(`Gateway "${updated.name}" updated successfully!`);
       setIsEditModalOpen(false);
       await loadData(true);
-    } catch (err: any) {
-      setModalError(err.message || "Failed to update gateway");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to update gateway";
+      setModalError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -385,8 +396,10 @@ export default function GatewaysPage() {
         `Gateway "${gateway.name}" marked as ${nextStatus ? "Online" : "Offline"}`,
       );
       await loadData(true);
-    } catch (err: any) {
-      showToast(err.message || "Failed to toggle status", "error");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to toggle status";
+      showToast(msg, "error");
     }
   };
 
@@ -422,8 +435,10 @@ export default function GatewaysPage() {
       showToast("SmartBins assigned to gateway successfully!");
       setIsAssignModalOpen(false);
       await loadData(true);
-    } catch (err: any) {
-      setModalError(err.message || "Failed to assign smart bins");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to assign smart bins";
+      setModalError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -435,8 +450,9 @@ export default function GatewaysPage() {
       await unassignBinFromGatewayApi(gatewayId, binId);
       showToast("SmartBin unassigned from gateway.");
       await loadData(true);
-    } catch (err: any) {
-      showToast(err.message || "Failed to unassign bin", "error");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to unassign bin";
+      showToast(msg, "error");
     }
   };
 
@@ -451,8 +467,10 @@ export default function GatewaysPage() {
         setSelectedGateway(null);
       }
       await loadData(true);
-    } catch (err: any) {
-      showToast(err.message || "Failed to delete gateway", "error");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to delete gateway";
+      showToast(msg, "error");
     } finally {
       setSubmitting(false);
     }

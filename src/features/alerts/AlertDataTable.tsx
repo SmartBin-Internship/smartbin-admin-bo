@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import {
   AlertCircle,
   Radio,
@@ -12,6 +12,9 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  ChevronDown,
   MoreVertical,
   Eye,
   Check,
@@ -24,7 +27,126 @@ import {
   User,
   Building2,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { AlertItem, AlertSourceType } from "@/services/alert.service";
+
+interface PageSizeDropdownProps {
+  pageSize: number | "all";
+  totalItems: number;
+  onPageSizeChange: (val: number | "all") => void;
+}
+
+function PageSizeDropdown({
+  pageSize,
+  totalItems,
+  onPageSizeChange,
+}: PageSizeDropdownProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const options: { value: number | "all"; label: string; subtext?: string }[] =
+    [
+      { value: 10, label: "10 per page", subtext: "10" },
+      { value: 25, label: "25 per page", subtext: "25" },
+      { value: 50, label: "50 per page", subtext: "50" },
+      {
+        value: "all",
+        label: "Show all alerts",
+        subtext: `${totalItems} total`,
+      },
+    ];
+
+  const currentLabel =
+    pageSize === "all" ? "Show all alerts" : `${pageSize} per page`;
+
+  return (
+    <div className="relative inline-block text-left" ref={dropdownRef}>
+      <button
+        type="button"
+        onClick={() => setIsOpen(!isOpen)}
+        className={`h-8.5 inline-flex items-center justify-between gap-2 rounded-xl border bg-white px-3 text-xs font-semibold text-zinc-800 transition-all duration-200 ease-out active:scale-95 hover:border-zinc-300 hover:shadow-2xs focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-zinc-700 cursor-pointer ${
+          isOpen
+            ? "border-zinc-400 shadow-xs ring-2 ring-zinc-900/5 dark:border-zinc-600 dark:ring-white/10"
+            : "border-zinc-200"
+        }`}
+        aria-label="Select rows per page"
+        aria-expanded={isOpen}
+      >
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            Rows:
+          </span>
+          <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+            {currentLabel}
+          </span>
+        </div>
+        <ChevronDown
+          className={`h-3.5 w-3.5 text-zinc-400 transition-transform duration-200 shrink-0 ${
+            isOpen ? "rotate-180 text-zinc-900 dark:text-zinc-100" : ""
+          }`}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="absolute right-0 top-full mt-1.5 z-50 w-52 origin-top-right rounded-2xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 duration-150 dark:border-zinc-800/90 dark:bg-zinc-900/95">
+          <div className="px-2.5 pt-1.5 pb-2 text-[9px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 border-b border-zinc-100 dark:border-zinc-800/80 mb-1 flex items-center justify-between">
+            <span>Display Rows</span>
+            <span className="text-[9px] font-normal text-zinc-400">
+              Total {totalItems}
+            </span>
+          </div>
+          <div className="space-y-0.5">
+            {options.map((opt) => {
+              const isSelected = opt.value === pageSize;
+              return (
+                <button
+                  key={String(opt.value)}
+                  type="button"
+                  onClick={() => {
+                    onPageSizeChange(opt.value);
+                    setIsOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between rounded-xl px-2.5 py-2 text-xs transition-all duration-150 ease-out active:scale-[0.98] text-left cursor-pointer ${
+                    isSelected
+                      ? "bg-zinc-100 font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50 shadow-2xs"
+                      : "text-zinc-700 hover:bg-zinc-100/70 dark:text-zinc-300 dark:hover:bg-zinc-800/60"
+                  }`}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {isSelected ? (
+                    <Check className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0 ml-1.5" />
+                  ) : opt.subtext && opt.value !== "all" ? (
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-400">
+                      {opt.subtext}
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface AlertDataTableProps {
   alerts: AlertItem[];
@@ -55,29 +177,8 @@ export default function AlertDataTable({
 }: AlertDataTableProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number | "all">(10);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
-  const [menuPosition, setMenuPosition] = useState<{
-    top: number;
-    left: number;
-  } | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
-
-  // Close dropdown on scroll or resize
-  useEffect(() => {
-    if (!openMenuId) return;
-
-    const handleScrollOrResize = () => {
-      setOpenMenuId(null);
-    };
-
-    window.addEventListener("scroll", handleScrollOrResize, true);
-    window.addEventListener("resize", handleScrollOrResize);
-    return () => {
-      window.removeEventListener("scroll", handleScrollOrResize, true);
-      window.removeEventListener("resize", handleScrollOrResize);
-    };
-  }, [openMenuId]);
 
   // Safely guard alerts prop
   const safeAlerts = useMemo(
@@ -168,6 +269,23 @@ export default function AlertDataTable({
     }
   };
 
+  // Generate pagination page items with ellipsis
+  const getPageNumbers = () => {
+    const pages: (number | string)[] = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (validCurrentPage > 3) pages.push("...");
+      const start = Math.max(2, validCurrentPage - 1);
+      const end = Math.min(totalPages - 1, validCurrentPage + 1);
+      for (let i = start; i <= end; i++) pages.push(i);
+      if (validCurrentPage < totalPages - 2) pages.push("...");
+      pages.push(totalPages);
+    }
+    return pages;
+  };
+
   return (
     <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs transition-colors">
       {/* Top Header Summary & Quick Status Tabs */}
@@ -204,23 +322,15 @@ export default function AlertDataTable({
         {/* Right Section: Page Size Selector & Selection Mode Controls */}
         <div className="flex items-center gap-2">
           {/* Page Size Selector */}
-          <div className="hidden sm:flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
-            <span className="text-[11px] font-medium">Rows:</span>
-            <select
-              value={pageSize}
-              onChange={(e) => {
-                const val =
-                  e.target.value === "all" ? "all" : Number(e.target.value);
+          <div className="hidden sm:block">
+            <PageSizeDropdown
+              pageSize={pageSize}
+              totalItems={totalItems}
+              onPageSizeChange={(val) => {
                 setPageSize(val);
                 setCurrentPage(1);
               }}
-              className="rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 px-2 py-1 text-xs font-semibold text-zinc-700 dark:text-zinc-300 shadow-2xs focus:outline-none cursor-pointer"
-            >
-              <option value={10}>10 per page</option>
-              <option value={25}>25 per page</option>
-              <option value={50}>50 per page</option>
-              <option value="all">Show all alerts</option>
-            </select>
+            />
           </div>
 
           {showCheckboxes ? (
@@ -229,7 +339,7 @@ export default function AlertDataTable({
                 <button
                   type="button"
                   onClick={onToggleSelectAll}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:bg-zinc-900 dark:text-blue-300 dark:hover:bg-blue-950/50 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
+                  className="h-8.5 inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-white px-3 text-xs font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:bg-zinc-900 dark:text-blue-300 dark:hover:bg-blue-950/50 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
                 >
                   <CheckSquare className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
                   <span>{isAllSelected ? "Deselect All" : "Select All"}</span>
@@ -241,7 +351,7 @@ export default function AlertDataTable({
                 onClick={() => {
                   setIsSelectionMode(false);
                 }}
-                className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
+                className="h-8.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
               >
                 Cancel
               </button>
@@ -250,7 +360,7 @@ export default function AlertDataTable({
             <button
               type="button"
               onClick={() => setIsSelectionMode(true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
+              className="h-8.5 inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
             >
               <CheckSquare className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
               <span>Select</span>
@@ -262,7 +372,6 @@ export default function AlertDataTable({
       {/* Main Table */}
       <div className="overflow-x-auto scrollbar-thin">
         <table className="w-full text-left text-xs border-collapse">
-          {/* Table Header exactly matching the style in the screenshot */}
           <thead className="bg-zinc-50/80 dark:bg-zinc-900/60 border-b border-zinc-200 dark:border-zinc-800 text-[11px] font-bold text-zinc-400 dark:text-zinc-400 uppercase tracking-wider select-none">
             <tr>
               {/* Checkbox column only in selection mode */}
@@ -491,7 +600,7 @@ export default function AlertDataTable({
                                   e,
                                 )
                               }
-                              className="rounded p-0.5 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 transition-colors shrink-0"
+                              className="rounded p-0.5 hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 transition-colors shrink-0 cursor-pointer"
                               title="Copy identifier"
                             >
                               {copiedId === alert.id ? (
@@ -602,100 +711,60 @@ export default function AlertDataTable({
 
                     {/* Actions */}
                     <td className="py-3 pr-6 pl-4 text-right whitespace-nowrap">
-                      <div className="flex items-center justify-end gap-1 relative">
+                      <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             onSelectAlert(alert);
                           }}
-                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-zinc-600 dark:text-zinc-300 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+                          className="h-8 px-2.5 rounded-lg text-xs font-semibold text-zinc-700 hover:text-zinc-900 dark:text-zinc-300 dark:hover:text-white bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
                         >
                           Details
                         </button>
 
-                        {/* More Menu Toggle */}
+                        {/* More Menu using Radix DropdownMenu */}
                         {canManage && (
-                          <div className="relative">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (openMenuId === alert.id) {
-                                  setOpenMenuId(null);
-                                } else {
-                                  const bounds =
-                                    e.currentTarget.getBoundingClientRect();
-                                  const menuHeight = 135;
-                                  const spaceBelow =
-                                    window.innerHeight - bounds.bottom;
-                                  const showAbove =
-                                    spaceBelow < menuHeight &&
-                                    bounds.top > menuHeight;
-
-                                  setMenuPosition({
-                                    top: showAbove
-                                      ? bounds.top - menuHeight - 4
-                                      : bounds.bottom + 4,
-                                    left: Math.max(16, bounds.right - 176),
-                                  });
-                                  setOpenMenuId(alert.id);
-                                }
-                              }}
-                              className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                              aria-label="More actions"
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <button
+                                type="button"
+                                onClick={(e) => e.stopPropagation()}
+                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus:outline-none"
+                                aria-label="More actions"
+                              >
+                                <MoreVertical className="w-4 h-4" />
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                              align="end"
+                              className="w-48 rounded-2xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl dark:border-zinc-800/90 dark:bg-zinc-900/95 animate-in fade-in-0 zoom-in-95 duration-150"
                             >
-                              <MoreVertical className="w-3.5 h-3.5" />
-                            </button>
+                              <DropdownMenuItem
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectAlert(alert);
+                                }}
+                                className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                              >
+                                <Eye className="w-3.5 h-3.5 text-zinc-400" />
+                                <span>View Diagnostics</span>
+                              </DropdownMenuItem>
 
-                            {/* Dropdown Menu */}
-                            {openMenuId === alert.id && menuPosition && (
-                              <>
-                                <div
-                                  className="fixed inset-0 z-40"
+                              {alert.status !== "RESOLVED" && (
+                                <DropdownMenuItem
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setOpenMenuId(null);
+                                    onOpenResolveModal(alert);
                                   }}
-                                />
-                                <div
-                                  style={{
-                                    top: menuPosition.top,
-                                    left: menuPosition.left,
-                                  }}
-                                  className="fixed z-50 w-44 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-xl py-1 text-left animate-in fade-in zoom-in-95 duration-100"
+                                  className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
                                 >
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setOpenMenuId(null);
-                                      onSelectAlert(alert);
-                                    }}
-                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-                                  >
-                                    <Eye className="w-3.5 h-3.5 text-zinc-400" />
-                                    <span>View Diagnostics</span>
-                                  </button>
-
-                                  {alert.status !== "RESOLVED" && (
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setOpenMenuId(null);
-                                        onOpenResolveModal(alert);
-                                      }}
-                                      className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
-                                    >
-                                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                                      <span>Mark as Resolved</span>
-                                    </button>
-                                  )}
-                                </div>
-                              </>
-                            )}
-                          </div>
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                                  <span>Mark as Resolved</span>
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         )}
                       </div>
                     </td>
@@ -709,51 +778,110 @@ export default function AlertDataTable({
 
       {/* Table Footer / Pagination */}
       <div className="p-4 border-t border-zinc-100 dark:border-zinc-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500 dark:text-zinc-400">
-        <div>
+        <div className="flex items-center gap-3 flex-wrap">
           <span>
-            Showing {totalItems === 0 ? 0 : startIndex + 1}–{endIndex} of{" "}
-            {totalItems} alerts
+            Showing{" "}
+            <strong className="font-semibold text-zinc-900 dark:text-zinc-100">
+              {totalItems === 0 ? 0 : startIndex + 1}–{endIndex}
+            </strong>{" "}
+            of{" "}
+            <strong className="font-semibold text-zinc-900 dark:text-zinc-100">
+              {totalItems}
+            </strong>{" "}
+            alerts
           </span>
+
+          <span className="h-3.5 w-px bg-zinc-200 dark:border-zinc-800 hidden sm:inline-block" />
+
+          {/* Optional Footer Row selector */}
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] text-zinc-400">Per page:</span>
+            <PageSizeDropdown
+              pageSize={pageSize}
+              totalItems={totalItems}
+              onPageSizeChange={(val) => {
+                setPageSize(val);
+                setCurrentPage(1);
+              }}
+            />
+          </div>
         </div>
 
         {pageSize !== "all" && totalPages > 1 && (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
+            {/* First page button */}
+            <button
+              type="button"
+              onClick={() => setCurrentPage(1)}
+              disabled={validCurrentPage === 1 || totalItems === 0}
+              className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150 cursor-pointer"
+              title="First Page"
+            >
+              <ChevronsLeft className="w-4 h-4" />
+            </button>
+
+            {/* Previous page button */}
             <button
               type="button"
               onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
               disabled={validCurrentPage === 1 || totalItems === 0}
-              className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-              aria-label="Previous page"
+              className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150 cursor-pointer"
+              title="Previous Page"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
 
-            {Array.from({ length: totalPages }).map((_, idx) => {
-              const pageNumber = idx + 1;
-              return (
-                <button
-                  key={pageNumber}
-                  type="button"
-                  onClick={() => setCurrentPage(pageNumber)}
-                  className={`px-3 py-1 rounded-lg font-semibold text-xs transition-colors cursor-pointer ${
-                    validCurrentPage === pageNumber
-                      ? "bg-blue-600 text-white shadow-xs"
-                      : "border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-900 text-zinc-700 dark:text-zinc-300"
-                  }`}
-                >
-                  {pageNumber}
-                </button>
-              );
-            })}
+            {/* Page number buttons */}
+            <div className="flex items-center gap-1">
+              {getPageNumbers().map((p, idx) => {
+                if (typeof p === "string") {
+                  return (
+                    <span
+                      key={`ellipsis-${idx}`}
+                      className="px-1 text-xs text-zinc-400 dark:text-zinc-600 select-none"
+                    >
+                      ...
+                    </span>
+                  );
+                }
+                const isActive = p === validCurrentPage;
+                return (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setCurrentPage(p)}
+                    className={`inline-flex h-8.5 min-w-[34px] items-center justify-center rounded-xl px-2.5 text-xs font-semibold transition-all duration-150 active:scale-95 cursor-pointer ${
+                      isActive
+                        ? "bg-blue-600 text-white shadow-xs dark:bg-blue-600"
+                        : "border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                );
+              })}
+            </div>
 
+            {/* Next page button */}
             <button
               type="button"
               onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
               disabled={validCurrentPage === totalPages || totalItems === 0}
-              className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
-              aria-label="Next page"
+              className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150 cursor-pointer"
+              title="Next Page"
             >
               <ChevronRight className="w-4 h-4" />
+            </button>
+
+            {/* Last page button */}
+            <button
+              type="button"
+              onClick={() => setCurrentPage(totalPages)}
+              disabled={validCurrentPage === totalPages || totalItems === 0}
+              className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-xl border border-zinc-200 bg-white text-zinc-600 shadow-2xs hover:bg-zinc-100 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 transition-all duration-150 cursor-pointer"
+              title="Last Page"
+            >
+              <ChevronsRight className="w-4 h-4" />
             </button>
           </div>
         )}

@@ -1046,7 +1046,7 @@ export default function UserManagement({
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             onClick={handleExportCSV}
-            className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm font-semibold text-zinc-700 shadow-2xs hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm font-semibold text-zinc-700 shadow-2xs hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer transition-colors"
             title="Export filtered table data as CSV"
           >
             <Download className="h-4 w-4 text-zinc-500" />
@@ -1054,7 +1054,7 @@ export default function UserManagement({
           </button>
           <button
             onClick={handleExportPDF}
-            className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm font-semibold text-zinc-700 shadow-2xs hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            className="inline-flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 py-2 text-sm font-semibold text-zinc-700 shadow-2xs hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 cursor-pointer transition-colors"
             title="Export structured PDF report"
           >
             <FileText className="h-4 w-4 text-zinc-500" />
@@ -1126,30 +1126,30 @@ export default function UserManagement({
             <div className="inline-flex rounded-xl bg-zinc-100 p-1 dark:bg-zinc-900">
               <button
                 onClick={() => setActiveTab("all")}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all ${
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
                   activeTab === "all"
                     ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50"
-                    : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/60"
                 }`}
               >
                 View all
               </button>
               <button
                 onClick={() => setActiveTab("owner")}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all ${
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
                   activeTab === "owner"
                     ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50"
-                    : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/60"
                 }`}
               >
                 Owners
               </button>
               <button
                 onClick={() => setActiveTab("collector")}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all ${
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
                   activeTab === "collector"
                     ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50"
-                    : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/60"
                 }`}
               >
                 Collectors
@@ -1165,8 +1165,8 @@ export default function UserManagement({
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search"
-                className="w-full rounded-xl border border-zinc-200 bg-white py-2 pl-9 pr-3 text-sm text-zinc-900 placeholder-zinc-400 focus:border-zinc-400 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder-zinc-500"
+                placeholder="Search users..."
+                className="w-full h-9 rounded-xl border border-zinc-200 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder-zinc-400 focus:border-zinc-400 focus:outline-none dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder-zinc-500"
               />
             </div>
 
@@ -1174,47 +1174,58 @@ export default function UserManagement({
               <button
                 type="button"
                 onClick={() => setIsFilterOpen(!isFilterOpen)}
-                className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-sm font-medium transition-all duration-200 ${
+                className={`h-9 inline-flex items-center gap-2 rounded-xl border px-3.5 text-xs font-semibold transition-all duration-200 ease-out active:scale-95 cursor-pointer focus:outline-none ${
                   selectedLocationFilter !== "all"
                     ? "border-blue-500 bg-blue-50/80 text-blue-700 ring-2 ring-blue-500/20 dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300"
-                    : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                    : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                } ${
+                  isFilterOpen
+                    ? "border-zinc-400 shadow-xs ring-2 ring-zinc-900/5 dark:border-zinc-600 dark:ring-white/10"
+                    : ""
                 }`}
               >
-                <SlidersHorizontal className="h-4 w-4 text-zinc-500 shrink-0" />
-                <span>
+                <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
+                <span className="truncate max-w-[120px]">
                   {selectedLocationFilter === "all"
                     ? "All Locations"
                     : selectedLocationFilter}
                 </span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-zinc-400 shrink-0 transition-transform duration-300 ${isFilterOpen ? "rotate-180 text-blue-500" : ""}`}
+                  className={`h-3.5 w-3.5 text-zinc-400 shrink-0 transition-transform duration-200 ${
+                    isFilterOpen
+                      ? "rotate-180 text-zinc-900 dark:text-zinc-100"
+                      : ""
+                  }`}
                 />
               </button>
 
               {isFilterOpen && (
-                <div className="absolute right-0 mt-2 z-30 w-64 rounded-[20px] border border-zinc-200/90 bg-white p-2 shadow-2xl shadow-black/30 dark:border-zinc-800/90 dark:bg-[#232326] animate-in fade-in-0 slide-in-from-top-2 zoom-in-95 duration-200 ease-out origin-top-right">
-                  <div className="px-3 py-1.5 border-b border-zinc-150 dark:border-zinc-800/80 mb-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                    Filter by Location
+                <div className="absolute right-0 mt-2 z-30 w-64 rounded-2xl border border-zinc-200/90 bg-white/95 backdrop-blur-md p-1.5 shadow-xl shadow-black/10 dark:border-zinc-800/90 dark:bg-zinc-900/95 animate-in fade-in-0 slide-in-from-top-2 zoom-in-95 duration-200 ease-out origin-top-right">
+                  <div className="px-3 py-1.5 border-b border-zinc-100 dark:border-zinc-800/80 mb-1 text-[10px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 flex items-center justify-between">
+                    <span>Filter by Location</span>
+                    <span className="text-[10px] font-normal text-zinc-400">
+                      ({availableLocations.length + 1})
+                    </span>
                   </div>
-                  <div className="max-h-60 overflow-y-auto space-y-1 custom-scrollbar pr-1">
+                  <div className="max-h-60 overflow-y-auto space-y-0.5 custom-scrollbar pr-1">
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedLocationFilter("all");
                         setIsFilterOpen(false);
                       }}
-                      className={`group flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-medium transition-all duration-150 ${
+                      className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-all duration-150 cursor-pointer ${
                         selectedLocationFilter === "all"
-                          ? "bg-zinc-100 text-zinc-900 dark:bg-[#343437] dark:text-white font-semibold"
-                          : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-[#2c2c2e] dark:hover:text-white"
+                          ? "bg-zinc-100 font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-white shadow-2xs"
+                          : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
                       }`}
                     >
                       <div className="flex items-center gap-2.5 truncate">
-                        <SlidersHorizontal className="h-4 w-4 text-zinc-400 shrink-0" />
+                        <SlidersHorizontal className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
                         <span>All Locations</span>
                       </div>
                       {selectedLocationFilter === "all" && (
-                        <Check className="h-4 w-4 text-blue-500 dark:text-blue-400 shrink-0" />
+                        <Check className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                       )}
                     </button>
                     {availableLocations.map((loc) => (
@@ -1225,18 +1236,18 @@ export default function UserManagement({
                           setSelectedLocationFilter(loc);
                           setIsFilterOpen(false);
                         }}
-                        className={`group flex w-full items-center justify-between rounded-xl px-3.5 py-2.5 text-xs font-medium transition-all duration-150 ${
+                        className={`group flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-all duration-150 cursor-pointer ${
                           selectedLocationFilter === loc
-                            ? "bg-zinc-100 text-zinc-900 dark:bg-[#343437] dark:text-white font-semibold"
-                            : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-[#2c2c2e] dark:hover:text-white"
+                            ? "bg-zinc-100 font-semibold text-zinc-900 dark:bg-zinc-800 dark:text-white shadow-2xs"
+                            : "text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white"
                         }`}
                       >
                         <div className="flex items-center gap-2.5 truncate">
-                          <MapPin className="h-4 w-4 text-zinc-400 shrink-0" />
+                          <MapPin className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
                           <span className="truncate">{loc}</span>
                         </div>
                         {selectedLocationFilter === loc && (
-                          <Check className="h-4 w-4 text-blue-500 dark:text-blue-400 shrink-0" />
+                          <Check className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                         )}
                       </button>
                     ))}
@@ -1621,7 +1632,7 @@ export default function UserManagement({
                         className={`flex items-center justify-center gap-2 rounded-xl border p-3.5 text-xs font-semibold transition-all ${
                           isSelected
                             ? "border-blue-600 bg-blue-50/80 text-blue-700 shadow-sm dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300"
-                            : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400"
+                            : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                         }`}
                       >
                         <Icon className="h-4 w-4" />
@@ -1761,7 +1772,7 @@ export default function UserManagement({
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 >
                   Cancel
                 </button>
@@ -1907,7 +1918,7 @@ export default function UserManagement({
                 <button
                   type="button"
                   onClick={() => setIsEditModalOpen(false)}
-                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 >
                   Cancel
                 </button>
@@ -2093,7 +2104,7 @@ export default function UserManagement({
               <button
                 type="button"
                 onClick={() => setIsDeleteModalOpen(false)}
-                className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
               >
                 Cancel
               </button>
@@ -2144,7 +2155,7 @@ export default function UserManagement({
               <button
                 type="button"
                 onClick={() => setIsBatchDeleteModalOpen(false)}
-                className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
               >
                 Cancel
               </button>
