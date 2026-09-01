@@ -80,6 +80,62 @@ export async function removeProductMediaUsage(productId: string) {
   );
 }
 
+export async function syncContentMediaUsage(
+  contentId: string,
+  contentTitle: string,
+  reference?: string,
+) {
+  const usageId = `content:${contentId}`;
+  const referencedIds = new Set<string>();
+  const referencedUrls = new Set<string>();
+
+  if (reference) {
+    const mediaId = getMediaIdFromReference(reference);
+    if (mediaId) {
+      referencedIds.add(mediaId);
+    } else {
+      referencedUrls.add(reference);
+    }
+  }
+
+  return updateMediaItems((media) =>
+    media.map((item) => {
+      const isReferenced =
+        referencedIds.has(item.id) || referencedUrls.has(item.url);
+      const withoutContent = item.usedBy.filter(
+        (usage) => usage.id !== usageId,
+      );
+
+      if (!isReferenced) {
+        return { ...item, usedBy: withoutContent };
+      }
+
+      return {
+        ...item,
+        usedBy: [
+          ...withoutContent,
+          {
+            id: usageId,
+            label: contentTitle || contentId,
+            module: "content" as const,
+          },
+        ],
+      };
+    }),
+  );
+}
+
+export async function removeContentMediaUsage(contentId: string) {
+  const usageIds = new Set([contentId, `content:${contentId}`]);
+
+  return updateMediaItems((media) =>
+    media.map((item) => ({
+      ...item,
+      usedBy: item.usedBy.filter((usage) => !usageIds.has(usage.id)),
+    })),
+  );
+}
+
 function isMediaUsage(value: unknown): value is MediaUsage {
   if (!value || typeof value !== "object") return false;
   const usage = value as Partial<MediaUsage>;

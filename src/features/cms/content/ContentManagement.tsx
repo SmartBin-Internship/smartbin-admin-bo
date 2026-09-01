@@ -9,7 +9,11 @@ import ContentStats from "./components/ContentStats";
 import ContentTable from "./components/ContentTable";
 import ContentPreview from "./ContentPreview";
 import { mockContents } from "./data/mockContents";
-import { getContentItems, saveContentItems } from "./data/contentStore";
+import {
+  getContentItems,
+  removeContentItem,
+  updateContentStatus,
+} from "./data/contentStore";
 import DeleteConfirmDialog from "../shared/DeleteConfirmDialog";
 import type {
   CmsContent,
@@ -70,24 +74,27 @@ export default function ContentManagement() {
     );
   }
 
-  const confirmDelete = () => {
+  const confirmDelete = async () => {
     if (!deleteId) return;
-    const latestContents = getContentItems();
-    const next = latestContents.filter((item) => item.id !== deleteId);
-    if (!saveContentItems(next)) {
+
+    const deletion = await removeContentItem(deleteId);
+
+    if (!deletion.saved) {
       setStatusError(
-        "We could not save that change because browser storage is unavailable.",
+        "We could not delete that content item because browser storage or the media library is unavailable.",
       );
       return;
     }
+
     setStatusError(null);
-    setContents(next);
+    setContents(deletion.contents);
     setDeleteId(null);
   };
-  const confirmStatusChange = () => {
+  const confirmStatusChange = async () => {
     if (!pendingStatus) return;
-    const latestContents = getContentItems();
+
     const content = pendingStatus.content;
+
     const isValid =
       content.title.trim() &&
       content.section.trim() &&
@@ -103,23 +110,18 @@ export default function ContentManagement() {
     }
 
     setStatusError(null);
-    const next = latestContents.map((item) =>
-      item.id === pendingStatus.content.id
-        ? {
-            ...item,
-            status: pendingStatus.status,
-            updatedAt: new Date().toISOString().slice(0, 10),
-          }
-        : item,
-    );
-    if (!saveContentItems(next)) {
+
+    const result = await updateContentStatus(content.id, pendingStatus.status);
+
+    if (!result.saved) {
       setStatusError(
-        "We could not save that change because browser storage is unavailable.",
+        result.error ??
+          "We could not save that change because browser storage is unavailable.",
       );
       return;
     }
 
-    setContents(next);
+    setContents(result.contents);
     setPendingStatus(null);
   };
 
@@ -152,9 +154,7 @@ export default function ContentManagement() {
             <Plus className="h-4 w-4" /> Add Content
           </Link>
         </div>
-
         <ContentStats contents={contents} />
-
         <ContentFilters
           search={search}
           page={page}
@@ -163,17 +163,20 @@ export default function ContentManagement() {
           onPageChange={setPage}
           onStatusChange={setStatus}
         />
-
         {statusError && (
           <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-300">
             {statusError}
           </div>
         )}
-
         <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
           <p className="text-slate-600 dark:text-slate-300">
             Showing {filteredContents.length} of {contents.length} content items
           </p>
+
+          {typeof filteredContents.length === "number" &&
+            typeof contents.length === "number" && (
+              <span className="sr-only">Content list rendered</span>
+            )}
 
           {(search || page !== "all" || status !== "all") && (
             <button
@@ -185,7 +188,6 @@ export default function ContentManagement() {
             </button>
           )}
         </div>
-
         <ContentTable
           contents={filteredContents}
           onDelete={setDeleteId}
@@ -195,7 +197,6 @@ export default function ContentManagement() {
             setPendingStatus({ content, status: nextStatus });
           }}
         />
-
         <DeleteConfirmDialog
           open={deleteId !== null}
           title="Delete this website content?"

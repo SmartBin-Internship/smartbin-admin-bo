@@ -29,6 +29,15 @@ import {
   removeMediaReferenceFromProducts,
   restoreProductSnapshot,
 } from "@/features/cms/products/data/productStore";
+import {
+  clearContentDeletionPending,
+  clearContentReplacementPending,
+  getContentItems,
+  migrateMediaUrlToReferenceInContent,
+  removeMediaReferenceFromContent,
+  restoreContentSnapshot,
+  syncContentMediaUsage,
+} from "@/features/cms/content/data/contentStore";
 
 const MAX_FILE_SIZE = 1_500_000;
 const MAX_LIBRARY_QUOTA = 5_000_000;
@@ -403,15 +412,49 @@ export default function MediaPage() {
         return;
       }
       const productSnapshot = getProductItems();
+      const contentSnapshot = getContentItems();
       const productsMigrated = migrateMediaUrlToReferenceInProducts(
         currentTarget.url,
         currentTarget.id,
       );
+      const contentsMigrated = await migrateMediaUrlToReferenceInContent(
+        currentTarget.url,
+        currentTarget.id,
+      );
+      const migratedContentItems = getContentItems().filter(
+        (content) =>
+          (content.image ?? content.imageUrl ?? "") ===
+          `media:${currentTarget.id}`,
+      );
+      const contentUsageSynced = await Promise.all(
+        migratedContentItems.map((content) =>
+          syncContentMediaUsage(
+            content.id,
+            content.title,
+            `media:${currentTarget.id}`,
+          ),
+        ),
+      );
       const migrated = await productsMigrated;
-      if (!migrated) {
-        clearMediaReplacementPending(currentTarget.id);
+      if (
+        !migrated ||
+        !contentsMigrated ||
+        contentUsageSynced.some((synced) => !synced)
+      ) {
+        const restored = await restoreProductSnapshot(
+          productSnapshot,
+          currentTarget.id,
+          currentTarget.url,
+        );
+        const contentRestored = await restoreContentSnapshot(
+          contentSnapshot,
+          currentTarget.id,
+          currentTarget.url,
+        );
         setError(
-          "We could not update the affected products, so the media was not replaced.",
+          restored && contentRestored
+            ? "We could not update the affected records, so the media was not replaced and the affected records were restored."
+            : "We could not update the affected records, so the media was not replaced, and we could not restore all affected records.",
         );
         return;
       }
@@ -450,17 +493,23 @@ export default function MediaPage() {
           currentTarget.id,
           currentTarget.url,
         );
+        const contentRestored = await restoreContentSnapshot(
+          contentSnapshot,
+          currentTarget.id,
+          currentTarget.url,
+        );
         setError(
           replacementRejected && mediaSaved
-            ? restored
-              ? "Replacing that image would exceed the Media Library limit, so the affected products were restored."
-              : "The replacement exceeded the Media Library limit, and we could not restore the affected products."
-            : restored
-              ? "The media replacement was not saved, so the affected products were restored."
-              : "The media replacement was not saved, and we could not restore the affected products.",
+            ? restored && contentRestored
+              ? "Replacing that image would exceed the Media Library limit, so the affected records were restored."
+              : "The replacement exceeded the Media Library limit, and we could not restore all affected records."
+            : restored && contentRestored
+              ? "The media replacement was not saved, so the affected records were restored."
+              : "The media replacement was not saved, and we could not restore all affected records.",
         );
       } else {
         clearMediaReplacementPending(currentTarget.id);
+        clearContentReplacementPending(currentTarget.id);
       }
     } catch {
       setError("We could not replace that image. Please try again.");
@@ -493,14 +542,32 @@ export default function MediaPage() {
     if (!deleteTarget) return;
 
     const productSnapshot = getProductItems();
+    const contentSnapshot = getContentItems();
     const removedFromProducts = await removeMediaReferenceFromProducts(
       deleteTarget.id,
       deleteTarget.url,
     );
-    if (!removedFromProducts) {
-      clearMediaDeletionPending(deleteTarget.id);
+    const removedFromContent = await removeMediaReferenceFromContent(
+      deleteTarget.id,
+      deleteTarget.url,
+    );
+    if (!removedFromProducts || !removedFromContent) {
+      const restored = await restoreProductSnapshot(
+        productSnapshot,
+        deleteTarget.id,
+        undefined,
+        deleteTarget.url,
+      );
+      const contentRestored = await restoreContentSnapshot(
+        contentSnapshot,
+        deleteTarget.id,
+        undefined,
+        deleteTarget.url,
+      );
       setError(
-        "We could not update the affected products. The media item was not deleted.",
+        restored && contentRestored
+          ? "We could not update the affected records. The media item was not deleted, so the affected records were restored."
+          : "We could not update the affected records. The media item was not deleted, and we could not restore all affected records.",
       );
       return;
     }
@@ -515,15 +582,22 @@ export default function MediaPage() {
         undefined,
         deleteTarget.url,
       );
+      const contentRestored = await restoreContentSnapshot(
+        contentSnapshot,
+        deleteTarget.id,
+        undefined,
+        deleteTarget.url,
+      );
       setError(
-        restored
-          ? "The media item was not deleted, so the affected products were restored."
-          : "The media item was not deleted, and we could not restore the affected products.",
+        restored && contentRestored
+          ? "The media item was not deleted, so the affected records were restored."
+          : "The media item was not deleted, and we could not restore all affected records.",
       );
       return;
     }
 
     clearMediaDeletionPending(deleteTarget.id);
+    clearContentDeletionPending(deleteTarget.id);
     setDeleteTarget(null);
   };
 

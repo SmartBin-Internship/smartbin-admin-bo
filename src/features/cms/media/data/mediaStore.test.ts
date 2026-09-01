@@ -4,6 +4,7 @@ import {
   getMediaItems,
   getSerializedMediaSize,
   saveMediaItems,
+  syncContentMediaUsage,
   syncProductMediaUsage,
   updateMediaItems,
 } from "./mediaStore";
@@ -148,6 +149,30 @@ describe("mediaStore", () => {
           id: "product:product-1",
           label: "SmartBin Pro",
           module: "product",
+        },
+      ],
+    );
+    expect(
+      getMediaItems().find((item) => item.id === "second")?.usedBy,
+    ).toEqual([]);
+  });
+
+  it("keeps seeded media usage when content still references the raw url", async () => {
+    const first = mediaItem("first");
+    const second = mediaItem("second");
+
+    expect(saveMediaItems([first, second])).toBe(true);
+
+    await expect(
+      syncContentMediaUsage("content-1", "Legacy content", first.url),
+    ).resolves.toBe(true);
+
+    expect(getMediaItems().find((item) => item.id === "first")?.usedBy).toEqual(
+      [
+        {
+          id: "content:content-1",
+          label: "Legacy content",
+          module: "content",
         },
       ],
     );

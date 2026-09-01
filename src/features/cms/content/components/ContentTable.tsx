@@ -1,10 +1,15 @@
 import Link from "next/link";
-import { useState } from "react";
-import { Download, Eye, MoreVertical, Trash2, Upload } from "lucide-react";
+import { Download, Eye, Pencil, Trash2, Upload } from "lucide-react";
 
 import CmsEmptyState from "../../shared/CmsEmptyState";
 import CmsStatusBadge from "../../shared/CmsStatusBadge";
 import type { CmsContent, ContentStatus } from "../types/content.type";
+
+function contentTypeLabel(type: CmsContent["type"]) {
+  if (type === "news") return "News";
+  if (type === "announcement") return "Announcement";
+  return "Page Content";
+}
 
 interface ContentTableProps {
   contents: CmsContent[];
@@ -19,9 +24,6 @@ export default function ContentTable({
   onPreview,
   onStatusChange,
 }: ContentTableProps) {
-  const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
-
   if (contents.length === 0) {
     return (
       <CmsEmptyState
@@ -53,6 +55,7 @@ export default function ContentTable({
                   {content.title}
                 </h3>
                 <p className="mt-1 truncate text-xs capitalize text-gray-500 dark:text-zinc-400">
+                  {contentTypeLabel(content.type)} /{" "}
                   {content.page.replaceAll("-", " ")} / {content.section}
                 </p>
               </div>
@@ -112,6 +115,7 @@ export default function ContentTable({
             <tr>
               {[
                 "Content",
+                "Type",
                 "Page",
                 "Section",
                 "Status",
@@ -120,7 +124,7 @@ export default function ContentTable({
               ].map((heading) => (
                 <th
                   key={heading}
-                  className="px-4 py-3 text-gray-600 dark:text-zinc-300"
+                  className={`px-4 py-3 text-gray-600 dark:text-zinc-300 ${heading === "Actions" ? "w-[1%] whitespace-nowrap text-right" : ""}`}
                 >
                   {heading}
                 </th>
@@ -133,13 +137,18 @@ export default function ContentTable({
                 key={content.id}
                 className="border-b border-gray-200 transition-colors last:border-0 hover:bg-gray-50 dark:border-zinc-800 dark:hover:bg-zinc-900/40"
               >
-                <td className="px-4 py-4">
+                <td className="w-[1%] whitespace-nowrap px-4 py-4">
                   <p className="font-medium text-gray-900 dark:text-zinc-100">
                     {content.title}
                   </p>
                   <p className="mt-1 max-w-xs truncate text-xs text-gray-500 dark:text-zinc-400">
                     {content.heading || content.body}
                   </p>
+                </td>
+                <td className="px-4 py-4">
+                  <span className="rounded-full bg-cyan-50 px-2.5 py-1 text-xs font-semibold text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300">
+                    {contentTypeLabel(content.type)}
+                  </span>
                 </td>
                 <td className="px-4 py-4 capitalize text-gray-700 dark:text-zinc-300">
                   {content.page.replaceAll("-", " ")}
@@ -153,89 +162,54 @@ export default function ContentTable({
                 <td className="px-4 py-4 text-gray-500 dark:text-zinc-400">
                   {content.updatedAt}
                 </td>
-                <td className="px-4 py-4">
-                  <div className="flex items-center justify-end gap-1">
+                <td className="w-[1%] whitespace-nowrap px-6 py-4">
+                  <div className="flex justify-end gap-1">
+                    <button
+                      type="button"
+                      onClick={() => onPreview(content)}
+                      className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+                      aria-label={`Preview content: ${content.title}`}
+                    >
+                      <Eye className="h-4 w-4" />
+                    </button>
                     <Link
                       href={`/cms/content/${content.id}/edit`}
-                      className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 transition hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                      className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-blue-600 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-blue-400"
+                      aria-label={`Edit content: ${content.title}`}
                     >
-                      Edit
+                      <Pencil className="h-4 w-4" />
                     </Link>
-                    <div className="relative inline-block">
-                      <button
-                        type="button"
-                        aria-label={`More actions for ${content.title}`}
-                        aria-haspopup="menu"
-                        aria-expanded={openMenu === content.id}
-                        onClick={(event) => {
-                          const bounds =
-                            event.currentTarget.getBoundingClientRect();
-                          setMenuPosition({
-                            top: bounds.bottom + 8,
-                            left: Math.max(25, bounds.right - 176),
-                          });
-                          setOpenMenu(
-                            openMenu === content.id ? null : content.id,
-                          );
-                        }}
-                        className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 dark:text-slate-400 dark:hover:bg-slate-800"
-                      >
-                        <MoreVertical className="h-5 w-5" />
-                      </button>
-                      {openMenu === content.id && (
-                        <div
-                          style={{
-                            top: menuPosition.top,
-                            left: menuPosition.left,
-                          }}
-                          className="fixed z-[100] w-44 rounded-lg border border-slate-200 bg-white py-1 text-left shadow-xl dark:border-slate-800 dark:bg-slate-950 dark:shadow-black/40"
-                        >
-                          <button
-                            onClick={() => {
-                              onPreview(content);
-                              setOpenMenu(null);
-                            }}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-cyan-500/40 dark:text-slate-300 dark:hover:bg-slate-900"
-                          >
-                            <Eye className="h-4 w-4" />
-                            Preview
-                          </button>
-                          {content.status === "published" ? (
-                            <button
-                              onClick={() => {
-                                onStatusChange(content, "unpublished");
-                                setOpenMenu(null);
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-cyan-500/40 dark:text-slate-300 dark:hover:bg-slate-900"
-                            >
-                              <Download className="h-4 w-4" />
-                              Unpublish
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => {
-                                onStatusChange(content, "published");
-                                setOpenMenu(null);
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-cyan-500/40 dark:text-slate-300 dark:hover:bg-slate-900"
-                            >
-                              <Upload className="h-4 w-4" />
-                              Publish
-                            </button>
-                          )}
-                          <button
-                            onClick={() => {
-                              onDelete(content.id);
-                              setOpenMenu(null);
-                            }}
-                            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-rose-600 transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-rose-500/40 dark:hover:bg-rose-950/40"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                            Delete
-                          </button>
-                        </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onStatusChange(
+                          content,
+                          content.status === "published"
+                            ? "unpublished"
+                            : "published",
+                        )
+                      }
+                      className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-emerald-700 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-emerald-400"
+                      aria-label={
+                        content.status === "published"
+                          ? `Unpublish content: ${content.title}`
+                          : `Publish content: ${content.title}`
+                      }
+                    >
+                      {content.status === "published" ? (
+                        <Download className="h-4 w-4" />
+                      ) : (
+                        <Upload className="h-4 w-4" />
                       )}
-                    </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onDelete(content.id)}
+                      className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-rose-600 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-rose-400"
+                      aria-label={`Delete content: ${content.title}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </div>
                 </td>
               </tr>

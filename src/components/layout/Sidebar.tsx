@@ -24,7 +24,6 @@ import {
   LogOut,
   ChevronsUpDown,
   Package,
-  Newspaper,
   CircleHelp,
   Images,
   ChevronDown,
@@ -58,11 +57,6 @@ const navItems = [
         name: "Products",
         href: "/cms/products",
         icon: Package,
-      },
-      {
-        name: "News & Announcements",
-        href: "/cms/news-announcements",
-        icon: Newspaper,
       },
       {
         name: "FAQ",

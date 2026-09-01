@@ -111,6 +111,25 @@ export function clearMediaDeletionPending(mediaId: string) {
   );
 }
 
+export function isMediaDeletionPending(mediaId: string, mediaUrl?: string) {
+  return getMediaDeletionTombstones().some(
+    (tombstone) =>
+      tombstone.mediaId === mediaId &&
+      (mediaUrl === undefined || tombstone.mediaUrl === mediaUrl),
+  );
+}
+
+export function isMediaUrlOperationPending(mediaUrl: string) {
+  return (
+    getMediaDeletionTombstones().some(
+      (tombstone) => tombstone.mediaUrl === mediaUrl,
+    ) ||
+    getMediaReplacementTombstones().some(
+      (tombstone) => tombstone.currentUrl === mediaUrl,
+    )
+  );
+}
+
 export function markMediaReplacementPending(
   currentUrl: string,
   mediaId: string,

@@ -1,14 +1,12 @@
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
-import { Download, Eye, MoreVertical, Trash2, Upload } from "lucide-react";
+import { Download, Eye, Pencil, Trash2, Upload } from "lucide-react";
 
 import type { CmsProduct, ProductStatus } from "../types/product.types";
 import { resolveMediaReference } from "../../media/data/mediaStore";
 
 interface ProductTableProps {
   products: CmsProduct[];
-
   onDelete: (id: string) => void;
   onPreview: (product: CmsProduct) => void;
   onStatusChange: (product: CmsProduct, status: ProductStatus) => void;
@@ -16,9 +14,7 @@ interface ProductTableProps {
 
 const statusStyles: Record<ProductStatus, string> = {
   published: "bg-green-100 text-green-700",
-
   draft: "bg-gray-100 text-gray-700",
-
   unpublished: "bg-amber-100 text-amber-800",
 };
 
@@ -28,8 +24,6 @@ export default function ProductTable({
   onPreview,
   onStatusChange,
 }: ProductTableProps) {
-  const [openMenu, setOpenMenu] = useState<string | null>(null);
-  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
   if (products.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-gray-200 bg-white p-10 text-center dark:border-zinc-800 dark:bg-zinc-950">
@@ -105,20 +99,22 @@ export default function ProductTable({
 
               <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-zinc-800 dark:text-zinc-500">
                 <span>Updated {product.updatedAt}</span>
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={`/cms/products/${product.id}/edit`}
-                    className="rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
-                  >
-                    Edit
-                  </Link>
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => onPreview(product)}
-                    className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                    className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+                    aria-label={`Preview product: ${product.name}`}
                   >
-                    Preview
+                    <Eye className="h-4 w-4" />
                   </button>
+                  <Link
+                    href={`/cms/products/${product.id}/edit`}
+                    className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-blue-600 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-blue-400"
+                    aria-label={`Edit product: ${product.name}`}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Link>
                 </div>
               </div>
 
@@ -133,16 +129,26 @@ export default function ProductTable({
                         : "published",
                     )
                   }
-                  className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-emerald-700 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-emerald-400"
+                  aria-label={
+                    product.status === "published"
+                      ? `Unpublish product: ${product.name}`
+                      : `Publish product: ${product.name}`
+                  }
                 >
-                  {product.status === "published" ? "Unpublish" : "Publish"}
+                  {product.status === "published" ? (
+                    <Download className="h-4 w-4" />
+                  ) : (
+                    <Upload className="h-4 w-4" />
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => onDelete(product.id)}
-                  className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:text-rose-400 dark:hover:bg-rose-950/30"
+                  className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-rose-600 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-rose-400"
+                  aria-label={`Delete product: ${product.name}`}
                 >
-                  Delete
+                  <Trash2 className="h-4 w-4" />
                 </button>
               </div>
             </article>
@@ -157,25 +163,17 @@ export default function ProductTable({
               <th className="px-4 py-3 text-gray-600 dark:text-zinc-300">
                 Product
               </th>
-
               <th className="px-4 py-3 text-gray-600 dark:text-zinc-300">
                 Category
               </th>
-
-              <th className="px-4 py-3 text-gray-600 dark:text-zinc-300">
-                Short Description
-              </th>
-
               <th className="px-4 py-3 text-gray-600 dark:text-zinc-300">
                 Status
               </th>
-
               <th className="px-4 py-3 text-gray-600 dark:text-zinc-300">
                 Last Updated
               </th>
-
-              <th className="px-4 py-3 text-gray-600 dark:text-zinc-300">
-                Actions
+              <th className="w-[1%] whitespace-nowrap px-4 py-3 text-right text-gray-600 dark:text-zinc-300">
+                Action
               </th>
             </tr>
           </thead>
@@ -214,7 +212,6 @@ export default function ProductTable({
                         <p className="font-medium text-gray-900 dark:text-zinc-100">
                           {product.name}
                         </p>
-
                         <p className="mt-1 max-w-xs truncate text-xs text-gray-500 dark:text-zinc-400">
                           {product.tagline || product.description}
                         </p>
@@ -224,12 +221,6 @@ export default function ProductTable({
 
                   <td className="px-4 py-4 text-gray-700 dark:text-zinc-300">
                     {product.category}
-                  </td>
-
-                  <td className="max-w-xs px-4 py-4 text-gray-600 dark:text-zinc-400">
-                    <p className="truncate">
-                      {product.tagline || product.description}
-                    </p>
                   </td>
 
                   <td className="px-4 py-4">
@@ -245,91 +236,54 @@ export default function ProductTable({
                     {product.updatedAt}
                   </td>
 
-                  <td className="px-4 py-4">
-                    <div className="flex items-center justify-end gap-1">
+                  <td className="w-[1%] whitespace-nowrap px-6 py-4">
+                    <div className="flex justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => onPreview(product)}
+                        className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-800 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100"
+                        aria-label={`Preview product: ${product.name}`}
+                      >
+                        <Eye className="h-4 w-4" />
+                      </button>
                       <Link
                         href={`/cms/products/${product.id}/edit`}
-                        className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900"
+                        className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-blue-600 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-blue-400"
+                        aria-label={`Edit product: ${product.name}`}
                       >
-                        Edit
+                        <Pencil className="h-4 w-4" />
                       </Link>
-
-                      <div className="relative inline-block">
-                        <button
-                          type="button"
-                          aria-label={`More actions for ${product.name}`}
-                          aria-haspopup="menu"
-                          aria-expanded={openMenu === product.id}
-                          onClick={(event) => {
-                            const bounds =
-                              event.currentTarget.getBoundingClientRect();
-                            setMenuPosition({
-                              top: bounds.bottom + 8,
-                              left: Math.max(25, bounds.right - 176),
-                            });
-                            setOpenMenu(
-                              openMenu === product.id ? null : product.id,
-                            );
-                          }}
-                          className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
-                        >
-                          <MoreVertical className="h-5 w-5" />
-                        </button>
-
-                        {openMenu === product.id && (
-                          <div
-                            style={{
-                              top: menuPosition.top,
-                              left: menuPosition.left,
-                            }}
-                            className="fixed z-60 w-44 rounded-lg border border-slate-200 bg-white py-1 text-left shadow-xl dark:border-slate-800 dark:bg-slate-950 dark:shadow-black/40"
-                          >
-                            <button
-                              onClick={() => {
-                                onPreview(product);
-                                setOpenMenu(null);
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-900"
-                            >
-                              <Eye className="h-4 w-4" />
-                              Preview
-                            </button>
-                            {product.status === "published" ? (
-                              <button
-                                onClick={() => {
-                                  onStatusChange(product, "unpublished");
-                                  setOpenMenu(null);
-                                }}
-                                className="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-900"
-                              >
-                                <Download className="h-4 w-4" />
-                                Unpublish
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => {
-                                  onStatusChange(product, "published");
-                                  setOpenMenu(null);
-                                }}
-                                className="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-900"
-                              >
-                                <Upload className="h-4 w-4" />
-                                Publish
-                              </button>
-                            )}
-                            <button
-                              onClick={() => {
-                                onDelete(product.id);
-                                setOpenMenu(null);
-                              }}
-                              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                              Delete
-                            </button>
-                          </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onStatusChange(
+                            product,
+                            product.status === "published"
+                              ? "unpublished"
+                              : "published",
+                          )
+                        }
+                        className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-emerald-700 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-emerald-400"
+                        aria-label={
+                          product.status === "published"
+                            ? `Unpublish product: ${product.name}`
+                            : `Publish product: ${product.name}`
+                        }
+                      >
+                        {product.status === "published" ? (
+                          <Download className="h-4 w-4" />
+                        ) : (
+                          <Upload className="h-4 w-4" />
                         )}
-                      </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(product.id)}
+                        className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-rose-600 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-rose-400"
+                        aria-label={`Delete product: ${product.name}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   </td>
                 </tr>
