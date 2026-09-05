@@ -19,6 +19,7 @@ import {
   Minimize2,
   ChevronRight,
   Search,
+  Building2,
 } from "lucide-react";
 import { GatewayRecord } from "@/services/gateway.service";
 import { BinStatusEnum } from "@/services/bin.service";
@@ -31,7 +32,7 @@ interface GatewayDetailsDrawerProps {
   onToggleStatus: (gateway: GatewayRecord) => void;
   onDelete: (gateway: GatewayRecord) => void;
   onUnassignBin: (gatewayId: string, binId: string) => Promise<void>;
-  canManage?: boolean;
+  canManage?: boolean | ((gateway: GatewayRecord | null) => boolean);
 }
 
 type TabType = "overview" | "bins" | "specs";
@@ -96,8 +97,14 @@ export default function GatewayDetailsDrawer({
   onToggleStatus,
   onDelete,
   onUnassignBin,
-  canManage = true,
+  canManage: canManageProp = true,
 }: GatewayDetailsDrawerProps) {
+  const canManage =
+    typeof canManageProp === "function"
+      ? gateway
+        ? canManageProp(gateway)
+        : false
+      : canManageProp;
   const [copiedEui, setCopiedEui] = useState(false);
   const [unassigningBinId, setUnassigningBinId] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
@@ -454,6 +461,18 @@ export default function GatewayDetailsDrawer({
                     {gateway.locationName || "Unassigned"}
                   </span>
                 </div>
+
+                {gateway.district && (
+                  <div className="flex items-center justify-between text-zinc-600 dark:text-zinc-300">
+                    <div className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300">
+                      <Building2 className="h-3.5 w-3.5 text-zinc-400" />
+                      <span>District Jurisdiction</span>
+                    </div>
+                    <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                      {gateway.district}
+                    </span>
+                  </div>
+                )}
 
                 {gateway.description && (
                   <div className="border-t border-zinc-200/60 dark:border-zinc-800/60 pt-2.5">

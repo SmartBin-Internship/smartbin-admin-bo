@@ -28,6 +28,7 @@ interface GatewayFormModalProps {
     payload: CreateGatewayPayload | UpdateGatewayPayload,
   ) => Promise<void>;
   initialData?: GatewayRecord | null;
+  defaultDistrict?: string;
   submitting: boolean;
   error?: string | null;
 }
@@ -46,6 +47,7 @@ function GatewayFormModalContent({
   onClose,
   onSubmit,
   initialData,
+  defaultDistrict,
   submitting,
   error,
 }: GatewayFormModalProps) {
@@ -53,6 +55,9 @@ function GatewayFormModalContent({
   const [eui, setEui] = useState(initialData?.eui || "");
   const [locationName, setLocationName] = useState(
     initialData?.locationName || "",
+  );
+  const [district, setDistrict] = useState(
+    initialData?.district || defaultDistrict || "",
   );
   const [latitude, setLatitude] = useState<string>(
     initialData?.latitude !== null && initialData?.latitude !== undefined
@@ -98,6 +103,7 @@ function GatewayFormModalContent({
           name: name.trim(),
           eui: eui.trim(),
           locationName: locationName.trim() ? locationName.trim() : null,
+          district: district.trim() ? district.trim() : null,
           latitude: latitude.trim() ? parseFloat(latitude.trim()) : null,
           longitude: longitude.trim() ? parseFloat(longitude.trim()) : null,
           description: description.trim() ? description.trim() : null,
@@ -106,6 +112,7 @@ function GatewayFormModalContent({
           name: name.trim(),
           eui: eui.trim(),
           locationName: locationName.trim() || undefined,
+          district: district.trim() || undefined,
           latitude: latitude.trim() ? parseFloat(latitude.trim()) : undefined,
           longitude: longitude.trim()
             ? parseFloat(longitude.trim())
@@ -258,6 +265,19 @@ function GatewayFormModalContent({
                   placeholder="e.g. Daun Penh Riverside, Phnom Penh, KH"
                   value={locationName}
                   onChange={(e) => setLocationName(e.target.value)}
+                  className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  District / Municipality
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Daun Penh, Chamkar Mon, Toul Kork"
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
                   className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
                 />
               </div>

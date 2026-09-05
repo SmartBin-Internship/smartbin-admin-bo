@@ -1,9 +1,10 @@
 import { authenticatedFetch } from "./api";
 import { fetchBinByIdApi, BinStatusEnum } from "./bin.service";
 import { recomputeOperationalStatus } from "@/features/bins/binUtils";
+import { isMatchingDistrict } from "@/utils/district.utils";
 
 export type AlertSeverity = "CRITICAL" | "WARNING" | "INFO";
-export type AlertStatus = "NEW" | "ACK" | "RESOLVED";
+export type AlertStatus = "NEW" | "ACK" | "RESOLVED" | "ACTIVE" | "UNRESOLVED";
 export type AlertSourceType =
   "GATEWAY" | "SMARTBIN" | "SERVER" | "DATABASE" | "INTEGRATION" | "NETWORK";
 
@@ -52,6 +53,7 @@ export interface AlertItem {
   latitude?: number | null;
   longitude?: number | null;
   locationName?: string | null;
+  district?: string | null;
   telemetrySnapshot?: AlertTelemetrySnapshot | null;
   resolutionNotes?: string | null;
   ownerName?: string | null;
@@ -67,13 +69,22 @@ export interface AlertStats {
   totalActive: number;
   acknowledgedCount: number;
   resolvedCount: number;
+  newCount?: number;
 }
+
+export type AlertTimeRangePreset =
+  "24h" | "7d" | "30d" | "90d" | "1y" | "custom" | "all";
 
 export interface AlertFilterParams {
   search?: string;
   severity?: AlertSeverity | "all";
   status?: AlertStatus | "all";
   sourceType?: AlertSourceType | "all";
+  timeRange?: AlertTimeRangePreset;
+  startDate?: string;
+  endDate?: string;
+  hideResolvedCritical?: boolean;
+  district?: string;
 }
 
 export interface CreateAlertPayload {
@@ -885,12 +896,14 @@ export function normalizeStatus(
   status: unknown,
   isResolved?: boolean,
   id?: string,
+  isAcknowledged?: boolean,
 ): AlertStatus {
   if (isResolved === true) return "RESOLVED";
+  if (isAcknowledged === true) return "ACK";
   if (typeof status === "string") {
     const st = status.toUpperCase();
     if (st === "RESOLVED") return "RESOLVED";
-    if (st === "ACK") return "ACK";
+    if (st === "ACK" || st === "ACKNOWLEDGED") return "ACK";
     if (st === "NEW") {
       if (id) {
         const ackMap = getLocalAcknowledgedMap();
@@ -968,7 +981,12 @@ export function normalizeAlertItem(raw: any): AlertItem {
   const localAck = !isResolved ? ackMap[id] : null;
 
   const severity = normalizeSeverity(raw.severity, raw.type);
-  const status: AlertStatus = normalizeStatus(raw.status, isResolved, id);
+  const status: AlertStatus = normalizeStatus(
+    raw.status,
+    isResolved,
+    id,
+    Boolean(raw.isAcknowledged ?? raw.is_acknowledged),
+  );
   const sourceType = normalizeSourceType(raw.sourceType, raw.bin);
 
   const bin = raw.bin;
@@ -1005,10 +1023,21 @@ export function normalizeAlertItem(raw: any): AlertItem {
     raw.message ||
     "Real-time operational alert triggered by telemetry anomaly or threshold crossing.";
 
+  const rawTriggered =
+    raw.createdAt ||
+    raw.triggeredAt ||
+    (raw as Record<string, unknown>).triggered_at;
   const createdAt =
-    raw.createdAt || raw.triggeredAt || new Date().toISOString();
+    typeof rawTriggered === "string" && rawTriggered
+      ? rawTriggered
+      : new Date().toISOString();
   const timestamp =
-    raw.timestamp || formatRelativeTime(raw.triggeredAt || raw.createdAt);
+    raw.timestamp ||
+    formatRelativeTime(
+      typeof rawTriggered === "string" && rawTriggered
+        ? rawTriggered
+        : raw.createdAt,
+    );
 
   const locationName =
     raw.locationName ||
@@ -1060,6 +1089,7 @@ export function normalizeAlertItem(raw: any): AlertItem {
     latitude,
     longitude,
     locationName,
+    district: raw.district || raw.bin?.district || bin?.district || null,
     telemetrySnapshot:
       raw.telemetrySnapshot ||
       (bin?.status
@@ -1097,11 +1127,88 @@ export function normalizeAlertItem(raw: any): AlertItem {
   };
 }
 
+export function isAlertWithinTimeRange(
+  alert: AlertItem,
+  timeRange?: AlertTimeRangePreset,
+  customStart?: string,
+  customEnd?: string,
+): boolean {
+  if (!timeRange || timeRange === "all") return true;
+
+  const rawDate =
+    alert.status === "RESOLVED" && alert.resolvedAt
+      ? alert.resolvedAt
+      : alert.createdAt || alert.timestamp;
+  if (!rawDate) return true;
+
+  const alertTime = new Date(rawDate).getTime();
+  if (isNaN(alertTime)) return true;
+
+  const now = Date.now();
+
+  if (timeRange === "24h") {
+    return alertTime >= now - 24 * 60 * 60 * 1000;
+  }
+  if (timeRange === "7d") {
+    return alertTime >= now - 7 * 24 * 60 * 60 * 1000;
+  }
+  if (timeRange === "30d") {
+    return alertTime >= now - 30 * 24 * 60 * 60 * 1000;
+  }
+  if (timeRange === "90d") {
+    return alertTime >= now - 90 * 24 * 60 * 60 * 1000;
+  }
+  if (timeRange === "1y") {
+    return alertTime >= now - 365 * 24 * 60 * 60 * 1000;
+  }
+  if (timeRange === "custom") {
+    if (customStart) {
+      const start = new Date(customStart);
+      start.setHours(0, 0, 0, 0);
+      if (!isNaN(start.getTime()) && alertTime < start.getTime()) {
+        return false;
+      }
+    }
+    if (customEnd) {
+      const end = new Date(customEnd);
+      end.setHours(23, 59, 59, 999);
+      if (!isNaN(end.getTime()) && alertTime > end.getTime()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  return true;
+}
+
 export function applyClientFilter(
   items: AlertItem[],
   filters?: AlertFilterParams,
 ): AlertItem[] {
   let result = [...items];
+
+  // In the resolved view, always show resolved alerts. In other views, suppress resolved critical alerts.
+  if (filters?.hideResolvedCritical && filters?.status !== "RESOLVED") {
+    result = result.filter(
+      (a) =>
+        !(
+          String(a.severity).toUpperCase() === "CRITICAL" &&
+          String(a.status).toUpperCase() === "RESOLVED"
+        ),
+    );
+  }
+
+  if (filters?.timeRange && filters.timeRange !== "all") {
+    result = result.filter((a) =>
+      isAlertWithinTimeRange(
+        a,
+        filters.timeRange,
+        filters.startDate,
+        filters.endDate,
+      ),
+    );
+  }
 
   if (filters?.severity && filters.severity !== "all") {
     const filterSev = String(filters.severity).toUpperCase();
@@ -1112,9 +1219,13 @@ export function applyClientFilter(
 
   if (filters?.status && filters.status !== "all") {
     const filterStatus = String(filters.status).toUpperCase();
-    result = result.filter(
-      (a) => String(a.status).toUpperCase() === filterStatus,
-    );
+    if (filterStatus === "ACTIVE" || filterStatus === "UNRESOLVED") {
+      result = result.filter((a) => a.status !== "RESOLVED");
+    } else {
+      result = result.filter(
+        (a) => String(a.status).toUpperCase() === filterStatus,
+      );
+    }
   }
 
   if (filters?.sourceType && filters.sourceType !== "all") {
@@ -1122,6 +1233,27 @@ export function applyClientFilter(
     result = result.filter(
       (a) => String(a.sourceType).toUpperCase() === filterSource,
     );
+  }
+
+  if (
+    filters?.district &&
+    filters.district.trim() !== "" &&
+    filters.district.toLowerCase() !== "all"
+  ) {
+    const userDist = filters.district.trim().toLowerCase();
+    result = result.filter((a) => {
+      if (a.district) {
+        return isMatchingDistrict(filters.district, a.district);
+      }
+      const loc = (a.locationName || "").toLowerCase();
+      const src = (a.source || "").toLowerCase();
+      const sub = (a.subSource || "").toLowerCase();
+      return (
+        loc.includes(userDist) ||
+        src.includes(userDist) ||
+        sub.includes(userDist)
+      );
+    });
   }
 
   if (filters?.search && filters.search.trim() !== "") {
@@ -1212,8 +1344,9 @@ export function calculateAlertStats(alerts?: AlertItem[]): AlertStats {
       ? inMemoryAlerts
       : [];
   const normalized = sourceAlerts.map(normalizeAlertItem);
+  // Active unacknowledged critical emergencies requiring immediate triage
   const activeCritical = normalized.filter(
-    (a) => a.severity === "CRITICAL" && a.status !== "RESOLVED",
+    (a) => a.severity === "CRITICAL" && a.status === "NEW",
   ).length;
   const activeWarnings = normalized.filter(
     (a) => a.severity === "WARNING" && a.status !== "RESOLVED",
@@ -1221,6 +1354,7 @@ export function calculateAlertStats(alerts?: AlertItem[]): AlertStats {
   const infoMessages = normalized.filter(
     (a) => a.severity === "INFO" && a.status !== "RESOLVED",
   ).length;
+  const newCount = normalized.filter((a) => a.status === "NEW").length;
   const acknowledgedCount = normalized.filter((a) => a.status === "ACK").length;
   const resolvedList = normalized.filter((a) => a.status === "RESOLVED");
   const resolvedCount = resolvedList.length;
@@ -1258,6 +1392,7 @@ export function calculateAlertStats(alerts?: AlertItem[]): AlertStats {
     totalActive,
     acknowledgedCount,
     resolvedCount,
+    newCount,
   };
 }
 
@@ -1291,12 +1426,18 @@ export async function extractErrorMessage(
   return `${fallbackMessage} (Status ${res.status})`;
 }
 
-export async function fetchAlertStatsApi(): Promise<AlertStats> {
+export async function fetchAlertStatsApi(
+  district?: string,
+): Promise<AlertStats> {
   if (isFixtureModeEnabled()) {
     return calculateAlertStats(inMemoryAlerts);
   }
 
-  const res = await authenticatedFetch("/alerts/stats");
+  const url =
+    district && district !== "all"
+      ? `/alerts/stats?district=${encodeURIComponent(district)}`
+      : "/alerts/stats";
+  const res = await authenticatedFetch(url);
   if (!res.ok) {
     const errorMsg = await extractErrorMessage(
       res,
@@ -1329,6 +1470,7 @@ export async function fetchAlertStatsApi(): Promise<AlertStats> {
     const resolvedCount = raw.resolvedAlerts ?? 0;
     const totalActive =
       raw.unresolvedAlerts ?? activeCritical + activeWarnings + infoMessages;
+    const ackCount = raw.acknowledgedAlerts ?? raw.acknowledgedCount ?? 0;
     return {
       activeCritical,
       activeWarnings,
@@ -1336,20 +1478,25 @@ export async function fetchAlertStatsApi(): Promise<AlertStats> {
       avgResolutionHours:
         typeof raw.avgResolutionHours === "number" ? raw.avgResolutionHours : 0,
       totalActive,
-      acknowledgedCount: 0,
+      acknowledgedCount: ackCount,
       resolvedCount,
+      newCount: raw.newCount ?? Math.max(0, totalActive - ackCount),
     };
   }
 
+  const totalActive = raw.totalActive ?? raw.unresolvedAlerts ?? 0;
+  const acknowledgedCount =
+    raw.acknowledgedAlerts ?? raw.acknowledgedCount ?? 0;
   return {
     activeCritical: raw.activeCritical ?? 0,
     activeWarnings: raw.activeWarnings ?? 0,
     infoMessages: raw.infoMessages ?? raw.info ?? 0,
     avgResolutionHours:
       typeof raw.avgResolutionHours === "number" ? raw.avgResolutionHours : 0,
-    totalActive: raw.totalActive ?? 0,
-    acknowledgedCount: raw.acknowledgedCount ?? 0,
-    resolvedCount: raw.resolvedCount ?? 0,
+    totalActive,
+    acknowledgedCount,
+    resolvedCount: raw.resolvedAlerts ?? raw.resolvedCount ?? 0,
+    newCount: raw.newCount ?? Math.max(0, totalActive - acknowledgedCount),
   };
 }
 
@@ -1402,16 +1549,27 @@ export async function fetchAlertsApi(
   if (filters?.severity && filters.severity !== "all") {
     const sev = String(filters.severity).toLowerCase();
     if (sev === "critical") params.append("severity", "critical");
-    else if (sev === "warning" || sev === "high")
-      params.append("severity", "high");
+    else if (sev === "warning" || sev === "medium")
+      params.append("severity", "medium");
     else if (sev === "info" || sev === "low") params.append("severity", "low");
+    else params.append("severity", sev);
   }
   if (filters?.status && filters.status !== "all") {
-    if (String(filters.status).toUpperCase() === "RESOLVED") {
+    const st = String(filters.status).toLowerCase();
+    if (st === "resolved") {
       params.append("status", "resolved");
+    } else if (st === "new") {
+      params.append("status", "new");
+    } else if (st === "ack" || st === "acknowledged") {
+      params.append("status", "acknowledged");
     } else {
-      params.append("status", "unresolved");
+      params.append("status", "active");
     }
+  }
+  if (filters?.startDate) params.append("startDate", filters.startDate);
+  if (filters?.endDate) params.append("endDate", filters.endDate);
+  if (filters?.district && filters.district !== "all") {
+    params.append("district", filters.district);
   }
 
   const queryString = params.toString() ? `?${params.toString()}` : "";
@@ -1623,6 +1781,7 @@ export async function resolveAlertApi(
       status: "RESOLVED",
       resolutionNotes,
       resolvedAt: new Date().toISOString(),
+      isUnderMaintenance: false,
     };
 
     if (index !== -1) {
@@ -1652,8 +1811,21 @@ export async function resolveAlertApi(
   // Clear local acknowledgment state on successful resolution
   removeLocalAcknowledged(id);
 
+  // If this alert placed a smart bin under maintenance, automatically restore its operational status
+  if (existingAlert?.isUnderMaintenance && existingAlert.binId) {
+    try {
+      await toggleAlertMaintenanceApi(id, false, existingAlert);
+    } catch (err) {
+      console.warn("Auto-clearing maintenance mode on alert resolution:", err);
+    }
+  }
+
   const json = await res.json();
-  return normalizeAlertItem(json.data ?? json);
+  const normalized = normalizeAlertItem(json.data ?? json);
+  return {
+    ...normalized,
+    isUnderMaintenance: false,
+  };
 }
 
 export async function assignTechnicianApi(

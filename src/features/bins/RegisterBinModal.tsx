@@ -3,6 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- The batch API error shape is not typed yet. */
 
 import React, { useState, useEffect, useRef } from "react";
+import dynamic from "next/dynamic";
 import {
   X,
   Loader2,
@@ -16,6 +17,11 @@ import {
   Wand2,
   Boxes,
   Building2,
+  Compass,
+  ChevronDown,
+  ChevronUp,
+  Edit3,
+  Sparkles,
 } from "lucide-react";
 import {
   CreateBinPayload,
@@ -25,6 +31,20 @@ import {
 } from "@/services/bin.service";
 import { OwnerRecord } from "@/services/owner.service";
 import OwnerSelectCombobox from "./OwnerSelectCombobox";
+import type { PinnedLocationDetails } from "@/components/map/LocationPickerMap";
+
+const LocationPickerMap = dynamic(
+  () => import("@/components/map/LocationPickerMap"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[200px] w-full items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
+        <Loader2 className="h-4 w-4 animate-spin text-blue-500 mr-2" />
+        Loading interactive map...
+      </div>
+    ),
+  },
+);
 
 interface RegisterBinModalProps {
   isOpen: boolean;
@@ -78,7 +98,31 @@ function RegisterBinModalContent({
   const [localError, setLocalError] = useState<string | null>(null);
   const wasOpenRef = useRef(false);
 
+  // Structured Location Placement states
+  const [zone, setZone] = useState("");
+  const [building, setBuilding] = useState("");
+  const [floor, setFloor] = useState("");
+  const [landmark, setLandmark] = useState("");
+  const [isManualLocation, setIsManualLocation] = useState(false);
+  const [showLiveMap, setShowLiveMap] = useState(true);
+  const [pinnedDetails, setPinnedDetails] =
+    useState<PinnedLocationDetails | null>(null);
+
   const euiRegex = /^[0-9A-Fa-f]{16}$/;
+
+  // Apply reverse-geocoded location data to inputs
+  const handleApplyPinnedAddress = (details: PinnedLocationDetails) => {
+    if (details.district) {
+      setZone(details.district);
+    } else if (details.city) {
+      setZone(details.city);
+    }
+    if (details.landmarkName) {
+      setLandmark(details.landmarkName);
+    } else if (details.street) {
+      setLandmark(details.street);
+    }
+  };
 
   // Reset state when modal opens
   useEffect(() => {
@@ -95,10 +139,37 @@ function RegisterBinModalContent({
           deviceEui: createFormData.deviceEui || "",
         },
       ]);
+      setZone("");
+      setBuilding("");
+      setFloor("");
+      setLandmark("");
+      setIsManualLocation(false);
+      setShowLiveMap(true);
+      setPinnedDetails(null);
     }
 
     wasOpenRef.current = isOpen;
   }, [isOpen, createFormData.name, createFormData.deviceEui]);
+
+  // Synchronize structured location with createFormData.locationName
+  useEffect(() => {
+    if (isManualLocation) return;
+    const parts: string[] = [];
+    if (zone.trim()) parts.push(zone.trim());
+
+    const bldParts: string[] = [];
+    if (building.trim()) bldParts.push(building.trim());
+    if (floor.trim()) bldParts.push(floor.trim());
+    if (bldParts.length > 0) parts.push(bldParts.join(" - "));
+
+    if (landmark.trim()) parts.push(`(${landmark.trim()})`);
+
+    const composed = parts.join(" • ");
+    setCreateFormData((prev) => ({
+      ...prev,
+      locationName: composed,
+    }));
+  }, [zone, building, floor, landmark, isManualLocation, setCreateFormData]);
 
   if (!isOpen) return null;
 
@@ -296,7 +367,7 @@ function RegisterBinModalContent({
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/65 p-3 sm:p-4 backdrop-blur-xs animate-in fade-in duration-200">
       {/* Modal Card with constrained max-height and fixed layout */}
-      <div className="relative flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl border border-zinc-200/90 bg-white shadow-2xl transition-all dark:border-zinc-800 dark:bg-zinc-950 overflow-hidden">
+      <div className="relative flex max-h-[90vh] w-full max-w-xl md:max-w-2xl flex-col rounded-2xl border border-zinc-200/90 bg-white shadow-2xl transition-all dark:border-zinc-800 dark:bg-zinc-950 overflow-hidden">
         {/* Compact Modal Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-4 py-3 dark:border-zinc-800/80">
           <div className="flex items-center gap-2.5">
@@ -603,29 +674,341 @@ function RegisterBinModalContent({
               )}
             </div>
 
-            {/* SECTION 3: LOCATION & PLACEMENT */}
-            <div className="rounded-xl border border-zinc-100 bg-zinc-50/60 p-3 dark:border-zinc-800/60 dark:bg-zinc-900/40 space-y-1.5">
-              <div className="flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
-                  Location & Placement
-                </h4>
+            {/* SECTION 3: LOCATION & PHYSICAL PLACEMENT */}
+            <div className="rounded-xl border border-zinc-100 bg-zinc-50/60 p-3 dark:border-zinc-800/60 dark:bg-zinc-900/40 space-y-2.5">
+              <div className="flex items-center justify-between border-b border-zinc-200/50 pb-2 dark:border-zinc-800/60">
+                <div className="flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <h4 className="text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                    Location & Physical Placement
+                  </h4>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {/* Status Badge of coordinates */}
+                  {createFormData.latitude && createFormData.longitude ? (
+                    <span className="flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:bg-emerald-950/50 dark:text-emerald-300">
+                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                      Pinned ({createFormData.latitude.toFixed(4)},{" "}
+                      {createFormData.longitude.toFixed(4)})
+                    </span>
+                  ) : (
+                    <span className="rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-medium text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400">
+                      No coordinates
+                    </span>
+                  )}
+
+                  {/* Toggle Map Button */}
+                  <button
+                    type="button"
+                    onClick={() => setShowLiveMap((prev) => !prev)}
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 transition-colors"
+                  >
+                    <Compass className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                    <span>{showLiveMap ? "Hide Map" : "Live Map"}</span>
+                    {showLiveMap ? (
+                      <ChevronUp className="h-2.5 w-2.5 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="h-2.5 w-2.5 text-zinc-400" />
+                    )}
+                  </button>
+                </div>
               </div>
 
-              <div>
-                <input
-                  type="text"
-                  placeholder="Zone or Building (e.g. Building A - 2nd Floor)"
-                  value={createFormData.locationName || ""}
-                  onChange={(e) =>
-                    setCreateFormData((prev) => ({
-                      ...prev,
-                      locationName: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 placeholder:text-zinc-400 outline-none transition-all focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
-                />
-              </div>
+              {/* Structured Tier Inputs (Campus, Building, Floor, Landmark) */}
+              {!isManualLocation ? (
+                <div className="space-y-2">
+                  {/* Pinned Address Banner if pin placed */}
+                  {pinnedDetails?.fullAddress && (
+                    <div className="flex items-center justify-between gap-1.5 rounded-lg bg-emerald-50/80 p-2 border border-emerald-200/80 text-xs dark:bg-emerald-950/40 dark:border-emerald-900/60 animate-in fade-in duration-150">
+                      <div className="flex items-start gap-1.5 min-w-0 mr-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <span className="text-[9px] uppercase font-bold tracking-wider text-emerald-700 dark:text-emerald-300 block">
+                            Address from Map Pin:
+                          </span>
+                          <p className="text-xs font-semibold text-emerald-950 dark:text-emerald-100 truncate">
+                            {pinnedDetails.fullAddress}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyPinnedAddress(pinnedDetails)}
+                        className="shrink-0 inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-2xs hover:bg-emerald-700 transition-colors"
+                        title="Copy pinned district and landmark into input fields"
+                      >
+                        <Sparkles className="h-2.5 w-2.5" />
+                        <span>Apply to Inputs</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {/* Zone / Campus / District */}
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                          Zone / Campus / District
+                        </label>
+                        {pinnedDetails?.district &&
+                          zone !== pinnedDetails.district && (
+                            <button
+                              type="button"
+                              onClick={() => setZone(pinnedDetails.district!)}
+                              className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 transition-colors"
+                              title="Click to fill zone with pinned district"
+                            >
+                              <Sparkles className="h-2.5 w-2.5" />
+                              <span>Use: {pinnedDetails.district}</span>
+                            </button>
+                          )}
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="e.g. Toul Kork, Daun Penh Campus"
+                        value={zone}
+                        onChange={(e) => setZone(e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                      />
+                    </div>
+
+                    {/* Building / Block */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        Building / Block / Hall
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Building A, Science Wing"
+                        value={building}
+                        onChange={(e) => setBuilding(e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                      />
+                    </div>
+
+                    {/* Floor / Level */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        Floor / Level
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. 2nd Floor (L2), Ground Floor"
+                        value={floor}
+                        onChange={(e) => setFloor(e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                      />
+                    </div>
+
+                    {/* Landmark / Micro-Spot */}
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                          Specific Landmark / Hint
+                        </label>
+                        {(pinnedDetails?.landmarkName ||
+                          pinnedDetails?.street) &&
+                          landmark !==
+                            (pinnedDetails.landmarkName ||
+                              pinnedDetails.street) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLandmark(
+                                  pinnedDetails.landmarkName ||
+                                    pinnedDetails.street!,
+                                )
+                              }
+                              className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 truncate max-w-[160px] transition-colors"
+                              title="Click to fill landmark with pinned street or place"
+                            >
+                              <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                              <span className="truncate">
+                                Use:{" "}
+                                {pinnedDetails.landmarkName ||
+                                  pinnedDetails.street}
+                              </span>
+                            </button>
+                          )}
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="e.g. Beside Elevator B, West Restroom"
+                        value={landmark}
+                        onChange={(e) => setLandmark(e.target.value)}
+                        className="mt-0.5 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Formatted Preview Bar & Manual Mode Toggle */}
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-white p-2 border border-zinc-200/80 dark:bg-zinc-900 dark:border-zinc-800">
+                    <div className="flex-1 min-w-0">
+                      <span className="block text-[9px] uppercase font-bold tracking-wider text-zinc-400">
+                        Standardized Location Preview:
+                      </span>
+                      <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                        {createFormData.locationName ? (
+                          createFormData.locationName
+                        ) : (
+                          <span className="italic text-zinc-400">
+                            (Fill fields above or pin map to see standardized
+                            label)
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsManualLocation(true)}
+                      className="shrink-0 inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[10px] font-semibold text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/50 transition-colors"
+                      title="Switch to single free-text input"
+                    >
+                      <Edit3 className="h-3 w-3" />
+                      <span>Custom Text</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* Raw manual text mode */
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                      Custom Location String
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setIsManualLocation(false)}
+                      className="text-[10px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                    >
+                      Use Structured Fields
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="e.g. Building A - 2nd Floor, Room 204"
+                    value={createFormData.locationName || ""}
+                    onChange={(e) =>
+                      setCreateFormData((prev) => ({
+                        ...prev,
+                        locationName: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
+                  />
+                </div>
+              )}
+
+              {/* Live Interactive Map */}
+              {showLiveMap && (
+                <div className="space-y-2 pt-1 border-t border-zinc-200/50 dark:border-zinc-800/60 animate-in fade-in duration-200">
+                  <LocationPickerMap
+                    latitude={createFormData.latitude}
+                    longitude={createFormData.longitude}
+                    onChange={(details) => {
+                      setPinnedDetails(details);
+                      setCreateFormData((prev) => ({
+                        ...prev,
+                        latitude: details.latitude,
+                        longitude: details.longitude,
+                      }));
+                      // Auto-fill Zone if currently empty
+                      if (!zone.trim() && (details.district || details.city)) {
+                        setZone(details.district || details.city || "");
+                      }
+                      // Auto-fill Landmark if currently empty
+                      if (
+                        !landmark.trim() &&
+                        (details.landmarkName || details.street)
+                      ) {
+                        setLandmark(
+                          details.landmarkName || details.street || "",
+                        );
+                      }
+                    }}
+                    onApplyAddress={handleApplyPinnedAddress}
+                    onClear={() => {
+                      setPinnedDetails(null);
+                      setCreateFormData((prev) => ({
+                        ...prev,
+                        latitude: undefined,
+                        longitude: undefined,
+                      }));
+                    }}
+                    height="195px"
+                  />
+
+                  {/* Manual Coordinates Overrides */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                          Latitude
+                        </label>
+                        <span className="text-[9px] text-zinc-400 font-mono">
+                          DD
+                        </span>
+                      </div>
+                      <input
+                        type="number"
+                        step="any"
+                        placeholder="11.556400"
+                        value={
+                          createFormData.latitude !== undefined &&
+                          createFormData.latitude !== null
+                            ? createFormData.latitude
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const val =
+                            e.target.value === ""
+                              ? undefined
+                              : parseFloat(e.target.value);
+                          setCreateFormData((prev) => ({
+                            ...prev,
+                            latitude: val,
+                          }));
+                        }}
+                        className="mt-0.5 w-full rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-mono text-zinc-900 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                          Longitude
+                        </label>
+                        <span className="text-[9px] text-zinc-400 font-mono">
+                          DD
+                        </span>
+                      </div>
+                      <input
+                        type="number"
+                        step="any"
+                        placeholder="104.928200"
+                        value={
+                          createFormData.longitude !== undefined &&
+                          createFormData.longitude !== null
+                            ? createFormData.longitude
+                            : ""
+                        }
+                        onChange={(e) => {
+                          const val =
+                            e.target.value === ""
+                              ? undefined
+                              : parseFloat(e.target.value);
+                          setCreateFormData((prev) => ({
+                            ...prev,
+                            longitude: val,
+                          }));
+                        }}
+                        className="mt-0.5 w-full rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs font-mono text-zinc-900 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* SECTION 4: CALIBRATION & THRESHOLDS */}

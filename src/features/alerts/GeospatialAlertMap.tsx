@@ -91,7 +91,7 @@ export default function GeospatialAlertMap({
   // Group stats by severity using full geocoded alert pool
   const totalGeoCount = geoAlertsForCounts.length;
   const criticalCount = geoAlertsForCounts.filter(
-    (a) => a.severity === "CRITICAL",
+    (a) => a.severity === "CRITICAL" && a.status === "NEW",
   ).length;
   const warningCount = geoAlertsForCounts.filter(
     (a) => a.severity === "WARNING",
@@ -127,15 +127,16 @@ export default function GeospatialAlertMap({
     markersLayerRef.current = markersGroup;
 
     // Responsive size watcher to maintain pixel-perfect sizing
-    const resizeObserver = new ResizeObserver(() => {
-      map.invalidateSize();
-    });
-    if (mapContainerRef.current) {
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && mapContainerRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        map.invalidateSize();
+      });
       resizeObserver.observe(mapContainerRef.current);
     }
 
     return () => {
-      resizeObserver.disconnect();
+      resizeObserver?.disconnect();
       map.remove();
       mapInstanceRef.current = null;
       markersLayerRef.current = null;
@@ -154,10 +155,18 @@ export default function GeospatialAlertMap({
         return;
       }
 
-      const isCritical = alert.severity === "CRITICAL";
-      const isWarning = alert.severity === "WARNING";
-      const color = isCritical ? "#ef4444" : isWarning ? "#f59e0b" : "#3b82f6";
-      const iconSize = isCritical ? 28 : 22;
+      const isCritical =
+        alert.severity === "CRITICAL" && alert.status === "NEW";
+      const isAck = alert.status === "ACK";
+      const isWarning = alert.severity === "WARNING" && alert.status === "NEW";
+      const color = isCritical
+        ? "#ef4444"
+        : isAck
+          ? "#3b82f6"
+          : isWarning
+            ? "#f59e0b"
+            : "#10b981";
+      const iconSize = isCritical ? 28 : isAck ? 22 : 20;
 
       const markerHtml = `
         <div style="
@@ -168,15 +177,19 @@ export default function GeospatialAlertMap({
           width: ${iconSize}px;
           height: ${iconSize}px;
         ">
-          <span style="
+          ${
+            isCritical
+              ? `<span style="
             position: absolute;
             width: 100%;
             height: 100%;
             border-radius: 50%;
             background-color: ${color};
             opacity: 0.5;
-            animation: ping ${isCritical ? "1.2s" : "2s"} cubic-bezier(0, 0, 0.2, 1) infinite;
-          "></span>
+            animation: ping 1.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+          "></span>`
+              : ""
+          }
           <span style="
             position: relative;
             width: ${isCritical ? "14px" : "12px"};
@@ -184,7 +197,7 @@ export default function GeospatialAlertMap({
             border-radius: 50%;
             background-color: ${color};
             border: 2px solid white;
-            box-shadow: 0 0 10px ${color};
+            box-shadow: 0 0 ${isCritical ? "10px" : "4px"} ${color};
           "></span>
         </div>
       `;

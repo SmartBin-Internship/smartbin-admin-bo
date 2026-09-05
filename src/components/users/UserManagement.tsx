@@ -48,8 +48,16 @@ import {
   updateCollectorApi,
   deleteCollectorApi,
 } from "../../services/collector.service";
+import {
+  fetchUsersApi,
+  createUserApi,
+  updateUserApi,
+  deleteUserApi,
+  toggleUserStatusApi,
+} from "../../services/user.service";
+import { getStoredUser, canManageUsers } from "../../services/auth.service";
 
-export type UserRole = "owner" | "collector";
+export type UserRole = "owner" | "collector" | "sub_admin";
 export type TabKey = "all" | UserRole;
 
 export type UserRecord = {
@@ -359,6 +367,12 @@ const roleMeta: Record<
   UserRole,
   { label: string; className: string; icon: typeof UserIcon }
 > = {
+  sub_admin: {
+    label: "Sub-Admin",
+    className:
+      "bg-violet-50 text-violet-700 border border-violet-200 dark:bg-violet-950/40 dark:text-violet-300 dark:border-violet-800/50",
+    icon: ShieldAlert,
+  },
   owner: {
     label: "Owner",
     className:
@@ -389,6 +403,9 @@ interface UserManagementProps {
 export default function UserManagement({
   defaultTab = "all",
 }: UserManagementProps) {
+  const currentUser = getStoredUser();
+  const canAccess = !currentUser || canManageUsers(currentUser.role);
+
   const [records, setRecords] = useState<UserRecord[]>([]);
   const [activeTab, setActiveTab] = useState<TabKey>(defaultTab);
   const [searchTerm, setSearchTerm] = useState("");
@@ -462,6 +479,10 @@ export default function UserManagement({
 
   // Sync data with backend API
   const loadData = useCallback(async () => {
+    if (!canAccess) {
+      setLoading(false);
+      return;
+    }
     try {
       setLoading(true);
 
@@ -469,9 +490,10 @@ export default function UserManagement({
       const results = await Promise.allSettled([
         fetchOwnersApi(),
         fetchCollectorsApi(),
+        fetchUsersApi(),
       ]);
 
-      const [ownersResult, collectorsResult] = results;
+      const [ownersResult, collectorsResult, usersResult] = results;
       const failedRoles: string[] = [];
       let nextRecords: UserRecord[] = [];
 
@@ -496,7 +518,6 @@ export default function UserManagement({
         nextRecords = nextRecords.concat(mappedOwners);
       } else {
         failedRoles.push("Owners");
-        // Preserve previously loaded owners so the table doesn't falsely show 0
         setRecords((prev) => {
           nextRecords = nextRecords.concat(
             prev.filter((r) => r.role === "owner"),
@@ -526,7 +547,6 @@ export default function UserManagement({
         nextRecords = nextRecords.concat(mappedCollectors);
       } else {
         failedRoles.push("Collectors");
-        // Preserve previously loaded collectors
         setRecords((prev) => {
           nextRecords = nextRecords.concat(
             prev.filter((r) => r.role === "collector"),
@@ -535,7 +555,41 @@ export default function UserManagement({
         });
       }
 
-      // 3. Commit state and notify if any API failed
+      // 3. Handle Sub-Admins
+      if (usersResult.status === "fulfilled") {
+        const usersData = Array.isArray(usersResult.value)
+          ? usersResult.value
+          : (usersResult.value as any)?.data || [];
+
+        const subAdminsData = usersData.filter((u: any) => {
+          const r = String(u.role).toLowerCase();
+          return r === "sub_admin" || r === "sub-admin";
+        });
+
+        const mappedSubAdmins: UserRecord[] = subAdminsData.map((s: any) => ({
+          id: s.id,
+          name: s.name,
+          email: s.email,
+          phone: s.phone || "",
+          role: "sub_admin",
+          status: s.isActive ? "Active" : "Suspended",
+          location: s.district || s.location || "",
+          createdAt: s.createdAt
+            ? new Date(s.createdAt).toISOString().split("T")[0]
+            : new Date().toISOString().split("T")[0],
+        }));
+        nextRecords = nextRecords.concat(mappedSubAdmins);
+      } else {
+        failedRoles.push("Sub-Admins");
+        setRecords((prev) => {
+          nextRecords = nextRecords.concat(
+            prev.filter((r) => r.role === "sub_admin"),
+          );
+          return prev;
+        });
+      }
+
+      // 4. Commit state and notify if any API failed
       setRecords(nextRecords);
 
       if (failedRoles.length > 0) {
@@ -549,79 +603,19 @@ export default function UserManagement({
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [showToast, canAccess]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    Promise.allSettled([fetchOwnersApi(), fetchCollectorsApi()]).then(
-      ([ownersResult, collectorsResult]) => {
-        if (cancelled) return;
-
-        let nextRecords: UserRecord[] = [];
-        const failedRoles: string[] = [];
-
-        if (ownersResult.status === "fulfilled") {
-          const ownersData = Array.isArray(ownersResult.value)
-            ? ownersResult.value
-            : (ownersResult.value as any)?.data || [];
-
-          const mappedOwners: UserRecord[] = ownersData.map((o: any) => ({
-            id: o.id,
-            name: o.name,
-            email: o.email,
-            phone: o.phone || "",
-            role: "owner",
-            status: o.isActive ? "Active" : "Suspended",
-            location: o.location || "",
-            createdAt: o.createdAt
-              ? new Date(o.createdAt).toISOString().split("T")[0]
-              : new Date().toISOString().split("T")[0],
-          }));
-          nextRecords = nextRecords.concat(mappedOwners);
-        } else {
-          failedRoles.push("Owners");
-        }
-
-        if (collectorsResult.status === "fulfilled") {
-          const collectorsData = Array.isArray(collectorsResult.value)
-            ? collectorsResult.value
-            : (collectorsResult.value as any)?.data || [];
-
-          const mappedCollectors: UserRecord[] = collectorsData.map(
-            (c: any) => ({
-              id: c.id,
-              name: c.name,
-              email: c.email,
-              phone: c.phone || "",
-              role: "collector",
-              status: c.isActive ? "Active" : "Suspended",
-              location: c.location || "",
-              createdAt: c.createdAt
-                ? new Date(c.createdAt).toISOString().split("T")[0]
-                : new Date().toISOString().split("T")[0],
-            }),
-          );
-          nextRecords = nextRecords.concat(mappedCollectors);
-        } else {
-          failedRoles.push("Collectors");
-        }
-
-        setRecords(nextRecords);
-        setLoading(false);
-
-        if (failedRoles.length > 0) {
-          showToast(
-            `Warning: Failed to sync ${failedRoles.join(" and ")}. Displaying cached data.`,
-          );
-        }
-      },
-    );
-
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) {
+        loadData();
+      }
+    });
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [showToast]);
+  }, [loadData]);
 
   // Sync tab if defaultTab changes externally without effect setState
   const [prevDefaultTab, setPrevDefaultTab] = useState(defaultTab);
@@ -701,6 +695,12 @@ export default function UserManagement({
       // 2. Send request
       if (createRole === "owner") {
         await createOwnerApi(payload);
+      } else if (createRole === "sub_admin") {
+        await createUserApi({
+          ...payload,
+          role: "sub_admin" as any,
+          district: payload.location,
+        });
       } else {
         await createCollectorApi(payload);
       }
@@ -779,6 +779,15 @@ export default function UserManagement({
         if (selectedRecord.status !== editFormData.status) {
           await toggleOwnerStatusApi(selectedRecord.id, isActiveBool);
         }
+      } else if (selectedRecord.role === "sub_admin") {
+        await updateUserApi(selectedRecord.id, {
+          name: editFormData.name.trim(),
+          email: editFormData.email.trim(),
+          phone: editFormData.phone.trim() || null,
+          location: editFormData.location.trim() || null,
+          district: editFormData.location.trim() || null,
+          isActive: isActiveBool,
+        });
       } else {
         payload.isActive = isActiveBool;
         await updateCollectorApi(selectedRecord.id, payload);
@@ -806,6 +815,8 @@ export default function UserManagement({
     try {
       if (record.role === "owner") {
         await toggleOwnerStatusApi(record.id, newIsActive);
+      } else if (record.role === "sub_admin") {
+        await toggleUserStatusApi(record.id, newIsActive);
       } else {
         await updateCollectorApi(record.id, { isActive: newIsActive });
       }
@@ -831,6 +842,8 @@ export default function UserManagement({
     try {
       if (selectedRecord.role === "owner") {
         await deleteOwnerApi(selectedRecord.id);
+      } else if (selectedRecord.role === "sub_admin") {
+        await deleteUserApi(selectedRecord.id);
       } else {
         await deleteCollectorApi(selectedRecord.id);
       }
@@ -897,11 +910,12 @@ export default function UserManagement({
       );
 
       const results = await Promise.allSettled(
-        recordsToDelete.map((r) =>
-          r.role === "owner"
-            ? deleteOwnerApi(r.id).then(() => r.id)
-            : deleteCollectorApi(r.id).then(() => r.id),
-        ),
+        recordsToDelete.map((r) => {
+          if (r.role === "owner") return deleteOwnerApi(r.id).then(() => r.id);
+          if (r.role === "sub_admin")
+            return deleteUserApi(r.id).then(() => r.id);
+          return deleteCollectorApi(r.id).then(() => r.id);
+        }),
       );
 
       const succeededIds: string[] = [];
@@ -1001,6 +1015,7 @@ export default function UserManagement({
 
   const counts = {
     total: records.length,
+    subAdmins: records.filter((r) => r.role === "sub_admin").length,
     owners: records.filter((r) => r.role === "owner").length,
     collectors: records.filter((r) => r.role === "collector").length,
   };
@@ -1014,6 +1029,23 @@ export default function UserManagement({
     exportToPDF(filteredAndSortedRecords, counts, activeTab);
     showToast(`Exported ${filteredAndSortedRecords.length} records to PDF`);
   };
+
+  if (!canAccess) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center p-6 text-center">
+        <div className="rounded-full bg-rose-100 p-4 dark:bg-rose-950/40">
+          <ShieldAlert className="h-10 w-10 text-rose-600 dark:text-rose-400" />
+        </div>
+        <h2 className="mt-4 text-xl font-bold text-zinc-900 dark:text-zinc-100">
+          Access Denied
+        </h2>
+        <p className="mt-2 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
+          User Management is restricted to system administrators. Sub-Admin
+          accounts do not have permission to view or manage platform users.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 p-6">
@@ -1070,8 +1102,8 @@ export default function UserManagement({
         </div>
       </div>
 
-      {/* Metric Cards Grid (3 Cards matching reference image) */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {/* Metric Cards Grid (4 Cards) */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
           <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
             Total Accounts
@@ -1082,6 +1114,20 @@ export default function UserManagement({
             </span>
             <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
               Active
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
+          <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
+            Sub-Admins
+          </p>
+          <div className="mt-2 flex items-baseline justify-between">
+            <span className="text-3xl font-bold text-zinc-900 dark:text-zinc-50">
+              {counts.subAdmins}
+            </span>
+            <span className="inline-flex items-center rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
+              {Math.round((counts.subAdmins / (counts.total || 1)) * 100)}%
             </span>
           </div>
         </div>
@@ -1133,6 +1179,16 @@ export default function UserManagement({
                 }`}
               >
                 View all
+              </button>
+              <button
+                onClick={() => setActiveTab("sub_admin")}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
+                  activeTab === "sub_admin"
+                    ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50"
+                    : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/60"
+                }`}
+              >
+                Sub-Admins
               </button>
               <button
                 onClick={() => setActiveTab("owner")}
@@ -1610,36 +1666,38 @@ export default function UserManagement({
                 <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
                   Account Role
                 </label>
-                <div className="grid grid-cols-2 gap-3">
-                  {(["owner", "collector"] as UserRole[]).map((r) => {
-                    const isSelected = createRole === r;
-                    const meta = roleMeta[r];
-                    const Icon = meta.icon;
-                    return (
-                      <button
-                        key={r}
-                        type="button"
-                        onClick={() => {
-                          setCreateRole(r);
-                          setCreateFormData((prev) => ({
-                            ...prev,
-                            location:
-                              r === "collector"
-                                ? COLLECTOR_LOCATIONS[0]
-                                : OWNER_LOCATIONS[0],
-                          }));
-                        }}
-                        className={`flex items-center justify-center gap-2 rounded-xl border p-3.5 text-xs font-semibold transition-all ${
-                          isSelected
-                            ? "border-blue-600 bg-blue-50/80 text-blue-700 shadow-sm dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300"
-                            : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                        }`}
-                      >
-                        <Icon className="h-4 w-4" />
-                        <span>{meta.label}</span>
-                      </button>
-                    );
-                  })}
+                <div className="grid grid-cols-3 gap-3">
+                  {(["sub_admin", "owner", "collector"] as UserRole[]).map(
+                    (r) => {
+                      const isSelected = createRole === r;
+                      const meta = roleMeta[r];
+                      const Icon = meta.icon;
+                      return (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => {
+                            setCreateRole(r);
+                            setCreateFormData((prev) => ({
+                              ...prev,
+                              location:
+                                r === "collector"
+                                  ? COLLECTOR_LOCATIONS[0]
+                                  : OWNER_LOCATIONS[0],
+                            }));
+                          }}
+                          className={`flex items-center justify-center gap-2 rounded-xl border p-3.5 text-xs font-semibold transition-all ${
+                            isSelected
+                              ? "border-blue-600 bg-blue-50/80 text-blue-700 shadow-sm dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300"
+                              : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                          <span>{meta.label}</span>
+                        </button>
+                      );
+                    },
+                  )}
                 </div>
               </div>
 

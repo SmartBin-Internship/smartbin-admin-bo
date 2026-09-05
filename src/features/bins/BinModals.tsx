@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import dynamic from "next/dynamic";
 import {
   X,
   Loader2,
@@ -10,6 +11,7 @@ import {
   UserCheck,
   Copy,
   Check,
+  MapPin,
 } from "lucide-react";
 import {
   SmartBinRecord,
@@ -22,7 +24,21 @@ import {
 import { OwnerRecord } from "@/services/owner.service";
 import { formatRelativeTime, getStatusBadgeStyle } from "./binUtils";
 import RegisterBinModal from "./RegisterBinModal";
+import EditBinModal from "./EditBinModal";
 import OwnerSelectCombobox from "./OwnerSelectCombobox";
+
+const BinLocationPreviewMap = dynamic(
+  () => import("@/components/map/BinLocationPreviewMap"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[180px] w-full items-center justify-center rounded-xl border border-zinc-200 bg-zinc-100 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
+        <Loader2 className="h-4 w-4 animate-spin text-blue-500 mr-2" />
+        Loading location map...
+      </div>
+    ),
+  },
+);
 
 interface BinModalsProps {
   // Modal Visibility
@@ -141,150 +157,27 @@ export default function BinModals({
       {/* ------------------------------------------------------------------ */}
       {/* 2. EDIT BIN CONFIGURATION MODAL */}
       {/* ------------------------------------------------------------------ */}
-      {isEditOpen && selectedBin && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-4 dark:border-zinc-800/80">
-              <div>
-                <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-                  Edit Bin Configuration
-                </h3>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500 dark:text-zinc-400 font-mono mt-0.5">
-                  <span className="flex items-center gap-1">
-                    EUI:{" "}
-                    <strong className="text-zinc-700 dark:text-zinc-300">
-                      {selectedBin.deviceEui}
-                    </strong>
-                  </span>
-                  <span>•</span>
-                  <span className="flex items-center gap-1">
-                    ID:{" "}
-                    <strong className="text-zinc-700 dark:text-zinc-300">
-                      {selectedBin.id}
-                    </strong>
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onCloseEdit}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {formError && (
-              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
-                {formError}
-              </div>
-            )}
-
-            <form onSubmit={onEditSubmit} className="mt-4 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Bin Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editFormData.name || ""}
-                    onChange={(e) =>
-                      setEditFormData((prev) => ({
-                        ...prev,
-                        name: e.target.value,
-                      }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-900 outline-none transition-all focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Location Name
-                  </label>
-                  <input
-                    type="text"
-                    value={editFormData.locationName || ""}
-                    onChange={(e) =>
-                      setEditFormData((prev) => ({
-                        ...prev,
-                        locationName: e.target.value,
-                      }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-900 outline-none transition-all focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Bin Depth (cm)
-                  </label>
-                  <input
-                    type="number"
-                    value={editFormData.binDepthCm || 100}
-                    onChange={(e) =>
-                      setEditFormData((prev) => ({
-                        ...prev,
-                        binDepthCm: Number(e.target.value),
-                      }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-900 outline-none transition-all focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                    Warning Threshold (%)
-                  </label>
-                  <input
-                    type="number"
-                    value={editFormData.warningThreshold || 80}
-                    onChange={(e) =>
-                      setEditFormData((prev) => ({
-                        ...prev,
-                        warningThreshold: Number(e.target.value),
-                      }))
-                    }
-                    className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-900 outline-none transition-all focus:border-blue-600 focus:ring-1 focus:ring-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-blue-400 dark:focus:ring-blue-400"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800/80">
-                <button
-                  type="button"
-                  onClick={onCloseEdit}
-                  className="rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-md hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {submitting && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  )}
-                  <span>Save Changes</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <EditBinModal
+        isOpen={isEditOpen}
+        onClose={onCloseEdit}
+        selectedBin={selectedBin}
+        editFormData={editFormData}
+        setEditFormData={setEditFormData}
+        onSubmit={onEditSubmit}
+        submitting={submitting}
+        formError={formError}
+      />
 
       {/* ------------------------------------------------------------------ */}
       {/* 3. VIEW BIN DETAILS MODAL */}
       {/* ------------------------------------------------------------------ */}
       {isViewOpen && selectedBin && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
-            <div className="flex items-center justify-between border-b border-zinc-100 pb-4 dark:border-zinc-800/80">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-3 sm:p-4 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="relative flex max-h-[90vh] w-full max-w-lg md:max-w-xl flex-col rounded-2xl border border-zinc-200 bg-white shadow-2xl transition-all dark:border-zinc-800 dark:bg-zinc-950 overflow-hidden">
+            {/* Modal Header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-zinc-100 px-4 py-3 dark:border-zinc-800/80">
               <div>
-                <h3 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
+                <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
                   {selectedBin.name}
                 </h3>
                 <div className="flex items-center gap-1.5 text-xs font-mono text-zinc-500 dark:text-zinc-400 mt-0.5">
@@ -308,17 +201,19 @@ export default function BinModals({
               <button
                 type="button"
                 onClick={onCloseView}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200 transition-colors"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-4 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-zinc-100 bg-zinc-50 p-3 dark:border-zinc-800/60 dark:bg-zinc-900">
+            {/* Scrollable Modal Body */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 text-xs">
+              {/* Top Status & Fill Level Cards */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl border border-zinc-100 bg-zinc-50 p-2.5 dark:border-zinc-800/60 dark:bg-zinc-900">
                   <span className="text-[10px] font-semibold uppercase text-zinc-400">
-                    Status
+                    Telemetry Status
                   </span>
                   <div className="mt-1">
                     <span
@@ -337,11 +232,11 @@ export default function BinModals({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-zinc-100 bg-zinc-50 p-3 dark:border-zinc-800/60 dark:bg-zinc-900">
+                <div className="rounded-xl border border-zinc-100 bg-zinc-50 p-2.5 dark:border-zinc-800/60 dark:bg-zinc-900">
                   <span className="text-[10px] font-semibold uppercase text-zinc-400">
                     Fill Level
                   </span>
-                  <p className="mt-1 text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                  <p className="mt-1 text-base font-bold text-zinc-900 dark:text-zinc-100">
                     {selectedBin.status?.fillLevelPct != null
                       ? `${selectedBin.status.fillLevelPct}%`
                       : "N/A"}
@@ -349,8 +244,64 @@ export default function BinModals({
                 </div>
               </div>
 
-              <div className="space-y-2 rounded-xl border border-zinc-100 bg-zinc-50 p-4 dark:border-zinc-800/60 dark:bg-zinc-900">
+              {/* Physical Location Map & Pin Section */}
+              <div className="rounded-xl border border-zinc-100 bg-zinc-50/70 p-3 dark:border-zinc-800/60 dark:bg-zinc-900/60 space-y-2">
                 <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                      Physical Placement & Map Location
+                    </span>
+                  </div>
+                  {selectedBin.latitude && selectedBin.longitude ? (
+                    <span className="font-mono text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-2 py-0.5 rounded-md">
+                      {Number(selectedBin.latitude).toFixed(4)},{" "}
+                      {Number(selectedBin.longitude).toFixed(4)}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-zinc-400">
+                      No coordinates
+                    </span>
+                  )}
+                </div>
+
+                {/* Location String Display */}
+                <div className="rounded-lg bg-white p-2 border border-zinc-200/80 dark:bg-zinc-900 dark:border-zinc-800">
+                  <span className="text-[9px] uppercase font-bold text-zinc-400 block">
+                    Assigned Location:
+                  </span>
+                  <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                    {selectedBin.locationName || "Unassigned Location"}
+                  </p>
+                </div>
+
+                {/* Interactive Map Pin or Empty State */}
+                {selectedBin.latitude && selectedBin.longitude ? (
+                  <BinLocationPreviewMap
+                    latitude={Number(selectedBin.latitude)}
+                    longitude={Number(selectedBin.longitude)}
+                    binName={selectedBin.name}
+                    locationName={selectedBin.locationName}
+                    fillLevelPct={selectedBin.status?.fillLevelPct}
+                    height="175px"
+                  />
+                ) : (
+                  <div className="rounded-lg border border-dashed border-zinc-200 bg-white p-3 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+                    <MapPin className="h-4 w-4 mx-auto mb-1 text-zinc-400 opacity-60" />
+                    <p className="font-medium text-zinc-700 dark:text-zinc-300">
+                      No GPS coordinates mapped for this bin.
+                    </p>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      You can drop a pin by choosing <strong>Edit</strong> in
+                      the Actions Menu.
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Hardware & Association Specifications Card */}
+              <div className="space-y-1.5 rounded-xl border border-zinc-100 bg-zinc-50/70 p-3 dark:border-zinc-800/60 dark:bg-zinc-900/60">
+                <div className="flex items-center justify-between py-0.5">
                   <span className="text-zinc-500 dark:text-zinc-400">
                     Bin ID:
                   </span>
@@ -372,17 +323,10 @@ export default function BinModals({
                     </button>
                   </div>
                 </div>
-                <div className="flex items-center justify-between">
+
+                <div className="flex items-center justify-between py-0.5">
                   <span className="text-zinc-500 dark:text-zinc-400">
-                    Location:
-                  </span>
-                  <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                    {selectedBin.locationName || "Unassigned"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-zinc-500 dark:text-zinc-400">
-                    Gateway:
+                    Associated Gateway:
                   </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                     {selectedBin.gateway ? (
@@ -406,7 +350,8 @@ export default function BinModals({
                     )}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
+
+                <div className="flex items-center justify-between py-0.5">
                   <span className="text-zinc-500 dark:text-zinc-400">
                     B2B Owner:
                   </span>
@@ -414,7 +359,8 @@ export default function BinModals({
                     {selectedBin.owner?.name || "Unassigned"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
+
+                <div className="flex items-center justify-between py-0.5">
                   <span className="text-zinc-500 dark:text-zinc-400">
                     Battery Telemetry:
                   </span>
@@ -424,7 +370,8 @@ export default function BinModals({
                       : "N/A (No telemetry)"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
+
+                <div className="flex items-center justify-between py-0.5">
                   <span className="text-zinc-500 dark:text-zinc-400">
                     Bin Depth:
                   </span>
@@ -432,7 +379,8 @@ export default function BinModals({
                     {selectedBin.binDepthCm} cm
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
+
+                <div className="flex items-center justify-between py-0.5">
                   <span className="text-zinc-500 dark:text-zinc-400">
                     Thresholds:
                   </span>
@@ -441,9 +389,10 @@ export default function BinModals({
                     {selectedBin.criticalThreshold}%
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
+
+                <div className="flex items-center justify-between py-0.5">
                   <span className="text-zinc-500 dark:text-zinc-400">
-                    Last Telemetry Ping:
+                    Last Ping:
                   </span>
                   <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                     {formatRelativeTime(selectedBin.status?.recordedAt)}
@@ -452,11 +401,12 @@ export default function BinModals({
               </div>
             </div>
 
-            <div className="mt-6 flex justify-end">
+            {/* Modal Footer */}
+            <div className="flex shrink-0 justify-end border-t border-zinc-100 bg-zinc-50/70 px-4 py-2.5 dark:border-zinc-800/80 dark:bg-zinc-900/40">
               <button
                 type="button"
                 onClick={onCloseView}
-                className="rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
+                className="rounded-xl bg-zinc-900 px-4 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200 transition-colors"
               >
                 Close
               </button>

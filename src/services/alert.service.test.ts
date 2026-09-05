@@ -142,6 +142,44 @@ describe("alert.service", () => {
       expect(stats.resolvedCount).toBe(0);
       expect(stats.totalActive).toBe(1);
     });
+
+    it("should drop activeCritical and newCount to 0 when a critical alert is acknowledged", () => {
+      const criticalNew: AlertItem[] = [
+        {
+          id: "alert-crit-1",
+          severity: "CRITICAL",
+          sourceType: "SMARTBIN",
+          source: "Bin-Unit-2",
+          subSource: "DEV-1",
+          title: "Maintenance Requested",
+          description: "Owner requested maintenance",
+          timestamp: "Just now",
+          createdAt: new Date().toISOString(),
+          status: "NEW",
+        },
+      ];
+
+      const beforeAckStats = calculateAlertStats(criticalNew);
+      expect(beforeAckStats.activeCritical).toBe(1);
+      expect(beforeAckStats.newCount).toBe(1);
+      expect(beforeAckStats.acknowledgedCount).toBe(0);
+
+      // Operator acknowledges the critical incident
+      const criticalAck: AlertItem[] = [
+        {
+          ...criticalNew[0],
+          status: "ACK",
+          acknowledgedAt: new Date().toISOString(),
+          acknowledgedBy: "admin@smartbin.com",
+        },
+      ];
+
+      const afterAckStats = calculateAlertStats(criticalAck);
+      // activeCritical drops to 0 ("showing back to no critical status")
+      expect(afterAckStats.activeCritical).toBe(0);
+      expect(afterAckStats.newCount).toBe(0);
+      expect(afterAckStats.acknowledgedCount).toBe(1);
+    });
   });
 
   describe("API requests and empty/error handling", () => {
@@ -710,7 +748,7 @@ describe("alert.service", () => {
     });
   });
 
-  describe("applyClientFilter", () => {
+  describe("applyClientFilter and time range filtering", () => {
     it("should filter alerts by severity, status, and search query", () => {
       const mockAlerts: AlertItem[] = [
         {
@@ -750,6 +788,370 @@ describe("alert.service", () => {
       });
       expect(filteredBySearch).toHaveLength(1);
       expect(filteredBySearch[0].id).toBe("alert-1");
+
+      // Verify ACTIVE status filter (returns NEW and ACK, excludes RESOLVED)
+      const testAlertsWithStatus: AlertItem[] = [
+        {
+          id: "warn-new",
+          severity: "WARNING",
+          sourceType: "SMARTBIN",
+          source: "Bin 1",
+          subSource: "DEV-1",
+          title: "Warning 1",
+          description: "Desc",
+          timestamp: "now",
+          createdAt: new Date().toISOString(),
+          status: "NEW",
+        },
+        {
+          id: "warn-ack",
+          severity: "WARNING",
+          sourceType: "SMARTBIN",
+          source: "Bin 2",
+          subSource: "DEV-2",
+          title: "Warning 2",
+          description: "Desc",
+          timestamp: "now",
+          createdAt: new Date().toISOString(),
+          status: "ACK",
+        },
+        {
+          id: "warn-resolved",
+          severity: "WARNING",
+          sourceType: "SMARTBIN",
+          source: "Bin 3",
+          subSource: "DEV-3",
+          title: "Warning 3",
+          description: "Desc",
+          timestamp: "now",
+          createdAt: new Date().toISOString(),
+          status: "RESOLVED",
+        },
+        {
+          id: "crit-new",
+          severity: "CRITICAL",
+          sourceType: "SMARTBIN",
+          source: "Bin 4",
+          subSource: "DEV-4",
+          title: "Crit 1",
+          description: "Desc",
+          timestamp: "now",
+          createdAt: new Date().toISOString(),
+          status: "NEW",
+        },
+      ];
+
+      const activeWarnings = applyClientFilter(testAlertsWithStatus, {
+        severity: "WARNING",
+        status: "ACTIVE",
+      });
+      expect(activeWarnings).toHaveLength(2);
+      expect(activeWarnings.map((a) => a.id)).toEqual(["warn-new", "warn-ack"]);
+    });
+
+    it("should exclude resolved critical alerts when hideResolvedCritical is enabled", () => {
+      const mixedAlerts: AlertItem[] = [
+        {
+          id: "crit-active",
+          severity: "CRITICAL",
+          sourceType: "SMARTBIN",
+          source: "Bin 1",
+          subSource: "DEV-1",
+          title: "Active Critical",
+          description: "Desc",
+          timestamp: "now",
+          createdAt: new Date().toISOString(),
+          status: "NEW",
+        },
+        {
+          id: "crit-resolved",
+          severity: "CRITICAL",
+          sourceType: "SMARTBIN",
+          source: "Bin 2",
+          subSource: "DEV-2",
+          title: "Resolved Critical",
+          description: "Desc",
+          timestamp: "now",
+          createdAt: new Date().toISOString(),
+          status: "RESOLVED",
+        },
+        {
+          id: "warn-resolved",
+          severity: "WARNING",
+          sourceType: "SMARTBIN",
+          source: "Bin 3",
+          subSource: "DEV-3",
+          title: "Resolved Warning",
+          description: "Desc",
+          timestamp: "now",
+          createdAt: new Date().toISOString(),
+          status: "RESOLVED",
+        },
+      ];
+
+      const withFilter = applyClientFilter(mixedAlerts, {
+        hideResolvedCritical: true,
+      });
+      expect(withFilter.map((a) => a.id)).toEqual([
+        "crit-active",
+        "warn-resolved",
+      ]);
+
+      const resolvedView = applyClientFilter(mixedAlerts, {
+        status: "RESOLVED",
+        hideResolvedCritical: true,
+      });
+      expect(resolvedView.map((a) => a.id)).toEqual([
+        "crit-resolved",
+        "warn-resolved",
+      ]);
+    });
+
+    it("should accurately filter alerts by district for Sub-Administrators", () => {
+      const mockAlerts: AlertItem[] = [
+        {
+          id: "alert-daun-penh",
+          severity: "CRITICAL",
+          sourceType: "SMARTBIN",
+          source: "Bin 1",
+          subSource: "DEV-1",
+          locationName: "Central Market, Khan Daun Penh",
+          title: "Full Bin in Daun Penh",
+          description: "Bin is at 98%",
+          timestamp: "now",
+          createdAt: new Date().toISOString(),
+          status: "NEW",
+        },
+        {
+          id: "alert-sen-sok",
+          severity: "WARNING",
+          sourceType: "SMARTBIN",
+          source: "Bin 2",
+          subSource: "DEV-2",
+          locationName: "Building A, Khan Sen Sok",
+          title: "Warning in Sen Sok",
+          description: "Sensor reading low",
+          timestamp: "now",
+          createdAt: new Date().toISOString(),
+          status: "NEW",
+        },
+      ];
+
+      const daunPenhOnly = applyClientFilter(mockAlerts, {
+        district: "Daun Penh",
+      });
+      expect(daunPenhOnly.map((a) => a.id)).toEqual(["alert-daun-penh"]);
+
+      const senSokOnly = applyClientFilter(mockAlerts, {
+        district: "Sen Sok",
+      });
+      expect(senSokOnly.map((a) => a.id)).toEqual(["alert-sen-sok"]);
+    });
+
+    it("should accurately filter alerts by time range presets (24h, 7d, 30d, 90d, 1y)", () => {
+      const now = Date.now();
+      const mockAlerts: AlertItem[] = [
+        {
+          id: "alert-recent-2h",
+          severity: "CRITICAL",
+          sourceType: "SMARTBIN",
+          source: "Bin 1",
+          subSource: "DEV-1",
+          title: "Recent Alert (2h ago)",
+          description: "Triggered 2 hours ago",
+          timestamp: "2 hours ago",
+          createdAt: new Date(now - 2 * 60 * 60 * 1000).toISOString(),
+          status: "NEW",
+        },
+        {
+          id: "alert-mid-3d",
+          severity: "WARNING",
+          sourceType: "SMARTBIN",
+          source: "Bin 2",
+          subSource: "DEV-2",
+          title: "Mid-week Alert (3d ago)",
+          description: "Triggered 3 days ago",
+          timestamp: "3 days ago",
+          createdAt: new Date(now - 3 * 24 * 60 * 60 * 1000).toISOString(),
+          status: "NEW",
+        },
+        {
+          id: "alert-month-15d",
+          severity: "INFO",
+          sourceType: "GATEWAY",
+          source: "GW 1",
+          subSource: "GW-1",
+          title: "Month Alert (15d ago)",
+          description: "Triggered 15 days ago",
+          timestamp: "15 days ago",
+          createdAt: new Date(now - 15 * 24 * 60 * 60 * 1000).toISOString(),
+          status: "ACK",
+        },
+        {
+          id: "alert-quarter-60d",
+          severity: "WARNING",
+          sourceType: "SERVER",
+          source: "Server 1",
+          subSource: "SRV-1",
+          title: "Quarter Alert (60d ago)",
+          description: "Triggered 60 days ago",
+          timestamp: "60 days ago",
+          createdAt: new Date(now - 60 * 24 * 60 * 60 * 1000).toISOString(),
+          status: "RESOLVED",
+        },
+        {
+          id: "alert-year-200d",
+          severity: "CRITICAL",
+          sourceType: "DATABASE",
+          source: "DB 1",
+          subSource: "DB-1",
+          title: "Old Alert (200d ago)",
+          description: "Triggered 200 days ago",
+          timestamp: "200 days ago",
+          createdAt: new Date(now - 200 * 24 * 60 * 60 * 1000).toISOString(),
+          status: "RESOLVED",
+        },
+        {
+          id: "alert-ancient-500d",
+          severity: "INFO",
+          sourceType: "NETWORK",
+          source: "Net 1",
+          subSource: "NET-1",
+          title: "Ancient Alert (500d ago)",
+          description: "Triggered 500 days ago",
+          timestamp: "500 days ago",
+          createdAt: new Date(now - 500 * 24 * 60 * 60 * 1000).toISOString(),
+          status: "RESOLVED",
+        },
+      ];
+
+      // 24H: only alert-recent-2h
+      const res24h = applyClientFilter(mockAlerts, { timeRange: "24h" });
+      expect(res24h.map((a) => a.id)).toEqual(["alert-recent-2h"]);
+
+      // 7D: alert-recent-2h + alert-mid-3d
+      const res7d = applyClientFilter(mockAlerts, { timeRange: "7d" });
+      expect(res7d.map((a) => a.id)).toEqual([
+        "alert-recent-2h",
+        "alert-mid-3d",
+      ]);
+
+      // 30D: 2h, 3d, 15d
+      const res30d = applyClientFilter(mockAlerts, { timeRange: "30d" });
+      expect(res30d.map((a) => a.id)).toEqual([
+        "alert-recent-2h",
+        "alert-mid-3d",
+        "alert-month-15d",
+      ]);
+
+      // 90D: 2h, 3d, 15d, 60d
+      const res90d = applyClientFilter(mockAlerts, { timeRange: "90d" });
+      expect(res90d.map((a) => a.id)).toEqual([
+        "alert-recent-2h",
+        "alert-mid-3d",
+        "alert-month-15d",
+        "alert-quarter-60d",
+      ]);
+
+      // 1Y: 2h, 3d, 15d, 60d, 200d (excludes 500d)
+      const res1y = applyClientFilter(mockAlerts, { timeRange: "1y" });
+      expect(res1y.map((a) => a.id)).toEqual([
+        "alert-recent-2h",
+        "alert-mid-3d",
+        "alert-month-15d",
+        "alert-quarter-60d",
+        "alert-year-200d",
+      ]);
+
+      // all: all 6 alerts
+      const resAll = applyClientFilter(mockAlerts, { timeRange: "all" });
+      expect(resAll).toHaveLength(6);
+    });
+
+    it("should accurately filter alerts by custom date range", () => {
+      const mockAlerts: AlertItem[] = [
+        {
+          id: "alert-aug-10",
+          severity: "CRITICAL",
+          sourceType: "SMARTBIN",
+          source: "Bin 1",
+          subSource: "DEV-1",
+          title: "Aug 10 Alert",
+          description: "Aug 10 event",
+          timestamp: "Aug 10",
+          createdAt: "2026-08-10T14:30:00.000Z",
+          status: "NEW",
+        },
+        {
+          id: "alert-aug-20",
+          severity: "WARNING",
+          sourceType: "SMARTBIN",
+          source: "Bin 2",
+          subSource: "DEV-2",
+          title: "Aug 20 Alert",
+          description: "Aug 20 event",
+          timestamp: "Aug 20",
+          createdAt: "2026-08-20T08:00:00.000Z",
+          status: "ACK",
+        },
+        {
+          id: "alert-sep-05",
+          severity: "INFO",
+          sourceType: "GATEWAY",
+          source: "GW 1",
+          subSource: "GW-1",
+          title: "Sep 05 Alert",
+          description: "Sep 05 event",
+          timestamp: "Sep 05",
+          createdAt: "2026-09-05T12:00:00.000Z",
+          status: "RESOLVED",
+        },
+      ];
+
+      // Custom range: 2026-08-01 to 2026-08-25 -> should include Aug 10 and Aug 20
+      const resCustom = applyClientFilter(mockAlerts, {
+        timeRange: "custom",
+        startDate: "2026-08-01",
+        endDate: "2026-08-25",
+      });
+      expect(resCustom.map((a) => a.id)).toEqual([
+        "alert-aug-10",
+        "alert-aug-20",
+      ]);
+
+      // Custom range: 2026-09-01 onwards
+      const resCustomStartOnly = applyClientFilter(mockAlerts, {
+        timeRange: "custom",
+        startDate: "2026-09-01",
+      });
+      expect(resCustomStartOnly.map((a) => a.id)).toEqual(["alert-sep-05"]);
+
+      // Custom range: up to 2026-08-15
+      const resCustomEndOnly = applyClientFilter(mockAlerts, {
+        timeRange: "custom",
+        endDate: "2026-08-15",
+      });
+      expect(resCustomEndOnly.map((a) => a.id)).toEqual(["alert-aug-10"]);
+    });
+
+    it("should handle alerts with missing or invalid timestamps gracefully", () => {
+      const mockAlerts: AlertItem[] = [
+        {
+          id: "alert-no-date",
+          severity: "CRITICAL",
+          sourceType: "SMARTBIN",
+          source: "Bin 1",
+          subSource: "DEV-1",
+          title: "No Date Alert",
+          description: "No date event",
+          timestamp: "unknown",
+          createdAt: "",
+          status: "NEW",
+        },
+      ];
+
+      const res = applyClientFilter(mockAlerts, { timeRange: "24h" });
+      expect(res).toHaveLength(1);
     });
   });
 

@@ -13,6 +13,7 @@ import {
   Radio,
   Router,
   Server,
+  ShieldCheck,
   Timer,
   TriangleAlert,
   Users,
@@ -23,8 +24,12 @@ import {
 } from "lucide-react";
 
 import dynamic from "next/dynamic";
-import { useRouter } from "next/navigation";
-import { AUTH_TOKEN_STORAGE_KEY } from "../../services/auth.service";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  AUTH_TOKEN_STORAGE_KEY,
+  getStoredUser,
+  isSubAdminRole,
+} from "../../services/auth.service";
 import {
   fetchDashboardStats,
   fetchMapBins,
@@ -37,6 +42,10 @@ import {
   DashboardActivity,
   DashboardAnalytics,
 } from "../../services/dashboard.service";
+import {
+  fetchGatewaysApi,
+  GatewayRecord,
+} from "../../services/gateway.service";
 import AdminAnalyticsCharts from "../../components/dashboard/AdminAnalyticsCharts";
 import GlobalFilterControls, {
   DateRangeOption,
@@ -74,7 +83,7 @@ const services = [
   },
 ];
 
-const quickActions = [
+const allQuickActions = [
   {
     title: "Create Owner",
     description: "Register a new platform owner",
@@ -137,6 +146,9 @@ function isWithinDateRange(
 
 export default function DashboardPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const targetBinId =
+    searchParams.get("binId") || searchParams.get("locateBin");
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [statsError, setStatsError] = useState(false);
   const [bins, setBins] = useState<MapBin[]>([]);
@@ -147,10 +159,29 @@ export default function DashboardPage() {
   const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const [currentUser] = useState(() => getStoredUser());
+  const isSubAdmin = isSubAdminRole(currentUser?.role);
+  const userDistrict = isSubAdmin ? currentUser?.district?.trim() || "" : "";
+
+  const quickActions = useMemo(() => {
+    if (isSubAdmin) {
+      return allQuickActions.filter((a) => a.link !== "/users");
+    }
+    return allQuickActions;
+  }, [isSubAdmin]);
+
   // Global Filter States
   const [dateRange, setDateRange] = useState<DateRangeOption>("7d");
-  const [selectedRegion, setSelectedRegion] = useState<string>("all");
+  const [selectedDistrict, setSelectedDistrict] = useState<string>(
+    userDistrict || "all",
+  );
+  const [selectedGateway, setSelectedGateway] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [gateways, setGateways] = useState<GatewayRecord[]>([]);
+
+  // Sub-Admin is strictly scoped to their assigned district jurisdiction
+  const effectiveDistrict =
+    userDistrict || (selectedDistrict !== "all" ? selectedDistrict : undefined);
 
   useEffect(() => {
     const token =
@@ -171,14 +202,23 @@ export default function DashboardPage() {
         setBinsError(false);
         setAlertsError(false);
 
-        const [statsRes, mapRes, alertsRes, activitiesRes, analyticsRes] =
-          await Promise.allSettled([
-            fetchDashboardStats(),
-            fetchMapBins(),
-            fetchDashboardAlerts(),
-            fetchDashboardActivities(),
-            fetchDashboardAnalytics(dateRange),
-          ]);
+        const [
+          statsRes,
+          mapRes,
+          alertsRes,
+          activitiesRes,
+          analyticsRes,
+          gatewaysRes,
+        ] = await Promise.allSettled([
+          fetchDashboardStats(effectiveDistrict),
+          fetchMapBins(effectiveDistrict),
+          fetchDashboardAlerts(effectiveDistrict),
+          fetchDashboardActivities(effectiveDistrict),
+          fetchDashboardAnalytics(dateRange, effectiveDistrict),
+          fetchGatewaysApi(
+            effectiveDistrict ? { district: effectiveDistrict } : undefined,
+          ),
+        ]);
 
         if (statsRes.status === "fulfilled") {
           setStats(statsRes.value);
@@ -205,6 +245,10 @@ export default function DashboardPage() {
         if (analyticsRes.status === "fulfilled") {
           setAnalytics(analyticsRes.value);
         }
+
+        if (gatewaysRes.status === "fulfilled") {
+          setGateways(gatewaysRes.value);
+        }
       } catch (err) {
         console.error("Error loading dashboard data:", err);
       } finally {
@@ -213,41 +257,96 @@ export default function DashboardPage() {
     }
 
     loadData();
-  }, [router, dateRange]); // ✅ Re-run effect when dateRange changes
+  }, [router, dateRange, effectiveDistrict]);
 
-  // Filter bins according to selected date range, region & search query
+  // Filter bins according to selected district, gateway & search query.
+  // Physical hardware assets remain visible on the status map according to their live status.
   const filteredBins = useMemo(() => {
     return bins.filter((b) => {
-      // Date range filter
-      if (!isWithinDateRange(b.recordedAt, dateRange)) return false;
+      // District filter
+      const activeDist =
+        userDistrict || (selectedDistrict !== "all" ? selectedDistrict : "");
+      if (activeDist) {
+        const target = activeDist.toLowerCase().trim();
+        const binDist = (b.district || "").toLowerCase().trim();
+        const binLoc = (b.locationName || "").toLowerCase().trim();
+        const gw = b.gatewayId
+          ? gateways.find((g) => g.id === b.gatewayId)
+          : null;
+        const gwDist = (gw?.district || "").toLowerCase().trim();
+        const gwLoc = (gw?.locationName || "").toLowerCase().trim();
+        const gwName = (gw?.name || "").toLowerCase().trim();
 
-      // Region filter
-      if (selectedRegion !== "all") {
-        const loc = (b.locationName || "").toLowerCase();
-        if (!loc.includes(selectedRegion.toLowerCase())) return false;
+        const match =
+          binDist === target ||
+          binDist.includes(target) ||
+          binLoc.includes(target) ||
+          gwDist === target ||
+          gwDist.includes(target) ||
+          gwLoc.includes(target) ||
+          gwName.includes(target);
+
+        if (!match) return false;
       }
+
+      // Gateway filter
+      if (selectedGateway !== "all") {
+        if (b.gatewayId !== selectedGateway) return false;
+      }
+
       // Search query filter
       if (searchQuery.trim() !== "") {
         const q = searchQuery.toLowerCase().trim();
         const matchName = (b.name || "").toLowerCase().includes(q);
         const matchLoc = (b.locationName || "").toLowerCase().includes(q);
         const matchEui = (b.deviceEui || "").toLowerCase().includes(q);
-        if (!matchName && !matchLoc && !matchEui) return false;
+        const matchGw = (b.gatewayName || "").toLowerCase().includes(q);
+        if (!matchName && !matchLoc && !matchEui && !matchGw) return false;
       }
       return true;
     });
-  }, [bins, dateRange, selectedRegion, searchQuery]);
+  }, [
+    bins,
+    gateways,
+    userDistrict,
+    selectedDistrict,
+    selectedGateway,
+    searchQuery,
+  ]);
 
-  // Filter alerts according to date range, region & search query
+  // Filter alerts according to date range, district, gateway & search query
   const filteredAlerts = useMemo(() => {
     return alerts.filter((a) => {
       // Date range filter
       if (!isWithinDateRange(a.triggeredAt, dateRange)) return false;
 
-      if (selectedRegion !== "all") {
-        const loc = (a.locationName || "").toLowerCase();
-        if (!loc.includes(selectedRegion.toLowerCase())) return false;
+      // District filter
+      const activeDist =
+        userDistrict || (selectedDistrict !== "all" ? selectedDistrict : "");
+      if (activeDist) {
+        const target = activeDist.toLowerCase().trim();
+        const alertDist = (a.district || "").toLowerCase().trim();
+        const alertLoc = (a.locationName || "").toLowerCase().trim();
+        const gw = a.gatewayId
+          ? gateways.find((g) => g.id === a.gatewayId)
+          : null;
+        const gwDist = (gw?.district || "").toLowerCase().trim();
+
+        const match =
+          alertDist === target ||
+          alertDist.includes(target) ||
+          alertLoc.includes(target) ||
+          gwDist === target ||
+          gwDist.includes(target);
+
+        if (!match) return false;
       }
+
+      // Gateway filter
+      if (selectedGateway !== "all") {
+        if (a.gatewayId !== selectedGateway) return false;
+      }
+
       if (searchQuery.trim() !== "") {
         const q = searchQuery.toLowerCase().trim();
         const matchBin = (a.binName || "").toLowerCase().includes(q);
@@ -257,14 +356,23 @@ export default function DashboardPage() {
       }
       return true;
     });
-  }, [alerts, dateRange, selectedRegion, searchQuery]);
+  }, [
+    alerts,
+    gateways,
+    dateRange,
+    userDistrict,
+    selectedDistrict,
+    selectedGateway,
+    searchQuery,
+  ]);
 
   // Compute dynamic stats based on filters
   const effectiveStats = useMemo(() => {
     if (!stats) return null;
 
     if (
-      selectedRegion === "all" &&
+      selectedDistrict === "all" &&
+      selectedGateway === "all" &&
       searchQuery.trim() === "" &&
       dateRange === "7d"
     ) {
@@ -296,31 +404,56 @@ export default function DashboardPage() {
     stats,
     filteredBins,
     filteredAlerts,
-    selectedRegion,
+    selectedDistrict,
+    selectedGateway,
     searchQuery,
     dateRange,
   ]);
 
-  const mapBinsForComponent = filteredBins
-    .filter(
+  const mapBinsForComponent = useMemo(() => {
+    return filteredBins
+      .filter(
+        (b) =>
+          b.latitude !== null &&
+          b.latitude !== undefined &&
+          b.longitude !== null &&
+          b.longitude !== undefined &&
+          !isNaN(Number(b.latitude)) &&
+          !isNaN(Number(b.longitude)),
+      )
+      .map((b) => ({
+        id: b.id,
+        latitude: Number(b.latitude),
+        longitude: Number(b.longitude),
+        status: b.status,
+        name: b.name,
+        locationName: b.locationName,
+        batteryPct: b.batteryPct,
+        recordedAt: b.recordedAt,
+      }));
+  }, [filteredBins]);
+
+  const unmappedBins = useMemo(() => {
+    return filteredBins.filter(
       (b) =>
-        b.latitude !== null &&
-        b.latitude !== undefined &&
-        b.longitude !== null &&
-        b.longitude !== undefined &&
-        !isNaN(Number(b.latitude)) &&
-        !isNaN(Number(b.longitude)),
-    )
-    .map((b) => ({
-      id: b.id,
-      latitude: Number(b.latitude),
-      longitude: Number(b.longitude),
-      status: b.status,
-      name: b.name,
-      locationName: b.locationName,
-      batteryPct: b.batteryPct,
-      recordedAt: b.recordedAt,
-    }));
+        b.latitude === null ||
+        b.latitude === undefined ||
+        isNaN(Number(b.latitude)) ||
+        b.longitude === null ||
+        b.longitude === undefined ||
+        isNaN(Number(b.longitude)),
+    );
+  }, [filteredBins]);
+
+  // Smooth scroll to map if targeted via deep link ?binId=...
+  useEffect(() => {
+    if (targetBinId && !loading) {
+      const mapElem = document.getElementById("smartbin-map-section");
+      if (mapElem) {
+        mapElem.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+  }, [targetBinId, loading]);
 
   return (
     <div className="space-y-6 bg-zinc-50 p-4 dark:bg-zinc-950 sm:p-6 overflow-y-auto">
@@ -349,7 +482,13 @@ export default function DashboardPage() {
               stats={effectiveStats}
               alerts={filteredAlerts}
               dateRange={dateRange}
-              selectedRegion={selectedRegion}
+              selectedDistrict={selectedDistrict}
+              selectedGateway={selectedGateway}
+              gatewayName={
+                selectedGateway !== "all"
+                  ? gateways.find((g) => g.id === selectedGateway)?.name
+                  : undefined
+              }
             />
 
             <a
@@ -362,22 +501,86 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {/* JURISDICTION BANNER FOR SUB-ADMIN */}
+        {isSubAdmin && userDistrict && (
+          <div className="mt-4 flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-semibold text-sky-800 dark:border-sky-900/40 dark:bg-sky-950/30 dark:text-sky-300">
+            <MapPin className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+            <span>
+              District Jurisdiction: <strong>{userDistrict}</strong> — Fleet
+              telemetry, map sensors, and activity logs are strictly scoped to
+              your assigned district.
+            </span>
+          </div>
+        )}
+
         {/* GLOBAL FILTER CONTROLS BAR */}
         <div className="mt-6">
           <GlobalFilterControls
             dateRange={dateRange}
             onDateRangeChange={setDateRange}
-            selectedRegion={selectedRegion}
-            onRegionChange={setSelectedRegion}
+            selectedDistrict={userDistrict || selectedDistrict}
+            onDistrictChange={isSubAdmin ? () => {} : setSelectedDistrict}
+            selectedGateway={selectedGateway}
+            onGatewayChange={setSelectedGateway}
             searchQuery={searchQuery}
             onSearchQueryChange={setSearchQuery}
             bins={bins}
+            gateways={gateways}
+            isDistrictLocked={isSubAdmin && !!userDistrict}
           />
         </div>
 
         {/* KPI CARDS */}
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {/* Card 1: TOTAL OWNERS */}
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {/* Card 1: TOTAL SUB-ADMINS */}
+          <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-sky-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                TOTAL SUB-ADMINS
+              </p>
+              <div className="rounded-xl bg-violet-50/80 p-2 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+            </div>
+
+            <div className="my-3">
+              <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
+                {loading ? (
+                  "..."
+                ) : statsError ? (
+                  <span className="text-2xl font-normal text-rose-500">
+                    Unavailable
+                  </span>
+                ) : effectiveStats ? (
+                  (
+                    effectiveStats.totalSubAdmins ??
+                    effectiveStats.activeSubAdmins ??
+                    0
+                  ).toLocaleString()
+                ) : (
+                  "0"
+                )}
+              </p>
+            </div>
+
+            <div className="flex items-center text-xs">
+              {statsError ? (
+                <span className="text-rose-500 font-medium">Unavailable</span>
+              ) : (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-violet-600 mr-1.5 inline-block" />
+                  <span className="text-zinc-800 dark:text-zinc-200 font-medium mr-3">
+                    {effectiveStats?.activeSubAdmins ?? 0} Active
+                  </span>
+                  <span className="text-zinc-400 dark:text-zinc-400 font-normal">
+                    District Staff
+                  </span>
+                </>
+              )}
+            </div>
+          </article>
+
+          {/* Card 2: TOTAL OWNERS */}
           <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-sky-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
             <div className="flex items-center justify-between">
               <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
@@ -632,7 +835,10 @@ export default function DashboardPage() {
           </section>
 
           {/* NETWORK MAP (CAPACITY & CONNECTIVITY SCOPE) */}
-          <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
+          <section
+            id="smartbin-map-section"
+            className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 scroll-mt-6"
+          >
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
@@ -641,8 +847,19 @@ export default function DashboardPage() {
                 <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
                   Real-time technical and operational status monitoring across
                   network grid
-                  {selectedRegion !== "all" &&
-                    ` • Filtered by ${selectedRegion} Station`}
+                  {(selectedDistrict !== "all" ||
+                    selectedGateway !== "all") && (
+                    <span>
+                      {" • Filtered by "}
+                      {selectedDistrict !== "all" && selectedDistrict}
+                      {selectedDistrict !== "all" &&
+                        selectedGateway !== "all" &&
+                        " / "}
+                      {selectedGateway !== "all" &&
+                        (gateways.find((g) => g.id === selectedGateway)?.name ||
+                          "Gateway")}
+                    </span>
+                  )}
                 </p>
               </div>
 
@@ -669,6 +886,31 @@ export default function DashboardPage() {
               </div>
             </div>
 
+            {/* Unmapped Bins Notice */}
+            {unmappedBins.length > 0 && (
+              <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+                <div className="flex items-start sm:items-center gap-2.5">
+                  <MapPin className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5 sm:mt-0" />
+                  <span>
+                    <strong>{unmappedBins.length} bin(s)</strong> have no GPS
+                    coordinates mapped yet (
+                    {unmappedBins
+                      .slice(0, 3)
+                      .map((b) => b.name)
+                      .join(", ")}
+                    {unmappedBins.length > 3 ? "..." : ""}).
+                  </span>
+                </div>
+                <a
+                  href="/bins"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 hover:underline shrink-0"
+                >
+                  <span>Pin in SmartBin Management</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </a>
+              </div>
+            )}
+
             {binsError ? (
               <div className="mt-6 flex h-44 sm:h-52 md:h-60 lg:h-64 items-center justify-center rounded-2xl border border-rose-200 bg-rose-50/50 text-center text-xs text-rose-600 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-400">
                 <p className="font-medium">
@@ -682,6 +924,8 @@ export default function DashboardPage() {
                   bins={mapBinsForComponent}
                   center={[11.5564, 104.9282]}
                   zoom={13}
+                  highlightedBinId={targetBinId}
+                  unmappedCount={unmappedBins.length}
                 />
               </div>
             )}

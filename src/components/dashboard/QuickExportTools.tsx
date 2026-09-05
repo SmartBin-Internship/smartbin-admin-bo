@@ -23,17 +23,27 @@ interface QuickExportToolsProps {
   stats: DashboardStats | null;
   alerts: DashboardAlert[];
   dateRange: string;
-  selectedRegion: string;
+  selectedDistrict?: string;
+  selectedGateway?: string;
+  gatewayName?: string;
+  selectedRegion?: string;
 }
 
 export default function QuickExportTools({
   bins,
   stats,
   dateRange,
+  selectedDistrict,
+  selectedGateway,
+  gatewayName,
   selectedRegion,
 }: QuickExportToolsProps) {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const activeDistrict = selectedDistrict || selectedRegion || "all";
+  const activeGateway =
+    gatewayName || (selectedGateway !== "all" ? selectedGateway : undefined);
 
   const triggerNotification = (msg: string) => {
     setToastMessage(msg);
@@ -43,13 +53,13 @@ export default function QuickExportTools({
   };
 
   const handleExportTelemetryCSV = () => {
-    exportTelemetryCSV(bins, stats, dateRange, selectedRegion);
+    exportTelemetryCSV(bins, stats, dateRange, activeDistrict, activeGateway);
     triggerNotification("Downloaded Telemetry CSV Summary");
     setDropdownOpen(false);
   };
 
   const handleExportTelemetryPDF = () => {
-    exportTelemetryPDF(bins, stats, dateRange, selectedRegion);
+    exportTelemetryPDF(bins, stats, dateRange, activeDistrict, activeGateway);
     triggerNotification("Generated Telemetry PDF Report");
     setDropdownOpen(false);
   };

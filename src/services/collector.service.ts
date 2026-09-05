@@ -6,6 +6,7 @@ export interface CreateCollectorPayload {
   password: string;
   phone?: string;
   location?: string;
+  district?: string;
 }
 
 export interface UpdateCollectorPayload {
@@ -13,6 +14,7 @@ export interface UpdateCollectorPayload {
   email?: string;
   phone?: string;
   location?: string;
+  district?: string;
   isActive?: boolean;
 }
 
@@ -25,6 +27,7 @@ export interface CollectorRecord {
   isActive: boolean;
   totalCollections?: number;
   location?: string | null;
+  district?: string | null;
   createdAt: string;
 }
 

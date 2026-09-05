@@ -26,6 +26,7 @@ import {
   RotateCcw,
   User,
   Building2,
+  Calendar,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -33,7 +34,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { AlertItem, AlertSourceType } from "@/services/alert.service";
+import { ChronoSelect } from "@/components/ui/chrono-select";
+import { format } from "date-fns";
+import {
+  AlertItem,
+  AlertSourceType,
+  AlertTimeRangePreset,
+} from "@/services/alert.service";
 
 interface PageSizeDropdownProps {
   pageSize: number | "all";
@@ -159,7 +166,13 @@ interface AlertDataTableProps {
   onAcknowledgeAlert: (alert: AlertItem) => void;
   onOpenResolveModal: (alert: AlertItem) => void;
   canManage?: boolean;
+  canManageAlert?: (alert: AlertItem) => boolean;
   onResetFilters?: () => void;
+  timeRange?: AlertTimeRangePreset;
+  onTimeRangeChange?: (val: AlertTimeRangePreset) => void;
+  startDate?: string;
+  endDate?: string;
+  onCustomDateChange?: (start: string, end: string) => void;
 }
 
 export default function AlertDataTable({
@@ -173,12 +186,50 @@ export default function AlertDataTable({
   onAcknowledgeAlert,
   onOpenResolveModal,
   canManage = true,
+  canManageAlert,
   onResetFilters,
+  timeRange = "30d",
+  onTimeRangeChange,
+  startDate = "",
+  endDate = "",
+  onCustomDateChange,
 }: AlertDataTableProps) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState<number | "all">(10);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
+
+  const presets: { id: AlertTimeRangePreset; label: string }[] = [
+    { id: "24h", label: "24H" },
+    { id: "7d", label: "7D" },
+    { id: "30d", label: "30D" },
+    { id: "90d", label: "90D" },
+    { id: "1y", label: "1Y" },
+    { id: "custom", label: "Custom" },
+  ];
+
+  const [showCustomModal, setShowCustomModal] = useState(false);
+  const [tempStart, setTempStart] = useState(startDate);
+  const [tempEnd, setTempEnd] = useState(endDate);
+
+  const [prevStartDate, setPrevStartDate] = useState(startDate);
+  const [prevEndDate, setPrevEndDate] = useState(endDate);
+  if (prevStartDate !== startDate || prevEndDate !== endDate) {
+    setPrevStartDate(startDate);
+    setPrevEndDate(endDate);
+    setTempStart(startDate);
+    setTempEnd(endDate);
+  }
+
+  const handleApplyCustomDates = () => {
+    if (onCustomDateChange) {
+      onCustomDateChange(tempStart, tempEnd);
+    }
+    if (onTimeRangeChange) {
+      onTimeRangeChange("custom");
+    }
+    setShowCustomModal(false);
+  };
 
   // Safely guard alerts prop
   const safeAlerts = useMemo(
@@ -319,8 +370,49 @@ export default function AlertDataTable({
           )}
         </div>
 
-        {/* Right Section: Page Size Selector & Selection Mode Controls */}
-        <div className="flex items-center gap-2">
+        {/* Right Section: Time Range Selector, Page Size Selector & Selection Mode Controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Time Range Preset Buttons Segmented Control */}
+          {onTimeRangeChange && (
+            <div className="flex items-center bg-slate-100 dark:bg-zinc-800 p-0.5 sm:p-1 rounded-xl text-xs font-semibold border border-zinc-200/80 dark:border-zinc-700/60">
+              {presets.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    if (p.id === "custom") {
+                      setShowCustomModal(true);
+                    } else {
+                      onTimeRangeChange(p.id);
+                    }
+                  }}
+                  className={`px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg transition-all cursor-pointer ${
+                    timeRange === p.id
+                      ? "bg-blue-600 text-white shadow-sm font-bold"
+                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Active Custom Date Badge if custom range is selected */}
+          {timeRange === "custom" && (startDate || endDate) && (
+            <button
+              type="button"
+              onClick={() => setShowCustomModal(true)}
+              className="h-8.5 inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/80 px-2.5 text-xs font-semibold text-blue-700 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 transition-colors hover:bg-blue-100 dark:hover:bg-blue-900/60 cursor-pointer"
+              title="Click to edit custom date range"
+            >
+              <Calendar className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span>
+                {startDate || "Start"} → {endDate || "End"}
+              </span>
+            </button>
+          )}
+
           {/* Page Size Selector */}
           <div className="hidden sm:block">
             <PageSizeDropdown
@@ -671,13 +763,16 @@ export default function AlertDataTable({
                         const stUpper = String(
                           alert.status || "NEW",
                         ).toUpperCase();
+                        const isManageable =
+                          canManage &&
+                          (canManageAlert ? canManageAlert(alert) : true);
                         if (stUpper === "NEW") {
                           return (
                             <div className="flex items-center gap-1.5">
                               <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md border uppercase tracking-wider border-rose-200 text-rose-600 bg-rose-50 dark:bg-rose-950/40 dark:border-rose-900/50 dark:text-rose-300">
                                 NEW
                               </span>
-                              {canManage && (
+                              {isManageable && (
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -724,48 +819,53 @@ export default function AlertDataTable({
                         </button>
 
                         {/* More Menu using Radix DropdownMenu */}
-                        {canManage && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <button
-                                type="button"
-                                onClick={(e) => e.stopPropagation()}
-                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus:outline-none"
-                                aria-label="More actions"
+                        {canManage &&
+                          (canManageAlert && !canManageAlert(alert) ? (
+                            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-medium px-2 py-1 rounded bg-zinc-100 dark:bg-zinc-800">
+                              Read-Only
+                            </span>
+                          ) : (
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <button
+                                  type="button"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer focus:outline-none"
+                                  aria-label="More actions"
+                                >
+                                  <MoreVertical className="w-4 h-4" />
+                                </button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent
+                                align="end"
+                                className="w-48 rounded-2xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl dark:border-zinc-800/90 dark:bg-zinc-900/95 animate-in fade-in-0 zoom-in-95 duration-150"
                               >
-                                <MoreVertical className="w-4 h-4" />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                              align="end"
-                              className="w-48 rounded-2xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl dark:border-zinc-800/90 dark:bg-zinc-900/95 animate-in fade-in-0 zoom-in-95 duration-150"
-                            >
-                              <DropdownMenuItem
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onSelectAlert(alert);
-                                }}
-                                className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
-                              >
-                                <Eye className="w-3.5 h-3.5 text-zinc-400" />
-                                <span>View Diagnostics</span>
-                              </DropdownMenuItem>
-
-                              {alert.status !== "RESOLVED" && (
                                 <DropdownMenuItem
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    onOpenResolveModal(alert);
+                                    onSelectAlert(alert);
                                   }}
-                                  className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+                                  className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                                 >
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                                  <span>Mark as Resolved</span>
+                                  <Eye className="w-3.5 h-3.5 text-zinc-400" />
+                                  <span>View Diagnostics</span>
                                 </DropdownMenuItem>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
+
+                                {alert.status !== "RESOLVED" && (
+                                  <DropdownMenuItem
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onOpenResolveModal(alert);
+                                    }}
+                                    className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 cursor-pointer"
+                                  >
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                                    <span>Mark as Resolved</span>
+                                  </DropdownMenuItem>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          ))}
                       </div>
                     </td>
                   </tr>
@@ -792,19 +892,6 @@ export default function AlertDataTable({
           </span>
 
           <span className="h-3.5 w-px bg-zinc-200 dark:border-zinc-800 hidden sm:inline-block" />
-
-          {/* Optional Footer Row selector */}
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] text-zinc-400">Per page:</span>
-            <PageSizeDropdown
-              pageSize={pageSize}
-              totalItems={totalItems}
-              onPageSizeChange={(val) => {
-                setPageSize(val);
-                setCurrentPage(1);
-              }}
-            />
-          </div>
         </div>
 
         {pageSize !== "all" && totalPages > 1 && (
@@ -886,6 +973,68 @@ export default function AlertDataTable({
           </div>
         )}
       </div>
+
+      {/* CUSTOM DATE RANGE MODAL */}
+      {showCustomModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/50 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+            <div className="flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-blue-600" />
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Select Custom Date Range
+              </h3>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="text-xs font-semibold text-slate-500 dark:text-zinc-400 block mb-1">
+                  Start Date
+                </label>
+                <ChronoSelect
+                  value={tempStart ? new Date(tempStart) : undefined}
+                  onChange={(d) =>
+                    setTempStart(d ? format(d, "yyyy-MM-dd") : "")
+                  }
+                  placeholder="Select start date"
+                  className="w-full bg-slate-50 dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 rounded-xl text-xs h-10"
+                  yearRange={[2020, 2030]}
+                />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-slate-500 dark:text-zinc-400 block mb-1">
+                  End Date
+                </label>
+                <ChronoSelect
+                  value={tempEnd ? new Date(tempEnd) : undefined}
+                  onChange={(d) => setTempEnd(d ? format(d, "yyyy-MM-dd") : "")}
+                  placeholder="Select end date"
+                  className="w-full bg-slate-50 dark:bg-zinc-950 border-slate-200 dark:border-zinc-800 rounded-xl text-xs h-10"
+                  yearRange={[2020, 2030]}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCustomModal(false)}
+                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyCustomDates}
+                className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-sm transition-colors cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Apply Range
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -20,18 +20,26 @@ function downloadFile(content: string, fileName: string, contentType: string) {
 }
 
 /**
- * Formats a Date range label for report headers
+ * Formats a Date range and location/district/gateway label for report headers
  */
 export function getFilterLabel(
   dateRange: string,
-  region: string,
+  regionOrDistrict: string = "all",
+  gatewayLabel?: string,
 ): { dateLabel: string; regionLabel: string } {
   let dateLabel = "Today (24h)";
   if (dateRange === "7d") dateLabel = "Last 7 Days";
   if (dateRange === "30d") dateLabel = "Last 30 Days";
 
-  const regionLabel =
-    region === "all" || !region ? "All Regions / Stations" : region;
+  let regionLabel =
+    regionOrDistrict === "all" || !regionOrDistrict
+      ? "All Districts"
+      : regionOrDistrict;
+
+  if (gatewayLabel && gatewayLabel !== "all") {
+    regionLabel = `${regionLabel} (Gateway: ${gatewayLabel})`;
+  }
+
   return { dateLabel, regionLabel };
 }
 
@@ -42,15 +50,20 @@ export function exportTelemetryCSV(
   bins: MapBin[],
   stats: DashboardStats | null,
   dateRange: string = "7d",
-  region: string = "all",
+  regionOrDistrict: string = "all",
+  gatewayLabel?: string,
 ) {
-  const { dateLabel, regionLabel } = getFilterLabel(dateRange, region);
+  const { dateLabel, regionLabel } = getFilterLabel(
+    dateRange,
+    regionOrDistrict,
+    gatewayLabel,
+  );
   const generatedAt = new Date().toLocaleString();
 
   let csvContent = `SMARTBIN IOT TELEMETRY REPORT\n`;
   csvContent += `Generated At,${generatedAt}\n`;
   csvContent += `Date Range,${dateLabel}\n`;
-  csvContent += `Region/Station,${regionLabel}\n\n`;
+  csvContent += `District/Gateway,${regionLabel}\n\n`;
 
   // Summary Metrics Section
   csvContent += `TELEMETRY SUMMARY METRICS\n`;
@@ -292,9 +305,14 @@ export function exportTelemetryPDF(
   bins: MapBin[],
   stats: DashboardStats | null,
   dateRange: string = "7d",
-  region: string = "all",
+  regionOrDistrict: string = "all",
+  gatewayLabel?: string,
 ) {
-  const { dateLabel, regionLabel } = getFilterLabel(dateRange, region);
+  const { dateLabel, regionLabel } = getFilterLabel(
+    dateRange,
+    regionOrDistrict,
+    gatewayLabel,
+  );
   const generatedAt = new Date().toLocaleString();
 
   const totalBins = stats?.totalBins ?? bins.length;

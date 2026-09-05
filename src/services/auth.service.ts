@@ -1,6 +1,14 @@
 import { authenticatedFetch, getApiUrl } from "./api";
 
-export type AuthUserRole = "ADMIN" | "USER" | "OWNER" | string;
+export type AuthUserRole =
+  | "ADMIN"
+  | "SUPER_ADMIN"
+  | "SUB_ADMIN"
+  | "USER"
+  | "OWNER"
+  | "COLLECTOR"
+  | "TECHNICIAN"
+  | string;
 
 export const AUTH_TOKEN_STORAGE_KEY = "smartbin-auth-token";
 export const REFRESH_TOKEN_STORAGE_KEY = "smartbin-refresh-token";
@@ -17,6 +25,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role: AuthUserRole;
+  district?: string | null;
 }
 
 export interface LoginResponse {
@@ -87,6 +96,77 @@ export function isAdminRole(role?: string): boolean {
   return normalized === "ADMIN" || normalized === "SUPER_ADMIN";
 }
 
+export function isSuperAdminRole(role?: string): boolean {
+  if (!role) return false;
+  const normalized = role.trim().toUpperCase();
+  return normalized === "SUPER_ADMIN" || normalized === "ADMIN";
+}
+
+export function isSubAdminRole(role?: string): boolean {
+  if (!role) return false;
+  const normalized = role.trim().toUpperCase();
+  return normalized === "SUB_ADMIN";
+}
+
+/**
+ * Portal Admission Predicate: controls whether a user can sign in and enter the Admin Back-Office.
+ * Admits global administrators (ADMIN, SUPER_ADMIN) and regional administrators (SUB_ADMIN).
+ */
+export function hasPortalAccess(role?: string): boolean {
+  if (!role) return false;
+  const normalized = role.trim().toUpperCase();
+  return (
+    normalized === "ADMIN" ||
+    normalized === "SUPER_ADMIN" ||
+    normalized === "SUB_ADMIN"
+  );
+}
+
+export const canAccessPortal = hasPortalAccess;
+
+/**
+ * Capability Checks: Fine-grained authorization predicates
+ */
+export function canManageUsers(role?: string): boolean {
+  return isSuperAdminRole(role);
+}
+
+export function canManageGateways(role?: string): boolean {
+  return isSuperAdminRole(role) || isSubAdminRole(role);
+}
+
+export function canManageGlobalBins(role?: string): boolean {
+  return isAdminRole(role);
+}
+
+export function isDistrictScoped(role?: string): boolean {
+  return isSubAdminRole(role);
+}
+
+/**
+ * Per-route authorization check
+ */
+export function canAccessRoute(pathname: string, role?: string): boolean {
+  if (!hasPortalAccess(role)) return false;
+
+  // Sub-Admins cannot access global User Management routes
+  if (isSubAdminRole(role)) {
+    const p = pathname.toLowerCase();
+    if (
+      p === "/users" ||
+      p.startsWith("/users/") ||
+      p === "/owners" ||
+      p.startsWith("/owners/") ||
+      p === "/collectors" ||
+      p.startsWith("/collectors/")
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 export function setAuthTokens(
   accessToken: string,
   refreshToken?: string,
@@ -155,7 +235,6 @@ export interface ProfileDataInput {
   name?: string;
   email?: string;
   phone?: string;
-  location?: string;
   avatar_url?: string;
 }
 

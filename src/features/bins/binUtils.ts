@@ -26,6 +26,36 @@ export function recomputeOperationalStatus(bin: SmartBinRecord): BinStatusEnum {
   return BinStatusEnum.AVAILABLE;
 }
 
+/**
+ * Derives the active operational status of a bin, respecting maintenance, offline,
+ * and dynamically evaluating fill level against critical and warning thresholds.
+ * Aligns frontend SmartBin views with backend DashboardService status derivation.
+ */
+export function deriveOperationalStatus(bin: SmartBinRecord): BinStatusEnum {
+  if (!bin.status?.status || bin.status.status === BinStatusEnum.OFFLINE) {
+    return BinStatusEnum.OFFLINE;
+  }
+  if (bin.status.status === BinStatusEnum.MAINTENANCE) {
+    return BinStatusEnum.MAINTENANCE;
+  }
+
+  const fillPct = bin.status.fillLevelPct;
+  if (fillPct == null) {
+    return bin.status.status;
+  }
+
+  const critical = bin.criticalThreshold ?? 90;
+  const warning = bin.warningThreshold ?? 80;
+
+  if (bin.status.status === BinStatusEnum.FULL || fillPct >= critical) {
+    return BinStatusEnum.FULL;
+  }
+  if (bin.status.status === BinStatusEnum.WARNING || fillPct >= warning) {
+    return BinStatusEnum.WARNING;
+  }
+  return BinStatusEnum.AVAILABLE;
+}
+
 export function formatRelativeTime(dateString?: string | null): string {
   if (!dateString) return "No heartbeat";
   const date = new Date(dateString);

@@ -8,6 +8,8 @@ export interface DashboardStats {
   warningCount: number;
   fullCount: number;
   activeOwners: number;
+  activeSubAdmins?: number;
+  totalSubAdmins?: number;
   activeAlerts: number;
   systemUptime: string;
   onlinePercentage: string;
@@ -20,6 +22,9 @@ export interface MapBin {
   deviceEui: string;
   name: string;
   locationName: string;
+  district?: string | null;
+  gatewayId?: string | null;
+  gatewayName?: string | null;
   latitude: number;
   longitude: number;
   fillLevelPct: number | null;
@@ -33,6 +38,8 @@ export interface DashboardAlert {
   binId: string;
   binName: string;
   locationName: string;
+  district?: string | null;
+  gatewayId?: string | null;
   type: string;
   message: string;
   triggeredAt: string;
@@ -46,8 +53,14 @@ export interface DashboardActivity {
   type: string;
 }
 
-export async function fetchDashboardStats(): Promise<DashboardStats> {
-  const res = await authenticatedFetch("/dashboard/stats");
+export async function fetchDashboardStats(
+  district?: string,
+): Promise<DashboardStats> {
+  const url =
+    district && district !== "all"
+      ? `/dashboard/stats?district=${encodeURIComponent(district)}`
+      : "/dashboard/stats";
+  const res = await authenticatedFetch(url);
   if (!res.ok) {
     throw new Error("Failed to fetch dashboard stats");
   }
@@ -55,8 +68,12 @@ export async function fetchDashboardStats(): Promise<DashboardStats> {
   return json.data ?? json;
 }
 
-export async function fetchMapBins(): Promise<MapBin[]> {
-  const res = await authenticatedFetch("/dashboard/map");
+export async function fetchMapBins(district?: string): Promise<MapBin[]> {
+  const url =
+    district && district !== "all"
+      ? `/dashboard/map?district=${encodeURIComponent(district)}`
+      : "/dashboard/map";
+  const res = await authenticatedFetch(url);
   if (!res.ok) {
     throw new Error("Failed to fetch map bins");
   }
@@ -64,8 +81,14 @@ export async function fetchMapBins(): Promise<MapBin[]> {
   return json.data ?? json;
 }
 
-export async function fetchDashboardAlerts(): Promise<DashboardAlert[]> {
-  const res = await authenticatedFetch("/dashboard/alerts");
+export async function fetchDashboardAlerts(
+  district?: string,
+): Promise<DashboardAlert[]> {
+  const url =
+    district && district !== "all"
+      ? `/dashboard/alerts?district=${encodeURIComponent(district)}`
+      : "/dashboard/alerts";
+  const res = await authenticatedFetch(url);
   if (!res.ok) {
     throw new Error("Failed to fetch dashboard alerts");
   }
@@ -97,8 +120,14 @@ export interface DashboardAnalytics {
   networkUptime: UptimePoint[];
 }
 
-export async function fetchDashboardActivities(): Promise<DashboardActivity[]> {
-  const res = await authenticatedFetch("/dashboard/activities");
+export async function fetchDashboardActivities(
+  district?: string,
+): Promise<DashboardActivity[]> {
+  const url =
+    district && district !== "all"
+      ? `/dashboard/activities?district=${encodeURIComponent(district)}`
+      : "/dashboard/activities";
+  const res = await authenticatedFetch(url);
   if (!res.ok) {
     throw new Error("Failed to fetch dashboard activities");
   }
@@ -108,11 +137,13 @@ export async function fetchDashboardActivities(): Promise<DashboardActivity[]> {
 
 export async function fetchDashboardAnalytics(
   range?: string,
+  district?: string,
 ): Promise<DashboardAnalytics> {
-  const url = range
-    ? `/dashboard/analytics?range=${encodeURIComponent(range)}`
-    : "/dashboard/analytics";
-  const res = await authenticatedFetch(url);
+  const params = new URLSearchParams();
+  if (range) params.set("range", range);
+  if (district && district !== "all") params.set("district", district);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const res = await authenticatedFetch(`/dashboard/analytics${qs}`);
   if (!res.ok) {
     throw new Error("Failed to fetch dashboard analytics");
   }

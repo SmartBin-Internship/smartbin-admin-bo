@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Copy,
   Check,
@@ -17,6 +18,8 @@ import {
   CheckSquare,
   AlertTriangle,
   RotateCw,
+  ExternalLink,
+  CheckCircle2,
 } from "lucide-react";
 import { SmartBinRecord, BinStatusEnum } from "@/services/bin.service";
 import BinActionMenu from "./BinActionMenu";
@@ -26,6 +29,7 @@ import {
   getStatusBadgeStyle,
   getFillLevelColor,
   getBatteryIconStyle,
+  deriveOperationalStatus,
 } from "./binUtils";
 
 interface BinDataTableProps {
@@ -46,6 +50,7 @@ interface BinDataTableProps {
   onToggleMaintenance: (bin: SmartBinRecord) => void;
   onDelete: (bin: SmartBinRecord) => void;
   onRegisterClick: () => void;
+  onLocateOnMap?: (bin: SmartBinRecord) => void;
 }
 
 export default function BinDataTable({
@@ -66,9 +71,19 @@ export default function BinDataTable({
   onToggleMaintenance,
   onDelete,
   onRegisterClick,
+  onLocateOnMap,
 }: BinDataTableProps) {
+  const router = useRouter();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
+
+  const handleLocateOnMap = (bin: SmartBinRecord) => {
+    if (onLocateOnMap) {
+      onLocateOnMap(bin);
+    } else {
+      router.push(`/dashboard?binId=${bin.id}`);
+    }
+  };
 
   const showCheckboxes = isSelectionMode || selectedBinIds.length > 0;
 
@@ -76,6 +91,15 @@ export default function BinDataTable({
     bins.length > 0 && bins.every((bin) => selectedBinIds.includes(bin.id));
   const isSomeSelected =
     bins.some((bin) => selectedBinIds.includes(bin.id)) && !isAllSelected;
+
+  const selectedBins = bins.filter((bin) => selectedBinIds.includes(bin.id));
+  const allSelectedInMaintenance =
+    selectedBins.length > 0 &&
+    selectedBins.every(
+      (bin) =>
+        deriveOperationalStatus(bin) === BinStatusEnum.MAINTENANCE ||
+        bin.status?.status === BinStatusEnum.MAINTENANCE,
+    );
 
   const handleCopyEui = (eui: string, id: string) => {
     navigator.clipboard.writeText(eui);
@@ -187,10 +211,27 @@ export default function BinDataTable({
                       <button
                         type="button"
                         onClick={onBulkToggleMaintenance}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-100 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50 transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer"
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition-all duration-150 active:scale-95 shadow-2xs cursor-pointer ${
+                          allSelectedInMaintenance
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                            : "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50"
+                        }`}
+                        title={
+                          allSelectedInMaintenance
+                            ? "Restore selected smart bins to operational status based on live fill telemetry"
+                            : "Place selected smart bins into maintenance mode"
+                        }
                       >
-                        <Power className="h-3 w-3 text-amber-600" />
-                        <span>Maintenance ({selectedBinIds.length})</span>
+                        {allSelectedInMaintenance ? (
+                          <CheckCircle2 className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Power className="h-3 w-3 text-amber-600 dark:text-amber-400" />
+                        )}
+                        <span>
+                          {allSelectedInMaintenance
+                            ? `Restore to Operational (${selectedBinIds.length})`
+                            : `Set Maintenance (${selectedBinIds.length})`}
+                        </span>
                       </button>
 
                       <button
@@ -304,7 +345,7 @@ export default function BinDataTable({
                   const isSelected = selectedBinIds.includes(bin.id);
                   const fillPct = bin.status?.fillLevelPct;
                   const statusInfo = getStatusBadgeStyle(
-                    bin.status?.status || BinStatusEnum.OFFLINE,
+                    deriveOperationalStatus(bin),
                   );
                   const fillInfo = getFillLevelColor(fillPct ?? 0);
                   const batteryPct = bin.status?.batteryPct;
@@ -376,7 +417,7 @@ export default function BinDataTable({
                       </td>
 
                       {/* Location & Zone */}
-                      <td className="px-3.5 py-2.5 max-w-[200px]">
+                      <td className="px-3.5 py-2.5 max-w-[210px]">
                         <div className="flex flex-col min-w-0">
                           <div className="flex items-center gap-1.5 text-zinc-900 dark:text-zinc-100 font-medium text-xs truncate">
                             <MapPin className="h-3 w-3 text-zinc-400 shrink-0" />
@@ -388,14 +429,38 @@ export default function BinDataTable({
                           bin.longitude != null &&
                           !isNaN(Number(bin.latitude)) &&
                           !isNaN(Number(bin.longitude)) ? (
-                            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono truncate mt-0.5 pl-4.5">
-                              GPS: {Number(bin.latitude).toFixed(3)},{" "}
-                              {Number(bin.longitude).toFixed(3)}
-                            </span>
+                            <div className="flex items-center gap-1.5 mt-1 pl-4.5">
+                              <span className="text-[10px] text-zinc-400 dark:text-zinc-500 font-mono truncate">
+                                GPS: {Number(bin.latitude).toFixed(3)},{" "}
+                                {Number(bin.longitude).toFixed(3)}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleLocateOnMap(bin);
+                                }}
+                                title="Locate on Dashboard Map"
+                                className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:text-blue-400 dark:hover:bg-blue-900/60 transition cursor-pointer"
+                              >
+                                <span>Locate</span>
+                                <ExternalLink className="h-2.5 w-2.5" />
+                              </button>
+                            </div>
                           ) : (
-                            <span className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate mt-0.5 pl-4.5">
-                              Zone: Standard Sector
-                            </span>
+                            <div className="flex items-center gap-1 mt-1 pl-4.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onEdit(bin);
+                                }}
+                                title="Click to pin GPS coordinates for this bin"
+                                className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 hover:underline cursor-pointer"
+                              >
+                                <span>⚠️ Unmapped · Drop Pin</span>
+                              </button>
+                            </div>
                           )}
                         </div>
                       </td>
@@ -553,6 +618,7 @@ export default function BinDataTable({
                             onAssignOwner={onAssignOwner}
                             onToggleMaintenance={onToggleMaintenance}
                             onDelete={onDelete}
+                            onLocateOnMap={handleLocateOnMap}
                           />
                         </div>
                       </td>
@@ -570,7 +636,7 @@ export default function BinDataTable({
             const isSelected = selectedBinIds.includes(bin.id);
             const fillPct = bin.status?.fillLevelPct;
             const statusInfo = getStatusBadgeStyle(
-              bin.status?.status || BinStatusEnum.OFFLINE,
+              deriveOperationalStatus(bin),
             );
             const fillInfo = getFillLevelColor(fillPct ?? 0);
             const batteryPct = bin.status?.batteryPct;
@@ -627,11 +693,36 @@ export default function BinDataTable({
                   </div>
 
                   <div className="mt-3 space-y-1.5 text-xs text-zinc-600 dark:text-zinc-400">
-                    <div className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-                      <span className="truncate">
-                        {bin.locationName || "Unassigned Location"}
-                      </span>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <MapPin className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+                        <span className="truncate">
+                          {bin.locationName || "Unassigned Location"}
+                        </span>
+                      </div>
+                      {bin.latitude != null &&
+                      bin.longitude != null &&
+                      !isNaN(Number(bin.latitude)) &&
+                      !isNaN(Number(bin.longitude)) ? (
+                        <button
+                          type="button"
+                          onClick={() => handleLocateOnMap(bin)}
+                          title="Locate on Dashboard Map"
+                          className="shrink-0 text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 bg-blue-50 dark:bg-blue-950/60 px-1.5 py-0.5 rounded cursor-pointer"
+                        >
+                          <span>Locate</span>
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onEdit(bin)}
+                          title="Click to drop pin"
+                          className="shrink-0 text-[10px] font-semibold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                        >
+                          Drop Pin
+                        </button>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Radio className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
@@ -688,6 +779,14 @@ export default function BinDataTable({
                   </div>
 
                   <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleLocateOnMap(bin)}
+                      className="rounded-lg p-1.5 text-blue-600 hover:bg-blue-50 hover:text-blue-700 dark:text-blue-400 dark:hover:bg-blue-950/40 transition-all active:scale-90 cursor-pointer"
+                      title="View on Dashboard Map"
+                    >
+                      <MapPin className="h-4 w-4" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => onViewDetails(bin)}

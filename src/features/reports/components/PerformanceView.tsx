@@ -61,94 +61,114 @@ export default function PerformanceView({ performance }: PerformanceViewProps) {
   return (
     <div className="space-y-6">
       {/* 1. TOP SLA SCORECARD CARDS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {/* Overflow Prevention SLA */}
-        <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm space-y-2 hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between text-slate-400 dark:text-zinc-500">
-            <span className="text-[10px] font-bold uppercase tracking-wider">
+        <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-emerald-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Overflow Prevention SLA
-            </span>
-            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            </p>
+            <div className="rounded-xl bg-emerald-50 p-2 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+              <ShieldCheck className="h-5 w-5" />
+            </div>
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white">
-            {overflow.efficiencyRatePct}%
+          <div className="my-3">
+            <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
+              {overflow.efficiencyRatePct}%
+            </p>
           </div>
-          <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
-            <TrendingUp className="w-3.5 h-3.5" />
-            {overflow.overflowsPrevented} incidents averted
-          </p>
-        </div>
+          <div className="flex items-center text-xs text-emerald-600 dark:text-emerald-400 font-medium gap-1">
+            <TrendingUp className="h-3.5 w-3.5" />
+            <span>{overflow.overflowsPrevented} incidents averted</span>
+          </div>
+        </article>
 
         {/* MTTR Response Time */}
-        <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm space-y-2 hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between text-slate-400 dark:text-zinc-500">
-            <span className="text-[10px] font-bold uppercase tracking-wider">
+        <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-violet-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Mean Time to Resolve (MTTR)
-            </span>
-            <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            </p>
+            <div className="rounded-xl bg-violet-50 p-2 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400">
+              <Clock className="h-5 w-5" />
+            </div>
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white">
-            {responseTime.avgResponseTimeMins} mins
+          <div className="my-3">
+            <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
+              {responseTime.avgResponseTimeMins} mins
+            </p>
           </div>
-          <p
-            className={`text-xs font-semibold flex items-center gap-1 ${
+          <div
+            className={`flex items-center text-xs font-medium gap-1 ${
               isFaster
                 ? "text-emerald-600 dark:text-emerald-400"
                 : "text-rose-600 dark:text-rose-400"
             }`}
           >
             {isFaster ? (
-              <TrendingDown className="w-3.5 h-3.5" />
+              <TrendingDown className="h-3.5 w-3.5" />
             ) : (
-              <TrendingUp className="w-3.5 h-3.5" />
+              <TrendingUp className="h-3.5 w-3.5" />
             )}
-            {Math.abs(responseTime.diffMins)} mins{" "}
-            {isFaster ? "faster" : "slower"} vs prev
-          </p>
-        </div>
+            <span>
+              {Math.abs(responseTime.diffMins)} mins{" "}
+              {isFaster ? "faster" : "slower"} vs prev
+            </span>
+          </div>
+        </article>
 
         {/* Collection Efficiency */}
-        <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm space-y-2 hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between text-slate-400 dark:text-zinc-500">
-            <span className="text-[10px] font-bold uppercase tracking-wider">
+        <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-sky-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Optimal Pickups (≥80% Fill)
-            </span>
-            <Target className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            </p>
+            <div className="rounded-xl bg-sky-50 p-2 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400">
+              <Target className="h-5 w-5" />
+            </div>
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white">
-            {collection.efficiencyRatePct}%
+          <div className="my-3">
+            <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
+              {collection.efficiencyRatePct}%
+            </p>
           </div>
-          <p className="text-xs text-blue-600 dark:text-blue-400 font-semibold">
-            Avg fill before collection: {collection.avgFillBeforePct}%
-          </p>
-        </div>
+          <div className="flex items-center text-xs text-sky-600 dark:text-sky-400 font-medium">
+            <span>Avg fill before pickup: {collection.avgFillBeforePct}%</span>
+          </div>
+        </article>
 
         {/* Resolution Rate */}
-        <div className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-sm space-y-2 hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between text-slate-400 dark:text-zinc-500">
-            <span className="text-[10px] font-bold uppercase tracking-wider">
+        <article className="rounded-2xl border border-zinc-200 bg-white p-5 transition hover:border-amber-200 hover:shadow-md dark:border-zinc-800 dark:bg-zinc-950 flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
               Alert Resolution Rate
+            </p>
+            <div className="rounded-xl bg-amber-50 p-2 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
+              <CheckCircle className="h-5 w-5" />
+            </div>
+          </div>
+          <div className="my-3">
+            <p className="text-4xl font-light tracking-tight text-zinc-900 dark:text-white sm:text-5xl">
+              {alerts.resolutionRatePct}%
+            </p>
+          </div>
+          <div className="flex items-center text-xs text-zinc-500 dark:text-zinc-400 font-medium">
+            <span>
+              {alerts.resolvedAlerts} of {alerts.totalAlerts} incidents closed
             </span>
-            <CheckCircle className="w-4 h-4 text-amber-500 dark:text-amber-400" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white">
-            {alerts.resolutionRatePct}%
-          </div>
-          <p className="text-xs text-slate-500 dark:text-zinc-400 font-semibold">
-            {alerts.resolvedAlerts} of {alerts.totalAlerts} closed
-          </p>
-        </div>
+        </article>
       </div>
 
       {/* 2. DETAILED SLA & RESOLUTION GRIDS */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Alert Resolution by Severity */}
-        <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4 hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
+        <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 space-y-4">
           <div>
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+            <h2 className="text-base font-bold text-zinc-900 dark:text-white">
               Resolution Rate by Alert Severity
             </h2>
-            <p className="text-xs text-slate-400 dark:text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               SLA target compliance across priority tiers
             </p>
           </div>
@@ -175,17 +195,17 @@ export default function PerformanceView({ performance }: PerformanceViewProps) {
                 severity: "Medium Priority",
                 total: alerts.bySeverity.medium.total,
                 resolved: alerts.bySeverity.medium.resolved,
-                color: "bg-blue-500",
+                color: "bg-sky-500",
                 badge:
-                  "bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400",
+                  "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-400",
               },
               {
                 severity: "Low / Info Alerts",
                 total: alerts.bySeverity.low.total,
                 resolved: alerts.bySeverity.low.resolved,
-                color: "bg-slate-400",
+                color: "bg-zinc-400",
                 badge:
-                  "bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300",
+                  "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
               },
             ].map((row, i) => {
               const rate =
@@ -195,18 +215,18 @@ export default function PerformanceView({ performance }: PerformanceViewProps) {
               return (
                 <div key={i} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs font-semibold">
-                    <span className="text-slate-900 dark:text-white flex items-center gap-2">
+                    <span className="text-zinc-900 dark:text-white flex items-center gap-2">
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${row.badge}`}
                       >
                         {row.severity}
                       </span>
                     </span>
-                    <span className="text-slate-600 dark:text-zinc-300">
+                    <span className="text-zinc-600 dark:text-zinc-300">
                       {row.resolved} / {row.total} ({rate}%)
                     </span>
                   </div>
-                  <div className="w-full bg-slate-100 dark:bg-zinc-900 h-2.5 rounded-full overflow-hidden">
+                  <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
                     <div
                       className={`h-full ${row.color}`}
                       style={{ width: `${rate}%` }}
@@ -217,21 +237,21 @@ export default function PerformanceView({ performance }: PerformanceViewProps) {
             })}
           </div>
 
-          <div className="p-3 bg-slate-50 dark:bg-zinc-900 rounded-xl text-xs text-slate-500 dark:text-zinc-400 flex items-center justify-between">
+          <div className="p-3 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-100 dark:border-zinc-800 rounded-2xl text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
             <span>Critical incident resolution target:</span>
             <span className="font-bold text-emerald-600 dark:text-emerald-400">
               100% within 30 mins
             </span>
           </div>
-        </div>
+        </section>
 
         {/* Collection Efficiency Classification */}
-        <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4 hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
+        <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 space-y-4">
           <div>
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+            <h2 className="text-base font-bold text-zinc-900 dark:text-white">
               Collection Efficiency Breakdown
             </h2>
-            <p className="text-xs text-slate-400 dark:text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Capacity utilized before truck pickup dispatch
             </p>
           </div>
@@ -252,7 +272,7 @@ export default function PerformanceView({ performance }: PerformanceViewProps) {
               {
                 tier: "Standard Collections (60% - 79%)",
                 count: collection.standardPickups,
-                color: "bg-blue-500",
+                color: "bg-sky-500",
                 pct: Math.round(
                   (collection.standardPickups /
                     (collection.totalCollections || 1)) *
@@ -275,18 +295,18 @@ export default function PerformanceView({ performance }: PerformanceViewProps) {
               <div key={i} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs font-semibold">
                   <div>
-                    <span className="text-slate-900 dark:text-white block">
+                    <span className="text-zinc-900 dark:text-white block">
                       {row.tier}
                     </span>
-                    <span className="text-[10px] text-slate-400 font-normal">
+                    <span className="text-[10px] text-zinc-400 font-normal">
                       {row.desc}
                     </span>
                   </div>
-                  <span className="text-slate-700 dark:text-zinc-300 font-bold">
+                  <span className="text-zinc-700 dark:text-zinc-300 font-bold">
                     {row.count} trips ({row.pct}%)
                   </span>
                 </div>
-                <div className="w-full bg-slate-100 dark:bg-zinc-900 h-2.5 rounded-full overflow-hidden">
+                <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
                   <div
                     className={`h-full ${row.color}`}
                     style={{ width: `${Math.min(100, Math.max(row.pct, 4))}%` }}
@@ -296,34 +316,34 @@ export default function PerformanceView({ performance }: PerformanceViewProps) {
             ))}
           </div>
 
-          <div className="p-3 bg-slate-50 dark:bg-zinc-900 rounded-xl text-xs text-slate-500 dark:text-zinc-400 flex items-center justify-between">
+          <div className="p-3 bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-100 dark:border-zinc-800 rounded-2xl text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
             <span>Average capacity fill before collection:</span>
-            <span className="font-bold text-blue-600 dark:text-blue-400">
+            <span className="font-bold text-sky-600 dark:text-sky-400">
               {collection.avgFillBeforePct}% capacity
             </span>
           </div>
-        </div>
+        </section>
       </div>
 
       {/* 3. TELEMETRY NETWORK QUALITY DIAGNOSTICS */}
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4 hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
-        <div className="flex items-center justify-between">
+      <section className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 space-y-4">
+        <div className="flex items-center justify-between flex-wrap gap-2">
           <div>
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+            <h2 className="text-base font-bold text-zinc-900 dark:text-white">
               LoRa Telemetry RF Link Quality & SLA
             </h2>
-            <p className="text-xs text-slate-400 dark:text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Gateway packet ingestion latency and signal-to-noise ratio
               diagnostics
             </p>
           </div>
           <span
-            className={`text-xs font-bold px-3 py-1 rounded-full uppercase tracking-wider ${
+            className={`text-xs font-bold px-3 py-1 rounded-xl uppercase tracking-wider ${
               telemetry.signalQuality === "Excellent"
-                ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
+                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
                 : telemetry.signalQuality === "Good"
-                  ? "bg-blue-100 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400"
-                  : "bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
+                  ? "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-400"
+                  : "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400"
             }`}
           >
             {telemetry.signalQuality} Network Health
@@ -331,43 +351,43 @@ export default function PerformanceView({ performance }: PerformanceViewProps) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-          <div className="p-4 bg-slate-50 dark:bg-zinc-900 rounded-xl space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+          <div className="p-4 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl space-y-1">
+            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
               Total Ingested Packets
             </span>
-            <span className="text-xl font-extrabold text-slate-900 dark:text-white">
+            <span className="text-2xl font-bold text-zinc-900 dark:text-white">
               {telemetry.totalPackets.toLocaleString()}
             </span>
-            <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
               Zero packet loss detected in period
             </p>
           </div>
 
-          <div className="p-4 bg-slate-50 dark:bg-zinc-900 rounded-xl space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+          <div className="p-4 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl space-y-1">
+            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
               Average RSSI Signal Strength
             </span>
-            <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
+            <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
               {telemetry.avgRssi} dBm
             </span>
-            <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
               Optimal RF signal: &ge; -80 dBm
             </p>
           </div>
 
-          <div className="p-4 bg-slate-50 dark:bg-zinc-900 rounded-xl space-y-1">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
+          <div className="p-4 bg-zinc-50 dark:bg-zinc-800/50 rounded-2xl space-y-1">
+            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">
               Average SNR (Signal-to-Noise)
             </span>
-            <span className="text-xl font-extrabold text-blue-600 dark:text-blue-400">
+            <span className="text-2xl font-bold text-sky-600 dark:text-sky-400">
               {telemetry.avgSnr} dB
             </span>
-            <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
               Clear channel propagation index
             </p>
           </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 }

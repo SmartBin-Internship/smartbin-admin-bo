@@ -3,6 +3,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Bin API errors have a legacy untyped shape. */
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { MapPin, RefreshCw, Plus, CheckCircle2 } from "lucide-react";
 
 import {
@@ -22,18 +24,55 @@ import {
   UpdateBinPayload,
 } from "@/services/bin.service";
 import { fetchOwnersApi, OwnerRecord } from "@/services/owner.service";
+import { getStoredUser, isSubAdminRole } from "@/services/auth.service";
+import { isMatchingDistrict } from "@/utils/district.utils";
 
 import BinSummaryKpis from "./BinSummaryKpis";
 import BinFilterBar, { ViewMode } from "./BinFilterBar";
 import BinDataTable from "./BinDataTable";
 import BinPaginationFooter from "./BinPaginationFooter";
 import BinModals from "./BinModals";
-import { recomputeOperationalStatus } from "./binUtils";
+import {
+  recomputeOperationalStatus,
+  deriveOperationalStatus,
+} from "./binUtils";
+
+const BinFleetMapView = dynamic(() => import("./BinFleetMapView"), {
+  ssr: false,
+  loading: () => (
+    <div className="flex h-[400px] w-full items-center justify-center rounded-2xl border border-zinc-200 bg-white p-12 text-center dark:border-zinc-800 dark:bg-zinc-950">
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent dark:border-blue-400 dark:border-t-transparent" />
+      <span className="ml-3 text-sm font-medium text-zinc-600 dark:text-zinc-400">
+        Loading SmartBin Fleet Map...
+      </span>
+    </div>
+  ),
+});
 
 export default function BinsPage() {
+  const router = useRouter();
+
+  // Current User & District Jurisdiction State
+  const [currentUser] = useState(() => getStoredUser());
+  const isSubAdmin = isSubAdminRole(currentUser?.role);
+  const userDistrict = isSubAdmin ? currentUser?.district?.trim() || "" : "";
+
+  const isBinInDistrict = useCallback(
+    (bin?: SmartBinRecord | null): boolean => {
+      if (!bin) return false;
+      if (!isSubAdmin || !userDistrict) return true;
+      return isMatchingDistrict(userDistrict, bin.district);
+    },
+    [isSubAdmin, userDistrict],
+  );
+
   // Data State
   const [bins, setBins] = useState<SmartBinRecord[]>([]);
   const [owners, setOwners] = useState<OwnerRecord[]>([]);
+
+  const handleLocateOnMap = (bin: SmartBinRecord) => {
+    router.push(`/dashboard?binId=${bin.id}`);
+  };
   const [stats, setStats] = useState<BinStatsRecord>({
     total: 0,
     available: 0,
@@ -109,111 +148,127 @@ export default function BinsPage() {
   };
 
   // Load Bins, Stats & Owners
-  const loadData = useCallback(async (isRefresh = false) => {
-    try {
-      if (isRefresh) setRefreshing(true);
-      else setLoading(true);
-      setLoadError(null);
+  const loadData = useCallback(
+    async (isRefresh = false) => {
+      try {
+        if (isRefresh) setRefreshing(true);
+        else setLoading(true);
+        setLoadError(null);
 
-      const [fetchedBins, fetchedStats, fetchedOwners] = await Promise.all([
-        fetchBinsApi(),
-        fetchBinStatsApi().catch(() => null),
-        fetchOwnersApi().catch(() => []),
-      ]);
+        const [fetchedBins, fetchedStats, fetchedOwners] = await Promise.all([
+          fetchBinsApi(userDistrict ? { district: userDistrict } : undefined),
+          fetchBinStatsApi(userDistrict || undefined).catch(() => null),
+          fetchOwnersApi().catch(() => []),
+        ]);
 
-      setBins(fetchedBins);
-      setOwners(fetchedOwners);
-      setSelectedBinIds((prev) =>
-        prev.filter((id) => fetchedBins.some((b) => b.id === id)),
-      );
+        const effectiveBins =
+          isSubAdmin && userDistrict
+            ? fetchedBins.filter((b) =>
+                isMatchingDistrict(userDistrict, b.district),
+              )
+            : fetchedBins;
 
-      if (fetchedStats) {
-        setStats(fetchedStats);
-      } else {
-        // Fallback calculation
-        setStats({
-          total: fetchedBins.length,
-          available: fetchedBins.filter(
-            (b) => b.status?.status === BinStatusEnum.AVAILABLE,
-          ).length,
-          warning: fetchedBins.filter(
-            (b) => b.status?.status === BinStatusEnum.WARNING,
-          ).length,
-          full: fetchedBins.filter(
-            (b) => b.status?.status === BinStatusEnum.FULL,
-          ).length,
-          offline: fetchedBins.filter(
-            (b) =>
-              !b.status?.status || b.status.status === BinStatusEnum.OFFLINE,
-          ).length,
-          maintenance: fetchedBins.filter(
-            (b) => b.status?.status === BinStatusEnum.MAINTENANCE,
-          ).length,
-        });
+        setBins(effectiveBins);
+        setOwners(fetchedOwners);
+        setSelectedBinIds((prev) =>
+          prev.filter((id) => effectiveBins.some((b) => b.id === id)),
+        );
+
+        if (fetchedStats && !isSubAdmin) {
+          setStats(fetchedStats);
+        } else {
+          // Operational calculation aligned with dashboard fill thresholds
+          setStats({
+            total: effectiveBins.length,
+            available: effectiveBins.filter(
+              (b) => deriveOperationalStatus(b) === BinStatusEnum.AVAILABLE,
+            ).length,
+            warning: effectiveBins.filter(
+              (b) => deriveOperationalStatus(b) === BinStatusEnum.WARNING,
+            ).length,
+            full: effectiveBins.filter(
+              (b) => deriveOperationalStatus(b) === BinStatusEnum.FULL,
+            ).length,
+            offline: effectiveBins.filter(
+              (b) => deriveOperationalStatus(b) === BinStatusEnum.OFFLINE,
+            ).length,
+            maintenance: effectiveBins.filter(
+              (b) => deriveOperationalStatus(b) === BinStatusEnum.MAINTENANCE,
+            ).length,
+          });
+        }
+      } catch (err: any) {
+        console.error("Failed to load bins data:", err);
+        const errMsg =
+          err.message ||
+          "Failed to load smart bins telemetry. Please check server connection.";
+        setLoadError(errMsg);
+        showToast("Error loading bins: " + errMsg);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-    } catch (err: any) {
-      console.error("Failed to load bins data:", err);
-      const errMsg =
-        err.message ||
-        "Failed to load smart bins telemetry. Please check server connection.";
-      setLoadError(errMsg);
-      showToast("Error loading bins: " + errMsg);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+    },
+    [isSubAdmin, userDistrict],
+  );
 
   useEffect(() => {
     let cancelled = false;
 
-    Promise.allSettled([fetchBinsApi(), fetchOwnersApi()]).then(
-      ([binsResult, ownersResult]) => {
-        if (cancelled) return;
+    Promise.allSettled([
+      fetchBinsApi(userDistrict ? { district: userDistrict } : undefined),
+      fetchOwnersApi(),
+    ]).then(([binsResult, ownersResult]) => {
+      if (cancelled) return;
 
-        if (ownersResult.status === "fulfilled") {
-          setOwners(ownersResult.value);
-        }
+      if (ownersResult.status === "fulfilled") {
+        setOwners(ownersResult.value);
+      }
 
-        if (binsResult.status === "fulfilled") {
-          const fetchedBins = binsResult.value;
-          setBins(fetchedBins);
-          setLoadError(null);
+      if (binsResult.status === "fulfilled") {
+        const rawBins = binsResult.value;
+        const fetchedBins =
+          isSubAdmin && userDistrict
+            ? rawBins.filter((b) =>
+                isMatchingDistrict(userDistrict, b.district),
+              )
+            : rawBins;
 
-          setStats({
-            total: fetchedBins.length,
-            available: fetchedBins.filter(
-              (b) => b.status?.status === BinStatusEnum.AVAILABLE,
-            ).length,
-            warning: fetchedBins.filter(
-              (b) => b.status?.status === BinStatusEnum.WARNING,
-            ).length,
-            full: fetchedBins.filter(
-              (b) => b.status?.status === BinStatusEnum.FULL,
-            ).length,
-            offline: fetchedBins.filter(
-              (b) =>
-                !b.status?.status || b.status.status === BinStatusEnum.OFFLINE,
-            ).length,
-            maintenance: fetchedBins.filter(
-              (b) => b.status?.status === BinStatusEnum.MAINTENANCE,
-            ).length,
-          });
-        } else {
-          const errMsg =
-            binsResult.reason?.message ||
-            "Failed to load smart bins telemetry. Please check server connection.";
-          setLoadError(errMsg);
-          showToast("Error loading bins: " + errMsg);
-        }
-        setLoading(false);
-      },
-    );
+        setBins(fetchedBins);
+        setLoadError(null);
+
+        setStats({
+          total: fetchedBins.length,
+          available: fetchedBins.filter(
+            (b) => deriveOperationalStatus(b) === BinStatusEnum.AVAILABLE,
+          ).length,
+          warning: fetchedBins.filter(
+            (b) => deriveOperationalStatus(b) === BinStatusEnum.WARNING,
+          ).length,
+          full: fetchedBins.filter(
+            (b) => deriveOperationalStatus(b) === BinStatusEnum.FULL,
+          ).length,
+          offline: fetchedBins.filter(
+            (b) => deriveOperationalStatus(b) === BinStatusEnum.OFFLINE,
+          ).length,
+          maintenance: fetchedBins.filter(
+            (b) => deriveOperationalStatus(b) === BinStatusEnum.MAINTENANCE,
+          ).length,
+        });
+      } else {
+        const errMsg =
+          binsResult.reason?.message ||
+          "Failed to load smart bins telemetry. Please check server connection.";
+        setLoadError(errMsg);
+        showToast("Error loading bins: " + errMsg);
+      }
+      setLoading(false);
+    });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isSubAdmin, userDistrict]);
 
   // Unique Location List for Dropdown 2
   const locationsList = useMemo(() => {
@@ -234,6 +289,7 @@ export default function BinsPage() {
     if (searchTerm.trim()) {
       const q = searchTerm.trim().toLowerCase();
       result = result.filter((b) => {
+        const opStatus = deriveOperationalStatus(b);
         const nameMatch = b.name.toLowerCase().includes(q);
         const euiMatch = b.deviceEui.toLowerCase().includes(q);
         const locMatch = b.locationName?.toLowerCase().includes(q) ?? false;
@@ -242,7 +298,7 @@ export default function BinsPage() {
           (b.gateway?.name.toLowerCase().includes(q) ||
             b.gateway?.eui.toLowerCase().includes(q)) ??
           false;
-        const statusMatch = b.status?.status.toLowerCase().includes(q) ?? false;
+        const statusMatch = opStatus.toLowerCase().includes(q);
         return (
           nameMatch ||
           euiMatch ||
@@ -256,26 +312,19 @@ export default function BinsPage() {
 
     // Status filter
     if (statusFilter !== "all") {
-      if (statusFilter === "available") {
-        result = result.filter(
-          (b) => b.status?.status === BinStatusEnum.AVAILABLE,
-        );
-      } else if (statusFilter === "warning") {
-        result = result.filter(
-          (b) => b.status?.status === BinStatusEnum.WARNING,
-        );
-      } else if (statusFilter === "full") {
-        result = result.filter((b) => b.status?.status === BinStatusEnum.FULL);
-      } else if (statusFilter === "maintenance") {
-        result = result.filter(
-          (b) => b.status?.status === BinStatusEnum.MAINTENANCE,
-        );
-      } else if (statusFilter === "offline") {
-        result = result.filter(
-          (b) =>
-            !b.status?.status || b.status?.status === BinStatusEnum.OFFLINE,
-        );
-      }
+      result = result.filter((b) => {
+        const opStatus = deriveOperationalStatus(b);
+        if (statusFilter === "available")
+          return opStatus === BinStatusEnum.AVAILABLE;
+        if (statusFilter === "warning")
+          return opStatus === BinStatusEnum.WARNING;
+        if (statusFilter === "full") return opStatus === BinStatusEnum.FULL;
+        if (statusFilter === "maintenance")
+          return opStatus === BinStatusEnum.MAINTENANCE;
+        if (statusFilter === "offline")
+          return opStatus === BinStatusEnum.OFFLINE;
+        return true;
+      });
     }
 
     // Location filter
@@ -297,8 +346,23 @@ export default function BinsPage() {
       }
     }
 
+    // Sub-Admin district scoping
+    if (isSubAdmin && userDistrict) {
+      result = result.filter((b) =>
+        isMatchingDistrict(userDistrict, b.district),
+      );
+    }
+
     return result;
-  }, [bins, searchTerm, statusFilter, locationFilter, ownerFilter]);
+  }, [
+    bins,
+    searchTerm,
+    statusFilter,
+    locationFilter,
+    ownerFilter,
+    isSubAdmin,
+    userDistrict,
+  ]);
 
   // Adjust pagination and selection when filters change during render
   const [prevFilters, setPrevFilters] = useState({
@@ -401,6 +465,23 @@ export default function BinsPage() {
     if (!createFormData.ownerId)
       return setFormError("Owner selection is required.");
 
+    if (isSubAdmin && !userDistrict) {
+      return setFormError(
+        "Forbidden: Sub-Admin account has no assigned district.",
+      );
+    }
+
+    const finalDistrict = userDistrict || createFormData.district;
+    if (
+      isSubAdmin &&
+      createFormData.district &&
+      !isMatchingDistrict(userDistrict, createFormData.district)
+    ) {
+      return setFormError(
+        `Forbidden: You can only register bins in your assigned district (${userDistrict}).`,
+      );
+    }
+
     const warningThreshold = Number(createFormData.warningThreshold ?? 80);
     const criticalThreshold = Number(createFormData.criticalThreshold ?? 90);
     if (warningThreshold >= criticalThreshold) {
@@ -429,6 +510,7 @@ export default function BinsPage() {
         ...createFormData,
         name,
         deviceEui: rawEui,
+        district: finalDistrict,
         locationName: createFormData.locationName?.trim() || undefined,
         latitude,
         longitude,
@@ -451,10 +533,18 @@ export default function BinsPage() {
     onProgress: (current: number, total: number) => void,
   ) => {
     setFormError(null);
+    if (isSubAdmin && !userDistrict) {
+      setFormError("Forbidden: Sub-Admin account has no assigned district.");
+      throw new Error("Forbidden: Sub-Admin account has no assigned district.");
+    }
     setSubmitting(true);
 
     try {
-      const result = await createBinsBatchApi(payload, onProgress);
+      const finalPayload =
+        isSubAdmin && userDistrict
+          ? { ...payload, district: userDistrict }
+          : payload;
+      const result = await createBinsBatchApi(finalPayload, onProgress);
       if (result.failed.length === 0) {
         showToast(
           `Successfully registered all ${result.successful.length} smart bins!`,
@@ -483,6 +573,12 @@ export default function BinsPage() {
 
   // 2. Edit Bin
   const handleOpenEditModal = (bin: SmartBinRecord) => {
+    if (isSubAdmin && !isBinInDistrict(bin)) {
+      showToast(
+        "Access Denied: You cannot modify bins outside your assigned district.",
+      );
+      return;
+    }
     setSelectedBin(bin);
     setFormError(null);
     setEditFormData({
@@ -490,6 +586,15 @@ export default function BinsPage() {
       deviceEui: bin.deviceEui,
       name: bin.name,
       locationName: bin.locationName || "",
+      district: bin.district || "",
+      latitude:
+        bin.latitude !== undefined && bin.latitude !== null
+          ? Number(bin.latitude)
+          : undefined,
+      longitude:
+        bin.longitude !== undefined && bin.longitude !== null
+          ? Number(bin.longitude)
+          : undefined,
       binDepthCm: bin.binDepthCm,
       warningThreshold: bin.warningThreshold,
       criticalThreshold: bin.criticalThreshold,
@@ -501,6 +606,23 @@ export default function BinsPage() {
     e.preventDefault();
     if (!selectedBin) return;
     setFormError(null);
+
+    if (isSubAdmin && !isBinInDistrict(selectedBin)) {
+      return setFormError(
+        "Access Denied: You cannot modify bins outside your assigned district.",
+      );
+    }
+    if (
+      isSubAdmin &&
+      editFormData.district &&
+      userDistrict &&
+      !isMatchingDistrict(userDistrict, editFormData.district)
+    ) {
+      return setFormError(
+        `Forbidden: You cannot transfer bins outside your district (${userDistrict}).`,
+      );
+    }
+
     if (!editFormData.name?.trim())
       return setFormError("Bin Name is required.");
 
@@ -510,9 +632,23 @@ export default function BinsPage() {
         name: editFormData.name.trim(),
         deviceEui: editFormData.deviceEui?.trim(),
         ownerId: editFormData.ownerId,
+        district:
+          isSubAdmin && userDistrict ? userDistrict : editFormData.district,
         locationName: editFormData.locationName
           ? editFormData.locationName.trim()
           : "",
+        latitude:
+          editFormData.latitude !== undefined &&
+          editFormData.latitude !== null &&
+          !isNaN(Number(editFormData.latitude))
+            ? Number(editFormData.latitude)
+            : undefined,
+        longitude:
+          editFormData.longitude !== undefined &&
+          editFormData.longitude !== null &&
+          !isNaN(Number(editFormData.longitude))
+            ? Number(editFormData.longitude)
+            : undefined,
         binDepthCm: Number(editFormData.binDepthCm),
         warningThreshold: Number(editFormData.warningThreshold),
         criticalThreshold: Number(editFormData.criticalThreshold),
@@ -536,6 +672,12 @@ export default function BinsPage() {
 
   // 4. Assign Owner
   const handleOpenAssignModal = (bin: SmartBinRecord) => {
+    if (isSubAdmin && !isBinInDistrict(bin)) {
+      showToast(
+        "Access Denied: You cannot assign owners to bins outside your district.",
+      );
+      return;
+    }
     setSelectedBin(bin);
     setTargetOwnerId(bin.ownerId);
     setIsAssignModalOpen(true);
@@ -544,6 +686,13 @@ export default function BinsPage() {
   const handleAssignSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBin || !targetOwnerId) return;
+
+    if (isSubAdmin && !isBinInDistrict(selectedBin)) {
+      showToast(
+        "Access Denied: You cannot assign owners to bins outside your district.",
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -574,6 +723,12 @@ export default function BinsPage() {
   };
 
   const handleToggleMaintenanceMode = async (bin: SmartBinRecord) => {
+    if (isSubAdmin && !isBinInDistrict(bin)) {
+      showToast(
+        "Access Denied: You cannot change status for bins outside your district.",
+      );
+      return;
+    }
     const isMaint = bin.status?.status === BinStatusEnum.MAINTENANCE;
     const newStatus = isMaint
       ? recomputeOperationalStatus(bin)
@@ -597,6 +752,13 @@ export default function BinsPage() {
     e.preventDefault();
     if (!selectedBin) return;
 
+    if (isSubAdmin && !isBinInDistrict(selectedBin)) {
+      showToast(
+        "Access Denied: You cannot update status for bins outside your district.",
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       await updateBinStatusApi(selectedBin.id, targetStatus);
@@ -613,12 +775,20 @@ export default function BinsPage() {
 
   // 6. Delete Bin
   const handleOpenDeleteModal = (bin: SmartBinRecord) => {
+    if (isSubAdmin && !isBinInDistrict(bin)) {
+      showToast("Access Denied: You cannot delete bins outside your district.");
+      return;
+    }
     setSelectedBin(bin);
     setIsDeleteModalOpen(true);
   };
 
   const handleConfirmDelete = async () => {
     if (!selectedBin) return;
+    if (isSubAdmin && !isBinInDistrict(selectedBin)) {
+      showToast("Access Denied: You cannot delete bins outside your district.");
+      return;
+    }
     setSubmitting(true);
     try {
       await deleteBinApi(selectedBin.id);
@@ -637,9 +807,20 @@ export default function BinsPage() {
   // 7. Bulk Maintenance & Delete
   const handleBulkToggleMaintenance = async () => {
     if (selectedBinIds.length === 0) return;
+    const selectedBins = bins.filter((b) => selectedBinIds.includes(b.id));
+
+    if (isSubAdmin && userDistrict) {
+      const outOfDistrictBins = selectedBins.filter((b) => !isBinInDistrict(b));
+      if (outOfDistrictBins.length > 0) {
+        showToast(
+          "Access Denied: Selected bins include bins outside your district.",
+        );
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
-      const selectedBins = bins.filter((b) => selectedBinIds.includes(b.id));
       const allInMaintenance = selectedBins.every(
         (b) => b.status?.status === BinStatusEnum.MAINTENANCE,
       );
@@ -691,6 +872,16 @@ export default function BinsPage() {
 
   const handleConfirmBulkDelete = async () => {
     if (selectedBinIds.length === 0) return;
+    const selectedBins = bins.filter((b) => selectedBinIds.includes(b.id));
+
+    if (isSubAdmin && userDistrict) {
+      const outOfDistrictBins = selectedBins.filter((b) => !isBinInDistrict(b));
+      if (outOfDistrictBins.length > 0) {
+        showToast("Access Denied: Cannot delete bins outside your district.");
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       const results = await Promise.allSettled(
@@ -787,6 +978,18 @@ export default function BinsPage() {
         </div>
       </div>
 
+      {/* Sub-Admin District Jurisdiction Banner */}
+      {isSubAdmin && userDistrict && (
+        <div className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-semibold text-sky-800 dark:border-sky-900/40 dark:bg-sky-950/30 dark:text-sky-300">
+          <MapPin className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+          <span>
+            District Jurisdiction: <strong>{userDistrict}</strong> — Smart Bin
+            registry, operational statuses, and telemetry are strictly scoped to
+            your assigned district.
+          </span>
+        </div>
+      )}
+
       {/* Requirement 1.2: Horizontal KPI Summary Strip */}
       <BinSummaryKpis
         stats={stats}
@@ -818,39 +1021,52 @@ export default function BinsPage() {
         totalCount={bins.length}
       />
 
-      {/* Requirement 2: Enterprise High-Density Admin Data Table */}
-      <BinDataTable
-        bins={paginatedBins}
-        loading={loading}
-        loadError={loadError}
-        onRetry={() => loadData()}
-        viewMode={viewMode}
-        selectedBinIds={selectedBinIds}
-        onToggleSelectAll={handleToggleSelectAll}
-        onToggleSelectBin={handleToggleSelectBin}
-        onClearSelection={handleClearSelection}
-        onBulkToggleMaintenance={handleBulkToggleMaintenance}
-        onBulkDelete={() => setIsBulkDeleteModalOpen(true)}
-        onViewDetails={handleOpenViewModal}
-        onEdit={handleOpenEditModal}
-        onAssignOwner={handleOpenAssignModal}
-        onToggleMaintenance={handleToggleMaintenanceMode}
-        onDelete={handleOpenDeleteModal}
-        onRegisterClick={handleOpenCreateModal}
-      />
-
-      {/* Requirement 3: Bottom Pagination Footer */}
-      {!loading && !loadError && filteredBins.length > 0 && (
-        <BinPaginationFooter
-          currentPage={currentPage}
-          pageSize={pageSize}
-          totalItems={filteredBins.length}
-          onPageChange={setCurrentPage}
-          onPageSizeChange={(newSize) => {
-            setPageSize(newSize);
-            setCurrentPage(1);
-          }}
+      {/* View Modes */}
+      {viewMode === "map" ? (
+        <BinFleetMapView
+          bins={filteredBins}
+          onViewDetails={handleOpenViewModal}
+          onEdit={handleOpenEditModal}
+          onLocateOnMap={handleLocateOnMap}
         />
+      ) : (
+        <>
+          {/* Requirement 2: Enterprise High-Density Admin Data Table */}
+          <BinDataTable
+            bins={paginatedBins}
+            loading={loading}
+            loadError={loadError}
+            onRetry={() => loadData()}
+            viewMode={viewMode}
+            selectedBinIds={selectedBinIds}
+            onToggleSelectAll={handleToggleSelectAll}
+            onToggleSelectBin={handleToggleSelectBin}
+            onClearSelection={handleClearSelection}
+            onBulkToggleMaintenance={handleBulkToggleMaintenance}
+            onBulkDelete={() => setIsBulkDeleteModalOpen(true)}
+            onViewDetails={handleOpenViewModal}
+            onEdit={handleOpenEditModal}
+            onAssignOwner={handleOpenAssignModal}
+            onToggleMaintenance={handleToggleMaintenanceMode}
+            onDelete={handleOpenDeleteModal}
+            onRegisterClick={handleOpenCreateModal}
+            onLocateOnMap={handleLocateOnMap}
+          />
+
+          {/* Requirement 3: Bottom Pagination Footer */}
+          {!loading && !loadError && filteredBins.length > 0 && (
+            <BinPaginationFooter
+              currentPage={currentPage}
+              pageSize={pageSize}
+              totalItems={filteredBins.length}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(newSize) => {
+                setPageSize(newSize);
+                setCurrentPage(1);
+              }}
+            />
+          )}
+        </>
       )}
 
       {/* Requirement 4: Modal Components */}

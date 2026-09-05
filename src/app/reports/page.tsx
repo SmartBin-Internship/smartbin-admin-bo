@@ -29,11 +29,16 @@ import {
   downloadReportFile,
 } from "@/services/report.service";
 import { generatePlatformAnalyticsPDF } from "@/features/reports/utils/pdfExport";
+import { getStoredUser, isSubAdminRole } from "@/services/auth.service";
 
 export default function AnalyticsReportsPage() {
+  const [currentUser] = useState(() => getStoredUser());
+  const isSubAdmin = isSubAdminRole(currentUser?.role);
+  const userDistrict = isSubAdmin ? currentUser?.district?.trim() || "" : "";
+
   const [activeTab, setActiveTab] = useState<AnalyticsTab>("platform-stats");
   const [timeRange, setTimeRange] = useState<DateRangePreset>("30d");
-  const [district, setDistrict] = useState<string>("all");
+  const [district, setDistrict] = useState<string>(userDistrict || "all");
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
 
@@ -73,11 +78,14 @@ export default function AnalyticsReportsPage() {
   useEffect(() => {
     let isCancelled = false;
 
+    const effectiveDistrict =
+      userDistrict || (district !== "all" ? district : undefined);
+
     const filterParams = {
       range: timeRange,
       startDate: timeRange === "custom" ? startDate : undefined,
       endDate: timeRange === "custom" ? endDate : undefined,
-      district: district !== "all" ? district : undefined,
+      district: effectiveDistrict,
     };
 
     const fetchAllData = async () => {
@@ -90,10 +98,7 @@ export default function AnalyticsReportsPage() {
             await Promise.allSettled([
               fetchPlatformStats(filterParams),
               fetchReportKpis(filterParams),
-              fetchWeeklyTrends({
-                ...filterParams,
-                range: timeRange === "24h" ? "24h" : "7d",
-              }),
+              fetchWeeklyTrends(filterParams),
               fetchDistrictStats(filterParams),
             ]);
 
@@ -192,19 +197,29 @@ export default function AnalyticsReportsPage() {
     return () => {
       isCancelled = true;
     };
-  }, [activeTab, timeRange, district, startDate, endDate, refreshKey]);
+  }, [
+    activeTab,
+    timeRange,
+    district,
+    userDistrict,
+    startDate,
+    endDate,
+    refreshKey,
+  ]);
 
   // Export CSV Handler
   const handleExportCsv = async () => {
     if (isLoading || isExporting) return;
     setIsExporting(true);
     try {
+      const effectiveDistrict =
+        userDistrict || (district !== "all" ? district : undefined);
       await downloadReportFile(
         {
           range: timeRange,
           startDate: timeRange === "custom" ? startDate : undefined,
           endDate: timeRange === "custom" ? endDate : undefined,
-          district: district !== "all" ? district : undefined,
+          district: effectiveDistrict,
         },
         "csv",
       );
@@ -222,11 +237,13 @@ export default function AnalyticsReportsPage() {
     if (isLoading || isExporting) return;
     setIsExporting(true);
     try {
+      const effectiveDistrict =
+        userDistrict || (district !== "all" ? district : undefined);
       const exportParams = {
         range: timeRange,
         startDate: timeRange === "custom" ? startDate : undefined,
         endDate: timeRange === "custom" ? endDate : undefined,
-        district: district !== "all" ? district : undefined,
+        district: effectiveDistrict,
       };
 
       // Fetch all required sections atomically for the current export filter
@@ -281,7 +298,7 @@ export default function AnalyticsReportsPage() {
 
       generatePlatformAnalyticsPDF({
         timeRange,
-        district,
+        district: effectiveDistrict || district,
         kpis: resolvedKpis,
         platformStats: resolvedStats,
         districts: resolvedDistricts,
@@ -305,67 +322,77 @@ export default function AnalyticsReportsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-100 flex flex-col">
-      <main className="flex-1 p-6 space-y-6 overflow-y-auto">
-        {/* Filter Bar & Header */}
-        <AnalyticsFilterBar
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-          selectedRange={timeRange}
-          onRangeChange={setTimeRange}
-          selectedDistrict={district}
-          onDistrictChange={setDistrict}
-          startDate={startDate}
-          endDate={endDate}
-          onCustomDateChange={handleCustomDateChange}
-          onRefresh={handleRefresh}
-          onExportCsv={handleExportCsv}
-          onExportPdf={handleExportPdf}
-          isExporting={isExporting}
-          isLoading={isLoading}
-        />
+    <div className="min-h-screen space-y-6 bg-zinc-50 p-4 dark:bg-zinc-950 sm:p-6 overflow-y-auto text-zinc-900 dark:text-zinc-100">
+      {/* JURISDICTION BANNER FOR SUB-ADMIN */}
+      {isSubAdmin && userDistrict && (
+        <div className="flex items-center gap-2 rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-semibold text-sky-800 dark:border-sky-900/40 dark:bg-sky-950/30 dark:text-sky-300">
+          <span>
+            District Jurisdiction: <strong>{userDistrict}</strong> — Reporting
+            metrics and export generation are strictly restricted to your
+            assigned district.
+          </span>
+        </div>
+      )}
 
-        {/* Error Banner if any */}
-        {errorMessage && (
-          <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>{errorMessage}</span>
-            </div>
-            <button
-              onClick={handleRefresh}
-              className="font-bold underline hover:no-underline"
-            >
-              Retry
-            </button>
+      {/* Filter Bar & Header */}
+      <AnalyticsFilterBar
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        selectedRange={timeRange}
+        onRangeChange={setTimeRange}
+        selectedDistrict={userDistrict || district}
+        onDistrictChange={isSubAdmin ? () => {} : setDistrict}
+        isDistrictLocked={isSubAdmin && !!userDistrict}
+        startDate={startDate}
+        endDate={endDate}
+        onCustomDateChange={handleCustomDateChange}
+        onRefresh={handleRefresh}
+        onExportCsv={handleExportCsv}
+        onExportPdf={handleExportPdf}
+        isExporting={isExporting}
+        isLoading={isLoading}
+      />
+
+      {/* Error Banner if any */}
+      {errorMessage && (
+        <div className="p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{errorMessage}</span>
           </div>
-        )}
+          <button
+            onClick={handleRefresh}
+            className="font-bold underline hover:no-underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
-        {/* Tab 1: Platform Overview & Statistics */}
-        {activeTab === "platform-stats" && (
-          <PlatformStatsView
-            platformStats={platformStats}
-            kpis={kpis}
-            trends={trends}
-            districts={districts}
-          />
-        )}
+      {/* Tab 1: Platform Overview & Statistics */}
+      {activeTab === "platform-stats" && (
+        <PlatformStatsView
+          platformStats={platformStats}
+          kpis={kpis}
+          trends={trends}
+          districts={districts}
+        />
+      )}
 
-        {/* Tab 2: SmartBin & Gateway Usage */}
-        {activeTab === "device-usage" && (
-          <DeviceUsageView deviceUsage={deviceUsage} />
-        )}
+      {/* Tab 2: SmartBin & Gateway Usage */}
+      {activeTab === "device-usage" && (
+        <DeviceUsageView deviceUsage={deviceUsage} />
+      )}
 
-        {/* Tab 3: Owner Statistics */}
-        {activeTab === "owners" && (
-          <OwnerStatsView ownerAnalytics={ownerAnalytics} />
-        )}
+      {/* Tab 3: Owner Statistics */}
+      {activeTab === "owners" && (
+        <OwnerStatsView ownerAnalytics={ownerAnalytics} />
+      )}
 
-        {/* Tab 4: Platform Performance & SLA */}
-        {activeTab === "performance" && (
-          <PerformanceView performance={performance} />
-        )}
-      </main>
+      {/* Tab 4: Platform Performance & SLA */}
+      {activeTab === "performance" && (
+        <PerformanceView performance={performance} />
+      )}
 
       {/* Floating Toast Notification */}
       {toastMessage && (

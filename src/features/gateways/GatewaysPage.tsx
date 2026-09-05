@@ -298,6 +298,13 @@ export default function GatewaysPage() {
 
   // Load all bins when assign modal is opened
   const handleOpenAssignModal = async (gateway: GatewayRecord) => {
+    if (!canManage) {
+      showToast(
+        "Forbidden: Sub-Admins cannot modify gateway infrastructure.",
+        "error",
+      );
+      return;
+    }
     setActiveGateway(gateway);
     setModalError(null);
     try {
@@ -330,6 +337,13 @@ export default function GatewaysPage() {
 
   // Open Edit Modal
   const handleOpenEditModal = (gateway: GatewayRecord) => {
+    if (!canManage) {
+      showToast(
+        "Forbidden: Sub-Admins cannot modify gateway infrastructure.",
+        "error",
+      );
+      return;
+    }
     setActiveGateway(gateway);
     setModalError(null);
     setIsEditModalOpen(true);
@@ -337,6 +351,13 @@ export default function GatewaysPage() {
 
   // Open Delete Modal
   const handleOpenDeleteModal = (gateway: GatewayRecord) => {
+    if (!canManage) {
+      showToast(
+        "Forbidden: Sub-Admins cannot modify gateway infrastructure.",
+        "error",
+      );
+      return;
+    }
     setActiveGateway(gateway);
     setIsDeleteModalOpen(true);
   };
@@ -345,6 +366,10 @@ export default function GatewaysPage() {
   const handleCreateGateway = async (
     payload: CreateGatewayPayload | UpdateGatewayPayload,
   ) => {
+    if (!canManage) {
+      showToast("Forbidden: Sub-Admins cannot create gateways.", "error");
+      return;
+    }
     setSubmitting(true);
     setModalError(null);
     try {
@@ -367,6 +392,10 @@ export default function GatewaysPage() {
   const handleUpdateGateway = async (
     payload: CreateGatewayPayload | UpdateGatewayPayload,
   ) => {
+    if (!canManage) {
+      showToast("Forbidden: Sub-Admins cannot edit gateways.", "error");
+      return;
+    }
     if (!activeGateway) return;
     setSubmitting(true);
     setModalError(null);
@@ -389,6 +418,10 @@ export default function GatewaysPage() {
 
   // Toggle Status
   const handleToggleStatus = async (gateway: GatewayRecord) => {
+    if (!canManage) {
+      showToast("Forbidden: Sub-Admins cannot modify gateway status.", "error");
+      return;
+    }
     try {
       const nextStatus = !gateway.isOnline;
       await updateGatewayStatusApi(gateway.id, nextStatus);
@@ -405,6 +438,13 @@ export default function GatewaysPage() {
 
   // Assign Bins Submit
   const handleAssignBins = async (gatewayId: string, binIds: string[]) => {
+    if (!canManage) {
+      showToast(
+        "Forbidden: Sub-Admins cannot assign bins to gateways.",
+        "error",
+      );
+      return;
+    }
     setSubmitting(true);
     setModalError(null);
     try {
@@ -446,6 +486,13 @@ export default function GatewaysPage() {
 
   // Unassign Single Bin
   const handleUnassignBin = async (gatewayId: string, binId: string) => {
+    if (!canManage) {
+      showToast(
+        "Forbidden: Sub-Admins cannot unassign bins from gateways.",
+        "error",
+      );
+      return;
+    }
     try {
       await unassignBinFromGatewayApi(gatewayId, binId);
       showToast("SmartBin unassigned from gateway.");
@@ -458,6 +505,10 @@ export default function GatewaysPage() {
 
   // Delete Gateway Confirm
   const handleDeleteGateway = async (gatewayId: string) => {
+    if (!canManage) {
+      showToast("Forbidden: Sub-Admins cannot delete gateways.", "error");
+      return;
+    }
     setSubmitting(true);
     try {
       await deleteGatewayApi(gatewayId);

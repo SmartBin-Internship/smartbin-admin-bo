@@ -4,7 +4,10 @@ import { useState } from "react";
 import Image from "next/image";
 import { BadgeCheck, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import loginBackground from "@/assets/images/Bg_Log.jpg";
-import { login as loginRequest, isAdminRole } from "@/services/auth.service";
+import {
+  login as loginRequest,
+  hasPortalAccess,
+} from "@/services/auth.service";
 
 const TOKEN_STORAGE_KEY = "smartbin-auth-token";
 const USER_STORAGE_KEY = "smartbin-auth-user";
@@ -33,7 +36,7 @@ export default function LoginPage() {
     try {
       const result = await loginRequest({ email, password });
 
-      if (!isAdminRole(result.user?.role)) {
+      if (!hasPortalAccess(result.user?.role)) {
         throw new Error(
           "Access denied. Only administrator accounts can sign in to this portal.",
         );

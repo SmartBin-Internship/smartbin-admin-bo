@@ -112,7 +112,7 @@ function CustomFilterDropdown({
 
       {isOpen && (
         <div className="absolute left-0 top-full mt-1.5 z-50 w-52 sm:w-56 origin-top-left rounded-2xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-2 shadow-xl animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 duration-150 dark:border-zinc-800/90 dark:bg-zinc-900/95">
-          <div className="px-2 pt-1 pb-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 border-b border-zinc-100 dark:border-zinc-800/80 mb-1 flex items-center justify-between">
+          <div className="px-2 pt-1 pb-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-50 border-b border-zinc-100 dark:border-zinc-800/80 mb-1 flex items-center justify-between">
             <span>{headerTitle}</span>
             <span className="text-[9px] font-normal text-zinc-400">
               ({options.length})
@@ -148,7 +148,7 @@ function CustomFilterDropdown({
                         className={`h-3.5 w-3.5 shrink-0 ${
                           isSelected
                             ? "text-zinc-900 dark:text-zinc-100"
-                            : "text-zinc-400 dark:text-zinc-500"
+                            : "text-zinc-400 dark:text-zinc-50"
                         }`}
                       />
                     )}
@@ -196,6 +196,7 @@ interface AlertFilterBarProps {
   onRefresh: () => void;
   refreshing?: boolean;
   onOpenCreateModal: () => void;
+  onResetFilters?: () => void;
 
   // Batch selections
   selectedCount?: number;
@@ -216,6 +217,7 @@ export default function AlertFilterBar({
   onRefresh,
   refreshing = false,
   onOpenCreateModal,
+  onResetFilters,
   selectedCount = 0,
   onBatchAcknowledge,
   onClearSelection,
@@ -226,6 +228,16 @@ export default function AlertFilterBar({
     severityFilter !== "all" ||
     statusFilter !== "all" ||
     sourceTypeFilter !== "all";
+
+  const handleReset = () => {
+    onSearchChange("");
+    onSeverityFilterChange("all");
+    onStatusFilterChange("all");
+    onSourceTypeFilterChange("all");
+    if (onResetFilters) {
+      onResetFilters();
+    }
+  };
 
   const severityOptions: CustomDropdownOption[] = [
     { id: "all", label: "All Severities", icon: SlidersHorizontal },
@@ -248,6 +260,13 @@ export default function AlertFilterBar({
   const statusOptions: CustomDropdownOption[] = [
     { id: "all", label: "All Statuses", icon: SlidersHorizontal },
     {
+      id: "ACTIVE",
+      label: "Active / Unresolved",
+      icon: AlertTriangle,
+      dotColor: "bg-amber-500",
+      isPulsing: true,
+    },
+    {
       id: "NEW",
       label: "New Alerts",
       icon: AlertCircle,
@@ -257,7 +276,7 @@ export default function AlertFilterBar({
       id: "ACK",
       label: "Acknowledged",
       icon: Clock,
-      dotColor: "bg-amber-500",
+      dotColor: "bg-blue-500",
     },
     {
       id: "RESOLVED",
@@ -317,12 +336,7 @@ export default function AlertFilterBar({
           {hasActiveFilters && (
             <button
               type="button"
-              onClick={() => {
-                onSearchChange("");
-                onSeverityFilterChange("all");
-                onStatusFilterChange("all");
-                onSourceTypeFilterChange("all");
-              }}
+              onClick={handleReset}
               className="h-8.5 inline-flex items-center gap-1.5 rounded-xl border border-dashed border-zinc-300 bg-transparent px-2.5 text-xs font-semibold text-zinc-600 transition-colors hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:text-zinc-400 dark:hover:border-zinc-600 dark:hover:text-zinc-200 cursor-pointer"
               title="Reset all filters"
             >

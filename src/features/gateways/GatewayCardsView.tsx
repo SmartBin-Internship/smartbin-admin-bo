@@ -14,7 +14,7 @@ interface GatewayCardsViewProps {
   onManageBins?: (gateway: GatewayRecord) => void;
   onToggleStatus?: (gateway: GatewayRecord) => void;
   onDeleteGateway?: (gateway: GatewayRecord) => void;
-  canManage?: boolean;
+  canManage?: boolean | ((gateway: GatewayRecord) => boolean);
 }
 
 function formatRelativeTime(dateString?: string | null): string {
@@ -140,7 +140,11 @@ export default function GatewayCardsView({
                     onManageBins={onManageBins}
                     onToggleStatus={onToggleStatus}
                     onDelete={onDeleteGateway}
-                    canManage={canManage}
+                    canManage={
+                      typeof canManage === "function"
+                        ? canManage(gw)
+                        : canManage
+                    }
                   />
                 </div>
               </div>
@@ -171,9 +175,16 @@ export default function GatewayCardsView({
                   <span className="text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
                     <MapPin className="h-3 w-3" /> Location:
                   </span>
-                  <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate max-w-[140px]">
-                    {gw.locationName || "Unspecified"}
-                  </span>
+                  <div className="flex flex-col items-end truncate max-w-[150px]">
+                    <span className="font-medium text-zinc-800 dark:text-zinc-200 truncate">
+                      {gw.locationName || "Unspecified"}
+                    </span>
+                    {gw.district && (
+                      <span className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
+                        {gw.district}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between">

@@ -40,6 +40,7 @@ export interface SmartBinRecord {
   deviceEui: string;
   name: string;
   locationName?: string | null;
+  district?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   binDepthCm: number;
@@ -64,6 +65,7 @@ export interface CreateBinPayload {
   deviceEui: string;
   name: string;
   locationName?: string;
+  district?: string;
   latitude?: number;
   longitude?: number;
   binDepthCm?: number;
@@ -81,6 +83,7 @@ export interface BatchCreateBinPayload {
   ownerId: string;
   items: BatchCreateBinItem[];
   locationName?: string;
+  district?: string;
   latitude?: number;
   longitude?: number;
   binDepthCm?: number;
@@ -98,6 +101,7 @@ export interface UpdateBinPayload {
   deviceEui?: string;
   name?: string;
   locationName?: string;
+  district?: string;
   latitude?: number;
   longitude?: number;
   binDepthCm?: number;
@@ -105,10 +109,22 @@ export interface UpdateBinPayload {
   criticalThreshold?: number;
 }
 
-export async function fetchBinStatsApi(): Promise<BinStatsRecord> {
-  const res = await authenticatedFetch("/bins/stats");
+export async function fetchBinStatsApi(
+  district?: string,
+): Promise<BinStatsRecord> {
+  const url =
+    district && district !== "all"
+      ? `/bins/stats?district=${encodeURIComponent(district)}`
+      : "/bins/stats";
+  const res = await authenticatedFetch(url);
   if (!res.ok) {
-    throw new Error("Failed to fetch bin statistics");
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to fetch bin statistics" }));
+    const errorMsg = Array.isArray(errorData.message)
+      ? errorData.message.join(", ")
+      : errorData.message || "Failed to fetch bin statistics";
+    throw new Error(errorMsg);
   }
   const json = await res.json();
   return json.data ?? json;
@@ -118,17 +134,27 @@ export async function fetchBinsApi(filters?: {
   search?: string;
   ownerId?: string;
   status?: BinStatusEnum;
+  district?: string;
 }): Promise<SmartBinRecord[]> {
   const params = new URLSearchParams();
   if (filters?.search) params.append("search", filters.search);
   if (filters?.ownerId) params.append("ownerId", filters.ownerId);
   if (filters?.status) params.append("status", filters.status);
+  if (filters?.district && filters.district !== "all") {
+    params.append("district", filters.district);
+  }
 
   const queryString = params.toString() ? `?${params.toString()}` : "";
   const res = await authenticatedFetch(`/bins${queryString}`);
 
   if (!res.ok) {
-    throw new Error("Failed to fetch smart bins");
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to fetch smart bins" }));
+    const errorMsg = Array.isArray(errorData.message)
+      ? errorData.message.join(", ")
+      : errorData.message || "Failed to fetch smart bins";
+    throw new Error(errorMsg);
   }
 
   const json = await res.json();
@@ -138,7 +164,13 @@ export async function fetchBinsApi(filters?: {
 export async function fetchBinByIdApi(id: string): Promise<SmartBinRecord> {
   const res = await authenticatedFetch(`/bins/${id}`);
   if (!res.ok) {
-    throw new Error("Failed to fetch smart bin details");
+    const errorData = await res
+      .json()
+      .catch(() => ({ message: "Failed to fetch smart bin details" }));
+    const errorMsg = Array.isArray(errorData.message)
+      ? errorData.message.join(", ")
+      : errorData.message || "Failed to fetch smart bin details";
+    throw new Error(errorMsg);
   }
   const json = await res.json();
   return json.data ?? json;

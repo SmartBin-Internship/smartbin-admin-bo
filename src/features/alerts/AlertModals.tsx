@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { X, AlertTriangle, CheckCircle2, Trash2 } from "lucide-react";
+import { X, AlertTriangle, CheckCircle2, Trash2, Wrench } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -440,6 +440,17 @@ export function ResolveAlertModal({
             </p>
           </div>
         </div>
+
+        {alert.isUnderMaintenance && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+            <Wrench className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <span>
+              This alert placed the bin into <strong>Maintenance Mode</strong>.
+              Resolving it will automatically restore the smart bin back to
+              active operation based on its live fill telemetry.
+            </span>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

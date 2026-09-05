@@ -43,17 +43,19 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
       {/* 1. TOP CARDS: DISTRIBUTION HISTOGRAMS & TELEMETRY */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Fill Level Distribution */}
-        <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4 hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 space-y-4 hover:border-sky-200 hover:shadow-md transition-all">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 Fill Level Distribution
               </h2>
-              <p className="text-xs text-slate-400 dark:text-zinc-500">
+              <p className="text-xs text-zinc-400 dark:text-zinc-500">
                 Fleet capacity threshold tiers
               </p>
             </div>
-            <Trash2 className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+            <div className="rounded-xl bg-sky-50 p-2 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400">
+              <Trash2 className="w-4 h-4" />
+            </div>
           </div>
 
           <div className="space-y-3 pt-1">
@@ -67,7 +69,7 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
               {
                 label: "Moderate (26 - 50%)",
                 count: fillDist.moderate_26_50,
-                color: "bg-blue-500",
+                color: "bg-sky-500",
                 pct: Math.round((fillDist.moderate_26_50 / totalBins) * 100),
               },
               {
@@ -84,7 +86,7 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
               },
             ].map((tier, idx) => (
               <div key={idx} className="space-y-1">
-                <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                <div className="flex justify-between text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                   <span className="flex items-center gap-2">
                     <span className={`w-2 h-2 rounded-full ${tier.color}`} />
                     {tier.label}
@@ -93,11 +95,14 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
                     {tier.count} bins ({tier.pct}%)
                   </span>
                 </div>
-                <div className="w-full bg-slate-100 dark:bg-zinc-900 h-2 rounded-full overflow-hidden">
+                <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
                   <div
                     className={`h-full ${tier.color}`}
                     style={{
-                      width: `${Math.min(100, Math.max(tier.pct, 4))}%`,
+                      width:
+                        tier.count > 0
+                          ? `${Math.min(100, Math.max(tier.pct, 4))}%`
+                          : "0%",
                     }}
                   />
                 </div>
@@ -107,17 +112,19 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
         </div>
 
         {/* Battery Health Distribution */}
-        <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4 hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 space-y-4 hover:border-amber-200 hover:shadow-md transition-all">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                 Battery Health
               </h2>
-              <p className="text-xs text-slate-400 dark:text-zinc-500">
+              <p className="text-xs text-zinc-400 dark:text-zinc-500">
                 IoT solar & cell charge levels
               </p>
             </div>
-            <Zap className="w-4 h-4 text-amber-500 dark:text-amber-400" />
+            <div className="rounded-xl bg-amber-50 p-2 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400">
+              <Zap className="w-4 h-4" />
+            </div>
           </div>
 
           <div className="space-y-3 pt-1">
@@ -133,7 +140,7 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
                 label: "Moderate (20 - 80%)",
                 count: batteryDist.medium_20_to_80,
                 icon: Battery,
-                color: "text-blue-600 dark:text-blue-400 bg-blue-500",
+                color: "text-sky-600 dark:text-sky-400 bg-sky-500",
                 pct: Math.round(
                   (batteryDist.medium_20_to_80 / totalBins) * 100,
                 ),
@@ -149,7 +156,7 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
               const Icon = tier.icon;
               return (
                 <div key={idx} className="space-y-1">
-                  <div className="flex justify-between text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                  <div className="flex justify-between text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                     <span className="flex items-center gap-1.5">
                       <Icon className="w-3.5 h-3.5" />
                       {tier.label}
@@ -158,11 +165,14 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
                       {tier.count} bins ({tier.pct}%)
                     </span>
                   </div>
-                  <div className="w-full bg-slate-100 dark:bg-zinc-900 h-2 rounded-full overflow-hidden">
+                  <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
                     <div
                       className={`h-full ${tier.color.split(" ")[2]}`}
                       style={{
-                        width: `${Math.min(100, Math.max(tier.pct, 4))}%`,
+                        width:
+                          tier.count > 0
+                            ? `${Math.min(100, Math.max(tier.pct, 4))}%`
+                            : "0%",
                       }}
                     />
                   </div>
@@ -171,7 +181,7 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
             })}
           </div>
 
-          <div className="p-3 bg-slate-50 dark:bg-zinc-900 rounded-xl text-xs text-slate-500 dark:text-zinc-400 flex items-center justify-between">
+          <div className="p-3 bg-zinc-50 dark:bg-zinc-900 rounded-xl text-xs text-zinc-500 dark:text-zinc-400 flex items-center justify-between">
             <span>Low battery replacement queue:</span>
             <span className="font-bold text-rose-600 dark:text-rose-400">
               {batteryDist.low_below_20} devices
@@ -180,50 +190,52 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
         </div>
 
         {/* LoRa Telemetry & Signal Quality */}
-        <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl p-6 shadow-sm space-y-4 flex flex-col justify-between hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
+        <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 space-y-4 flex flex-col justify-between hover:border-emerald-200 hover:shadow-md transition-all">
           <div>
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-sm font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
                   Telemetry Signal Health
                 </h2>
-                <p className="text-xs text-slate-400 dark:text-zinc-500">
+                <p className="text-xs text-zinc-400 dark:text-zinc-500">
                   RF link diagnostics & packet rates
                 </p>
               </div>
-              <Wifi className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <div className="rounded-xl bg-emerald-50 p-2 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+                <Wifi className="w-4 h-4" />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 mt-4">
-              <div className="p-3 bg-slate-50 dark:bg-zinc-900 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-zinc-500 block">
+              <div className="p-3 bg-zinc-50 dark:bg-zinc-900 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 block">
                   Total Packets
                 </span>
-                <span className="text-xl font-extrabold text-slate-900 dark:text-white">
+                <span className="text-xl font-bold text-zinc-900 dark:text-white">
                   {telemetry?.totalReadings?.toLocaleString() ?? "0"}
                 </span>
               </div>
-              <div className="p-3 bg-slate-50 dark:bg-zinc-900 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-zinc-500 block">
+              <div className="p-3 bg-zinc-50 dark:bg-zinc-900 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 block">
                   Avg RSSI
                 </span>
-                <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                <span className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
                   {telemetry ? `${telemetry.avgRssi} dBm` : "N/A"}
                 </span>
               </div>
-              <div className="p-3 bg-slate-50 dark:bg-zinc-900 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-zinc-500 block">
+              <div className="p-3 bg-zinc-50 dark:bg-zinc-900 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 block">
                   Avg SNR
                 </span>
-                <span className="text-xl font-extrabold text-blue-600 dark:text-blue-400">
+                <span className="text-xl font-bold text-sky-600 dark:text-sky-400">
                   {telemetry ? `${telemetry.avgSnr} dB` : "N/A"}
                 </span>
               </div>
-              <div className="p-3 bg-slate-50 dark:bg-zinc-900 rounded-xl">
-                <span className="text-[10px] uppercase font-bold text-slate-400 dark:text-zinc-500 block">
+              <div className="p-3 bg-zinc-50 dark:bg-zinc-900 rounded-xl">
+                <span className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500 block">
                   Avg Bins / Gateway
                 </span>
-                <span className="text-xl font-extrabold text-indigo-600 dark:text-indigo-400">
+                <span className="text-xl font-bold text-indigo-600 dark:text-indigo-400">
                   {gateways ? `${gateways.avgBinsPerGateway}` : "0"}
                 </span>
               </div>
@@ -240,24 +252,24 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
       </div>
 
       {/* 2. TOP 10 UTILIZED SMARTBINS LEADERBOARD */}
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl overflow-hidden shadow-sm hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
-        <div className="p-5 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between">
+      <div className="rounded-3xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden shadow-sm">
+        <div className="p-6 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+            <h2 className="text-base font-bold text-zinc-900 dark:text-white">
               Top 10 Most Utilized SmartBins
             </h2>
-            <p className="text-xs text-slate-400 dark:text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Ranked by collection frequency and accumulated waste volume
             </p>
           </div>
-          <span className="text-xs font-bold text-blue-600 bg-blue-50 dark:bg-blue-950/40 px-2.5 py-1 rounded-lg">
+          <span className="text-xs font-bold text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-950/40 px-3 py-1 rounded-xl">
             {topBins.length} Nodes
           </span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 dark:bg-zinc-900/50 border-b border-slate-200 dark:border-zinc-800 text-xs text-slate-400 dark:text-zinc-500 uppercase tracking-wider">
+            <thead className="bg-zinc-50 dark:bg-zinc-800/50 border-b border-zinc-200 dark:border-zinc-800 text-xs text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
               <tr>
                 <th className="py-3.5 px-6 font-semibold">Rank</th>
                 <th className="py-3.5 px-6 font-semibold">Bin Name & EUI</th>
@@ -275,33 +287,33 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/60">
+            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
               {topBins && topBins.length > 0 ? (
                 topBins.map((bin, i) => (
                   <tr
                     key={bin.id || i}
-                    className="hover:bg-slate-50/80 dark:hover:bg-zinc-900/40 transition-colors"
+                    className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40 transition-colors"
                   >
-                    <td className="py-4 px-6 font-bold text-slate-400 dark:text-zinc-500">
+                    <td className="py-4 px-6 font-bold text-zinc-400 dark:text-zinc-500">
                       #{i + 1}
                     </td>
                     <td className="py-4 px-6">
-                      <div className="font-semibold text-slate-900 dark:text-white">
+                      <div className="font-semibold text-zinc-900 dark:text-white">
                         {bin.name}
                       </div>
-                      <div className="text-xs text-slate-400 dark:text-zinc-500 font-mono">
+                      <div className="text-xs text-zinc-400 dark:text-zinc-500 font-mono">
                         {bin.deviceEui}
                       </div>
                     </td>
-                    <td className="py-4 px-6 text-xs text-slate-600 dark:text-zinc-300">
+                    <td className="py-4 px-6 text-xs text-zinc-600 dark:text-zinc-300">
                       {bin.location}
                     </td>
                     <td className="py-4 px-6">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-800 dark:text-zinc-200">
+                        <span className="font-bold text-zinc-800 dark:text-zinc-200">
                           {bin.currentFillPct}%
                         </span>
-                        <div className="w-16 bg-slate-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
+                        <div className="w-16 bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
                           <div
                             className={`h-full ${
                               bin.currentFillPct >= 80
@@ -315,26 +327,26 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
                         </div>
                       </div>
                     </td>
-                    <td className="py-4 px-6 text-xs font-semibold text-slate-700 dark:text-zinc-300">
+                    <td className="py-4 px-6 text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                       {bin.batteryPct}%
                     </td>
                     <td className="py-4 px-6">
                       <span
                         className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-wider ${
                           bin.status === "full"
-                            ? "bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
+                            ? "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400"
                             : bin.status === "warning"
-                              ? "bg-amber-100 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400"
-                              : "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
+                              ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
+                              : "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
                         }`}
                       >
                         {bin.status}
                       </span>
                     </td>
-                    <td className="py-4 px-6 text-right font-bold text-slate-900 dark:text-white">
+                    <td className="py-4 px-6 text-right font-bold text-zinc-900 dark:text-white">
                       {bin.pickupsCount}
                     </td>
-                    <td className="py-4 px-6 text-right font-bold text-blue-600 dark:text-blue-400">
+                    <td className="py-4 px-6 text-right font-bold text-sky-600 dark:text-sky-400">
                       {bin.totalKgCollected.toLocaleString()} kg
                     </td>
                   </tr>
@@ -343,7 +355,7 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
                 <tr>
                   <td
                     colSpan={8}
-                    className="py-8 text-center text-xs text-slate-400"
+                    className="py-8 text-center text-xs text-zinc-400"
                   >
                     No utilized smartbin records found.
                   </td>
@@ -355,17 +367,17 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
       </div>
 
       {/* 3. GATEWAYS USAGE & CONNECTED BINS BREAKDOWN */}
-      <div className="bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl overflow-hidden shadow-sm hover:border-slate-300 dark:hover:border-zinc-700 hover:shadow-md transition-all duration-200">
-        <div className="p-5 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between">
+      <div className="rounded-3xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 overflow-hidden shadow-sm">
+        <div className="p-6 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
           <div>
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+            <h2 className="text-base font-bold text-zinc-900 dark:text-white">
               LoRa Gateway Connectivity Density
             </h2>
-            <p className="text-xs text-slate-400 dark:text-zinc-500">
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
               Gateway routing status, connected SmartBins, and node load
             </p>
           </div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-zinc-400">
+          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-500 dark:text-zinc-400">
             <Radio className="w-4 h-4 text-emerald-600" />
             <span>
               {gateways?.online ?? 0} / {gateways?.total ?? 0} Gateways Active
@@ -375,7 +387,7 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 dark:bg-zinc-900/50 border-b border-slate-200 dark:border-zinc-800 text-xs text-slate-400 dark:text-zinc-500 uppercase tracking-wider">
+            <thead className="bg-zinc-50 dark:bg-zinc-800/50 border-b border-zinc-200 dark:border-zinc-800 text-xs text-zinc-400 dark:text-zinc-500 uppercase tracking-wider">
               <tr>
                 <th className="py-3.5 px-6 font-semibold">Gateway Name</th>
                 <th className="py-3.5 px-6 font-semibold">Gateway EUI</th>
@@ -390,34 +402,34 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/60">
+            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/60">
               {gatewayList && gatewayList.length > 0 ? (
                 gatewayList.map((gw, i) => (
                   <tr
                     key={gw.id || i}
-                    className="hover:bg-slate-50/80 dark:hover:bg-zinc-900/40 transition-colors"
+                    className="hover:bg-zinc-50/80 dark:hover:bg-zinc-800/40 transition-colors"
                   >
-                    <td className="py-4 px-6 font-semibold text-slate-900 dark:text-white">
+                    <td className="py-4 px-6 font-semibold text-zinc-900 dark:text-white">
                       {gw.name}
                     </td>
-                    <td className="py-4 px-6 text-xs text-slate-400 dark:text-zinc-500 font-mono">
+                    <td className="py-4 px-6 text-xs text-zinc-400 dark:text-zinc-500 font-mono">
                       {gw.eui}
                     </td>
-                    <td className="py-4 px-6 text-xs text-slate-600 dark:text-zinc-300">
+                    <td className="py-4 px-6 text-xs text-zinc-600 dark:text-zinc-300">
                       {gw.location}
                     </td>
                     <td className="py-4 px-6">
                       <span
                         className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full uppercase tracking-wider ${
                           gw.isOnline
-                            ? "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400"
-                            : "bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
+                            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400"
+                            : "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400"
                         }`}
                       >
                         {gw.isOnline ? "Online" : "Offline"}
                       </span>
                     </td>
-                    <td className="py-4 px-6 font-bold text-slate-700 dark:text-zinc-300">
+                    <td className="py-4 px-6 font-bold text-zinc-700 dark:text-zinc-300">
                       {gw.connectedBinsCount} bins
                     </td>
                     <td className="py-4 px-6">
@@ -425,10 +437,10 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
                         <span className="font-bold text-emerald-600 dark:text-emerald-400">
                           {gw.activeBinsCount}
                         </span>
-                        <span className="text-xs text-slate-400">active</span>
+                        <span className="text-xs text-zinc-400">active</span>
                       </div>
                     </td>
-                    <td className="py-4 px-6 text-right text-xs text-slate-400 dark:text-zinc-500">
+                    <td className="py-4 px-6 text-right text-xs text-zinc-400 dark:text-zinc-500">
                       {gw.lastSeenAt
                         ? new Date(gw.lastSeenAt).toLocaleString()
                         : "Never"}
@@ -439,7 +451,7 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
                 <tr>
                   <td
                     colSpan={7}
-                    className="py-8 text-center text-xs text-slate-400"
+                    className="py-8 text-center text-xs text-zinc-400"
                   >
                     No gateway usage records found.
                   </td>

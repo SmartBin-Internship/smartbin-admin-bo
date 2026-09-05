@@ -75,7 +75,12 @@ export function exportToCSV(
  */
 export function exportToPDF(
   records: UserRecord[],
-  counts: { total: number; owners: number; collectors: number },
+  counts: {
+    total: number;
+    owners: number;
+    collectors: number;
+    subAdmins?: number;
+  },
   activeFilter: string = "all",
 ) {
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
@@ -87,7 +92,7 @@ export function exportToPDF(
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(16);
   doc.setFont("helvetica", "bold");
-  doc.text("Owners & Collectors Management Report", 14, 14);
+  doc.text("User Accounts Management Report", 14, 14);
 
   doc.setFontSize(9);
   doc.setFont("helvetica", "normal");
@@ -106,11 +111,13 @@ export function exportToPDF(
   doc.setTextColor(50, 50, 50);
   doc.setFontSize(10);
   doc.setFont("helvetica", "bold");
-  doc.text(`Total Accounts: ${counts.total}`, 20, 48);
+  doc.text(`Total: ${counts.total}`, 18, 48);
+  doc.setTextColor(109, 40, 217); // Violet for Sub-Admins
+  doc.text(`Sub-Admins: ${counts.subAdmins ?? 0}`, 58, 48);
   doc.setTextColor(180, 100, 0); // Amber for Owners
-  doc.text(`Owners: ${counts.owners}`, 85, 48);
+  doc.text(`Owners: ${counts.owners}`, 110, 48);
   doc.setTextColor(16, 120, 80); // Emerald for Collectors
-  doc.text(`Collectors: ${counts.collectors}`, 145, 48);
+  doc.text(`Collectors: ${counts.collectors}`, 155, 48);
 
   // 3. Format Table Columns & Rows
   const tableHeaders = [

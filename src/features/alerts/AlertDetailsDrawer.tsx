@@ -18,6 +18,7 @@ import {
   Battery,
   User,
   Building2,
+  ShieldAlert,
 } from "lucide-react";
 import { AlertItem, AlertSourceType } from "@/services/alert.service";
 
@@ -28,6 +29,7 @@ interface AlertDetailsDrawerProps {
   onToggleMaintenance: (alert: AlertItem) => void;
   onOpenResolve: (alert: AlertItem) => void;
   canManage?: boolean;
+  canManageAlert?: (alert: AlertItem) => boolean;
 }
 
 export default function AlertDetailsDrawer({
@@ -37,6 +39,7 @@ export default function AlertDetailsDrawer({
   onToggleMaintenance,
   onOpenResolve,
   canManage = true,
+  canManageAlert,
 }: AlertDetailsDrawerProps) {
   const [copiedText, setCopiedText] = useState<string | null>(null);
 
@@ -406,49 +409,59 @@ export default function AlertDetailsDrawer({
         </div>
 
         {/* Drawer Action Footer */}
-        {canManage && alert.status !== "RESOLVED" && (
-          <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center gap-2 shrink-0">
-            {/* Acknowledge Action (ACK) */}
-            {alert.status === "NEW" && (
+        {canManage &&
+          alert.status !== "RESOLVED" &&
+          (canManageAlert && !canManageAlert(alert) ? (
+            <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center gap-2.5 text-xs text-zinc-500 dark:text-zinc-400 shrink-0">
+              <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>
+                Read-Only: This alert is outside your designated district
+                jurisdiction.
+              </span>
+            </div>
+          ) : (
+            <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 flex items-center gap-2 shrink-0">
+              {/* Acknowledge Action (ACK) */}
+              {alert.status === "NEW" && (
+                <button
+                  type="button"
+                  onClick={() => onAcknowledge(alert)}
+                  className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Acknowledge</span>
+                </button>
+              )}
+
+              {/* Set Maintenance Toggle Action */}
               <button
                 type="button"
-                onClick={() => onAcknowledge(alert)}
-                className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+                onClick={() => onToggleMaintenance(alert)}
+                className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                  alert.isUnderMaintenance
+                    ? "bg-amber-100 hover:bg-amber-200 text-amber-900 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                    : "bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white"
+                }`}
               >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>Acknowledge</span>
+                <Wrench className="w-4 h-4" />
+                <span>
+                  {alert.isUnderMaintenance
+                    ? "In Maintenance"
+                    : "Set Maintenance"}
+                </span>
               </button>
-            )}
 
-            {/* Set Maintenance Toggle Action */}
-            <button
-              type="button"
-              onClick={() => onToggleMaintenance(alert)}
-              className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                alert.isUnderMaintenance
-                  ? "bg-amber-100 hover:bg-amber-200 text-amber-900 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
-                  : "bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white"
-              }`}
-            >
-              <Wrench className="w-4 h-4" />
-              <span>
-                {alert.isUnderMaintenance
-                  ? "In Maintenance"
-                  : "Set Maintenance"}
-              </span>
-            </button>
-
-            {/* Resolve Action */}
-            <button
-              type="button"
-              onClick={() => onOpenResolve(alert)}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-            >
-              <Check className="w-4 h-4" />
-              <span>Resolve</span>
-            </button>
-          </div>
-        )}
+              {/* Resolve Action */}
+              <button
+                type="button"
+                onClick={() => onOpenResolve(alert)}
+                className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+              >
+                <Check className="w-4 h-4" />
+                <span>Resolve</span>
+              </button>
+            </div>
+          ))}
       </aside>
     </>
   );

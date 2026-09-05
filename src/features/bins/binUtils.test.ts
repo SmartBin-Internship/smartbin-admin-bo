@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { BinStatusEnum, SmartBinRecord } from "@/services/bin.service";
 import {
   recomputeOperationalStatus,
+  deriveOperationalStatus,
   formatRelativeTime,
   getStatusBadgeStyle,
   getFillLevelColor,
@@ -81,6 +82,65 @@ describe("binUtils Unit Tests", () => {
       expect(recomputeOperationalStatus(warningBin)).toBe(
         BinStatusEnum.WARNING,
       );
+    });
+  });
+
+  describe("deriveOperationalStatus", () => {
+    it("respects MAINTENANCE status regardless of fill level", () => {
+      const maintBin = {
+        id: "1",
+        name: "BIN-001",
+        status: { status: BinStatusEnum.MAINTENANCE, fillLevelPct: 95 },
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(maintBin)).toBe(BinStatusEnum.MAINTENANCE);
+    });
+
+    it("respects OFFLINE status or missing status", () => {
+      const offlineBin = {
+        id: "2",
+        name: "BIN-002",
+        status: { status: BinStatusEnum.OFFLINE, fillLevelPct: 95 },
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(offlineBin)).toBe(BinStatusEnum.OFFLINE);
+
+      const noStatusBin = {
+        id: "3",
+        name: "BIN-003",
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(noStatusBin)).toBe(BinStatusEnum.OFFLINE);
+    });
+
+    it("promotes AVAILABLE to FULL when fill exceeds critical threshold", () => {
+      const bin = {
+        id: "4",
+        name: "BIN-004",
+        criticalThreshold: 90,
+        warningThreshold: 80,
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 93 },
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(bin)).toBe(BinStatusEnum.FULL);
+    });
+
+    it("promotes AVAILABLE to WARNING when fill exceeds warning threshold", () => {
+      const bin = {
+        id: "5",
+        name: "BIN-005",
+        criticalThreshold: 90,
+        warningThreshold: 80,
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 83 },
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(bin)).toBe(BinStatusEnum.WARNING);
+    });
+
+    it("returns AVAILABLE when fill level is normal", () => {
+      const bin = {
+        id: "6",
+        name: "BIN-006",
+        criticalThreshold: 90,
+        warningThreshold: 80,
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 35 },
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(bin)).toBe(BinStatusEnum.AVAILABLE);
     });
   });
 

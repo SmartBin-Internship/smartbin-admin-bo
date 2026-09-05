@@ -8,6 +8,7 @@ import {
   AlertSeverity,
   AlertStatus,
   AlertSourceType,
+  AlertTimeRangePreset,
   CreateAlertPayload,
   calculateAlertStats,
   applyClientFilter,
@@ -18,7 +19,12 @@ import {
   createAlertApi,
   toggleAlertMaintenanceApi,
 } from "@/services/alert.service";
-import { getStoredUser, isAdminRole } from "@/services/auth.service";
+import {
+  getStoredUser,
+  isAdminRole,
+  isSubAdminRole,
+} from "@/services/auth.service";
+import { isMatchingDistrict } from "@/utils/district.utils";
 
 import AlertSummaryKpis from "./AlertSummaryKpis";
 import AlertFilterBar from "./AlertFilterBar";
@@ -33,6 +39,7 @@ import {
   ShieldAlert,
   RefreshCw,
   WifiOff,
+  MapPin,
 } from "lucide-react";
 
 // Dynamically import Leaflet Map to ensure SSR safety
@@ -76,11 +83,36 @@ export default function AlertsPage() {
     };
   }, []);
 
+  const isSubAdmin = isSubAdminRole(currentUser?.role);
+  const userDistrict = isSubAdmin
+    ? currentUser?.district || undefined
+    : undefined;
+
   const canManage =
     !currentUser?.role ||
     isAdminRole(currentUser?.role) ||
     currentUser?.role?.toUpperCase() === "OWNER" ||
     currentUser?.role?.toUpperCase() === "SUPER_ADMIN";
+
+  const canManageAlert = useCallback(
+    (alert?: AlertItem | null): boolean => {
+      if (!alert) return false;
+      if (!currentUser?.role) return true;
+      const roleUpper = currentUser.role.toUpperCase();
+      if (roleUpper === "SUPER_ADMIN" || roleUpper === "ADMIN") {
+        return true;
+      }
+      if (isSubAdminRole(currentUser.role)) {
+        if (!currentUser.district) return false;
+        return isMatchingDistrict(currentUser.district, alert.district);
+      }
+      if (roleUpper === "OWNER") {
+        return true;
+      }
+      return false;
+    },
+    [currentUser],
+  );
 
   // Data states
   const [rawAlerts, setRawAlerts] = useState<AlertItem[]>([]);
@@ -104,6 +136,10 @@ export default function AlertsPage() {
   const [sourceTypeFilter, setSourceTypeFilter] = useState<
     AlertSourceType | "all"
   >("all");
+  const [timeRangeFilter, setTimeRangeFilter] =
+    useState<AlertTimeRangePreset>("30d");
+  const [customStartDate, setCustomStartDate] = useState<string>("");
+  const [customEndDate, setCustomEndDate] = useState<string>("");
 
   // Selection & Drawer states
   const [selectedAlert, setSelectedAlert] = useState<AlertItem | null>(null);
@@ -208,20 +244,47 @@ export default function AlertsPage() {
     return () => clearInterval(interval);
   }, []);
 
-  // Compute stats directly from raw alerts so KPI numbers always match the underlying data
-  const stats: AlertStats = useMemo(() => {
-    return calculateAlertStats(rawAlerts);
-  }, [rawAlerts]);
+  // Scope alerts by district when currentUser is a SUB_ADMIN
+  const scopedRawAlerts = useMemo(() => {
+    if (isSubAdmin) {
+      // Unassigned sub-admin has no valid jurisdiction: return empty scope
+      if (!userDistrict || !userDistrict.trim()) {
+        return [];
+      }
+      return rawAlerts.filter((a) =>
+        isMatchingDistrict(userDistrict, a.district),
+      );
+    }
+    return rawAlerts;
+  }, [rawAlerts, isSubAdmin, userDistrict]);
 
-  // Compute filtered alerts list for table & map
+  // Compute stats directly from scoped raw alerts so KPI numbers always match the underlying data
+  const stats: AlertStats = useMemo(() => {
+    return calculateAlertStats(scopedRawAlerts);
+  }, [scopedRawAlerts]);
+
+  // Compute filtered alerts list for table & map (resolved critical alerts are suppressed from the active table, but displayed when filtering by RESOLVED)
   const alerts = useMemo(() => {
-    return applyClientFilter(rawAlerts, {
+    return applyClientFilter(scopedRawAlerts, {
       search: searchTerm,
       severity: severityFilter,
       status: statusFilter,
       sourceType: sourceTypeFilter,
+      timeRange: timeRangeFilter,
+      startDate: customStartDate,
+      endDate: customEndDate,
+      hideResolvedCritical: statusFilter !== "RESOLVED",
     });
-  }, [rawAlerts, searchTerm, severityFilter, statusFilter, sourceTypeFilter]);
+  }, [
+    scopedRawAlerts,
+    searchTerm,
+    severityFilter,
+    statusFilter,
+    sourceTypeFilter,
+    timeRangeFilter,
+    customStartDate,
+    customEndDate,
+  ]);
 
   // Tab counts calculation for FilterBar
   const counts = useMemo(() => {
@@ -256,6 +319,13 @@ export default function AlertsPage() {
   // Action: Single Acknowledge
   const handleAcknowledgeAlert = async (alert: AlertItem) => {
     if (alert.status === "RESOLVED") return;
+    if (!canManageAlert(alert)) {
+      showToast(
+        `Forbidden: You can only acknowledge alerts within your designated district (${currentUser?.district || "unassigned"}).`,
+        "error",
+      );
+      return;
+    }
     try {
       const updated = await acknowledgeAlertApi(
         alert.id,
@@ -290,6 +360,21 @@ export default function AlertsPage() {
       return;
     }
 
+    // Validate every target alert against canManageAlert regardless of profile attributes
+    const unauthorizedAlert = targetAlerts.find((a) => !canManageAlert(a));
+    if (unauthorizedAlert) {
+      showToast(
+        `Forbidden: You lack permission to manage one or more selected alerts (${
+          isSubAdmin
+            ? currentUser?.district
+              ? `assigned to ${currentUser.district}`
+              : "no district assigned"
+            : "insufficient role privileges"
+        }).`,
+        "error",
+      );
+      return;
+    }
     try {
       const res = await acknowledgeAlertsBatchApi(
         targetIds,
@@ -337,6 +422,13 @@ export default function AlertsPage() {
 
   // Action: Toggle Maintenance Mode
   const handleToggleMaintenance = async (alert: AlertItem) => {
+    if (!canManageAlert(alert)) {
+      showToast(
+        `Forbidden: You can only modify maintenance within your designated district (${currentUser?.district || "unassigned"}).`,
+        "error",
+      );
+      return;
+    }
     const nextState = !alert.isUnderMaintenance;
     try {
       const updated = await toggleAlertMaintenanceApi(
@@ -383,19 +475,31 @@ export default function AlertsPage() {
     alertId: string,
     resolutionNotes: string,
   ) => {
+    const currentAlert =
+      rawAlerts.find((a) => a.id === alertId) ||
+      selectedAlert ||
+      activeAlertForModal;
+
+    if (!canManageAlert(currentAlert)) {
+      showToast(
+        `Forbidden: You can only resolve alerts within your designated district (${currentUser?.district || "unassigned"}).`,
+        "error",
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const currentAlert =
-        rawAlerts.find((a) => a.id === alertId) ||
-        selectedAlert ||
-        activeAlertForModal;
-
       const updated = await resolveAlertApi(
         alertId,
         resolutionNotes,
         currentAlert,
       );
-      showToast(`Alert marked as resolved.`);
+      if (currentAlert?.isUnderMaintenance) {
+        showToast(`Alert resolved and smart bin restored to active operation.`);
+      } else {
+        showToast(`Alert marked as resolved.`);
+      }
       setIsResolveModalOpen(false);
       setRawAlerts((prev) => prev.map((a) => (a.id === alertId ? updated : a)));
       setSelectedAlert((prev) => (prev?.id === alertId ? updated : prev));
@@ -450,6 +554,29 @@ export default function AlertsPage() {
               infrastructure connectivity.
             </p>
           </div>
+
+          {/* Sub-Administrator District Jurisdiction Banner */}
+          {isSubAdmin && currentUser?.district && (
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50/70 dark:bg-blue-950/40 text-blue-950 dark:text-blue-200 text-xs animate-in fade-in">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-blue-100 dark:bg-blue-900/50 flex items-center justify-center shrink-0">
+                  <MapPin className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                </div>
+                <div>
+                  <span className="font-bold text-zinc-900 dark:text-white">
+                    District Jurisdiction: {currentUser.district}
+                  </span>
+                  <span className="text-zinc-600 dark:text-zinc-400 ml-2">
+                    You are viewing and managing incidents strictly assigned to
+                    your district.
+                  </span>
+                </div>
+              </div>
+              <div className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-semibold text-[11px]">
+                Sub-Admin Scope
+              </div>
+            </div>
+          )}
 
           {/* Persistent Background Connection Degraded Notice */}
           {hasSucceededOnce && fetchError && (
@@ -531,6 +658,11 @@ export default function AlertsPage() {
                   setModalError(null);
                   setIsCreateModalOpen(true);
                 }}
+                onResetFilters={() => {
+                  setTimeRangeFilter("30d");
+                  setCustomStartDate("");
+                  setCustomEndDate("");
+                }}
                 selectedCount={selectedIds.length}
                 onBatchAcknowledge={handleBatchAcknowledge}
                 onClearSelection={() => setSelectedIds([])}
@@ -552,11 +684,23 @@ export default function AlertsPage() {
                   setIsResolveModalOpen(true);
                 }}
                 canManage={canManage}
+                canManageAlert={canManageAlert}
+                timeRange={timeRangeFilter}
+                onTimeRangeChange={setTimeRangeFilter}
+                startDate={customStartDate}
+                endDate={customEndDate}
+                onCustomDateChange={(start, end) => {
+                  setCustomStartDate(start);
+                  setCustomEndDate(end);
+                }}
                 onResetFilters={() => {
                   setSearchTerm("");
                   setSeverityFilter("all");
                   setStatusFilter("all");
                   setSourceTypeFilter("all");
+                  setTimeRangeFilter("30d");
+                  setCustomStartDate("");
+                  setCustomEndDate("");
                 }}
               />
 
@@ -566,7 +710,7 @@ export default function AlertsPage() {
                 <div className="lg:col-span-2 flex flex-col h-full">
                   <GeospatialAlertMap
                     alerts={alerts}
-                    allAlerts={rawAlerts}
+                    allAlerts={scopedRawAlerts}
                     selectedSeverity={severityFilter}
                     onSelectSeverity={setSeverityFilter}
                     onSelectAlert={(a) => setSelectedAlert(a)}
@@ -576,7 +720,9 @@ export default function AlertsPage() {
                 {/* Operational Status & Triage Card (1 col) */}
                 <div className="flex flex-col h-full">
                   <IncidentStatusSummaryCard
-                    alerts={rawAlerts}
+                    alerts={scopedRawAlerts}
+                    selectedStatusFilter={statusFilter}
+                    onSelectStatusFilter={setStatusFilter}
                     onOpenCreateModal={() => {
                       setModalError(null);
                       setIsCreateModalOpen(true);
@@ -601,6 +747,7 @@ export default function AlertsPage() {
               setIsResolveModalOpen(true);
             }}
             canManage={canManage}
+            canManageAlert={canManageAlert}
           />
         )}
       </div>

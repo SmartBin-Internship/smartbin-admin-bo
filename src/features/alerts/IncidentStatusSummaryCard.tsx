@@ -1,7 +1,11 @@
 "use client";
 
 import React, { useMemo } from "react";
-import { AlertItem, AlertSourceType } from "@/services/alert.service";
+import {
+  AlertItem,
+  AlertSourceType,
+  AlertStatus,
+} from "@/services/alert.service";
 import {
   ShieldAlert,
   Wrench,
@@ -19,12 +23,16 @@ interface IncidentStatusSummaryCardProps {
   alerts: AlertItem[];
   onOpenCreateModal: () => void;
   canManage?: boolean;
+  selectedStatusFilter?: string;
+  onSelectStatusFilter?: (status: AlertStatus | "all") => void;
 }
 
 export default function IncidentStatusSummaryCard({
   alerts,
   onOpenCreateModal,
   canManage = true,
+  selectedStatusFilter = "all",
+  onSelectStatusFilter,
 }: IncidentStatusSummaryCardProps) {
   const safeAlerts = useMemo(
     () => (Array.isArray(alerts) ? alerts : []),
@@ -67,6 +75,11 @@ export default function IncidentStatusSummaryCard({
     };
   }, [safeAlerts]);
 
+  const handleToggle = (target: AlertStatus) => {
+    if (!onSelectStatusFilter) return;
+    onSelectStatusFilter(selectedStatusFilter === target ? "all" : target);
+  };
+
   return (
     <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-5 shadow-xs flex flex-col justify-between h-full">
       <div className="space-y-4">
@@ -90,7 +103,18 @@ export default function IncidentStatusSummaryCard({
         {/* Status Lifecycle Grid */}
         <div className="grid grid-cols-2 gap-2.5">
           {/* New / Action Required */}
-          <div className="p-3 rounded-xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/40 flex items-center gap-3">
+          <div
+            onClick={() => handleToggle("NEW")}
+            className={`p-3 rounded-xl border flex items-center gap-3 transition-all ${
+              onSelectStatusFilter
+                ? "cursor-pointer hover:shadow-xs active:scale-98"
+                : ""
+            } ${
+              selectedStatusFilter === "NEW"
+                ? "bg-rose-100/70 border-rose-400 dark:bg-rose-950/60 dark:border-rose-600 ring-2 ring-rose-500/20"
+                : "bg-rose-50/60 dark:bg-rose-950/30 border-rose-100 dark:border-rose-900/40"
+            }`}
+          >
             <div className="p-2 rounded-lg bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-400">
               <ShieldAlert className="w-4 h-4" />
             </div>
@@ -120,7 +144,18 @@ export default function IncidentStatusSummaryCard({
           </div>
 
           {/* Acknowledged / In Progress */}
-          <div className="p-3 rounded-xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900/40 flex items-center gap-3">
+          <div
+            onClick={() => handleToggle("ACK")}
+            className={`p-3 rounded-xl border flex items-center gap-3 transition-all ${
+              onSelectStatusFilter
+                ? "cursor-pointer hover:shadow-xs active:scale-98"
+                : ""
+            } ${
+              selectedStatusFilter === "ACK"
+                ? "bg-blue-100/70 border-blue-400 dark:bg-blue-950/60 dark:border-blue-600 ring-2 ring-blue-500/20"
+                : "bg-blue-50/60 dark:bg-blue-950/30 border-blue-100 dark:border-blue-900/40"
+            }`}
+          >
             <div className="p-2 rounded-lg bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-400">
               <Clock className="w-4 h-4" />
             </div>
@@ -135,7 +170,18 @@ export default function IncidentStatusSummaryCard({
           </div>
 
           {/* Resolved */}
-          <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900/40 flex items-center gap-3">
+          <div
+            onClick={() => handleToggle("RESOLVED")}
+            className={`p-3 rounded-xl border flex items-center gap-3 transition-all ${
+              onSelectStatusFilter
+                ? "cursor-pointer hover:shadow-xs active:scale-98"
+                : ""
+            } ${
+              selectedStatusFilter === "RESOLVED"
+                ? "bg-emerald-100/70 border-emerald-400 dark:bg-emerald-950/60 dark:border-emerald-600 ring-2 ring-emerald-500/20"
+                : "bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-100 dark:border-emerald-900/40"
+            }`}
+          >
             <div className="p-2 rounded-lg bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="w-4 h-4" />
             </div>

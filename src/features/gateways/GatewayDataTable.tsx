@@ -14,7 +14,7 @@ interface GatewayDataTableProps {
   onManageBins?: (gateway: GatewayRecord) => void;
   onToggleStatus?: (gateway: GatewayRecord) => void;
   onDeleteGateway?: (gateway: GatewayRecord) => void;
-  canManage?: boolean;
+  canManage?: boolean | ((gateway: GatewayRecord) => boolean);
 }
 
 function formatRelativeTime(dateString?: string | null): string {
@@ -168,9 +168,16 @@ export default function GatewayDataTable({
                 <td className="hidden md:table-cell py-2.5 px-2 text-zinc-600 dark:text-zinc-300">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <MapPin className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
-                    <span className="truncate text-xs font-medium">
-                      {gw.locationName || "No location"}
-                    </span>
+                    <div className="flex flex-col min-w-0">
+                      <span className="truncate text-xs font-medium text-zinc-800 dark:text-zinc-200">
+                        {gw.locationName || "No location"}
+                      </span>
+                      {gw.district && (
+                        <span className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate">
+                          {gw.district}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </td>
 
@@ -208,7 +215,11 @@ export default function GatewayDataTable({
                       onManageBins={onManageBins}
                       onToggleStatus={onToggleStatus}
                       onDelete={onDeleteGateway}
-                      canManage={canManage}
+                      canManage={
+                        typeof canManage === "function"
+                          ? canManage(gw)
+                          : canManage
+                      }
                     />
                   </div>
                 </td>

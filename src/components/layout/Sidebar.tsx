@@ -5,7 +5,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Image from "next/image";
 import LogoImg from "@/assets/images/Logo.png";
-import { logout, getStoredUser, AuthUser } from "@/services/auth.service";
+import {
+  logout,
+  getStoredUser,
+  AuthUser,
+  isSubAdminRole,
+} from "@/services/auth.service";
 import {
   LayoutDashboard,
   Trash2,
@@ -93,6 +98,18 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     };
   }, []);
 
+  const isSubAdmin = isSubAdminRole(user?.role);
+  const visibleNavItems = navItems.filter((item) => {
+    if (item.href === "/users" && isSubAdmin) {
+      return false;
+    }
+    return true;
+  });
+
+  const roleLabel = isSubAdmin
+    ? `Sub-Admin · ${user?.district || "Jurisdiction"}`
+    : "Super Admin";
+
   const handleMobileNavClick = () => {
     if (typeof window !== "undefined" && window.innerWidth < 1024) {
       onClose();
@@ -103,12 +120,6 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     setShowProfileMenu(false);
     handleMobileNavClick();
     router.push(`/profile?tab=${tab}`);
-  };
-
-  const handleNavigationClick = () => {
-    if (window.matchMedia("(max-width: 1023px)").matches) {
-      onClose();
-    }
   };
 
   const handleSignOut = () => {
@@ -177,7 +188,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           >
             Menu
           </div>
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const isActive =
               pathname === item.href ||
               (item.href === "/users" &&
@@ -249,34 +260,24 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
                   {/* CMS Sub Menu */}
                   {isExpanded && isCmsOpen && (
-                    <div className="ml-5 space-y-1 border-l border-zinc-200 pl-4 dark:border-zinc-800">
-                      {item.children.map((child) => {
-                        const ChildIcon = child.icon;
-
-                        const childActive =
-                          pathname === child.href ||
-                          pathname.startsWith(`${child.href}/`);
+                    <div className="ml-4 pl-3 border-l border-zinc-200 dark:border-zinc-800 space-y-1 mt-1 animate-in fade-in slide-in-from-top-1 duration-200">
+                      {item.children.map((subItem) => {
+                        const isSubActive = pathname === subItem.href;
+                        const SubIcon = subItem.icon;
 
                         return (
                           <Link
-                            key={child.href}
-                            href={child.href}
-                            onClick={handleNavigationClick}
-                            className={`group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-200 ${
-                              childActive
-                                ? "bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400"
-                                : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-500 dark:hover:bg-zinc-900 dark:hover:text-zinc-200"
+                            key={subItem.href}
+                            href={subItem.href}
+                            onClick={handleMobileNavClick}
+                            className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-all duration-200 ${
+                              isSubActive
+                                ? "bg-blue-50 text-blue-600 font-semibold dark:bg-blue-950/40 dark:text-blue-400"
+                                : "text-zinc-500 hover:bg-zinc-100/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900/50 dark:hover:text-zinc-200"
                             }`}
                           >
-                            <ChildIcon
-                              className={`h-4 w-4 shrink-0 ${
-                                childActive
-                                  ? "text-blue-600 dark:text-blue-400"
-                                  : "text-zinc-400 dark:text-zinc-500"
-                              }`}
-                            />
-
-                            <span>{child.name}</span>
+                            <SubIcon className="h-4 w-4 shrink-0" />
+                            <span>{subItem.name}</span>
                           </Link>
                         );
                       })}
@@ -293,9 +294,13 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                 onClick={handleMobileNavClick}
                 className={`group relative flex items-center rounded-xl py-2.5 text-sm font-medium transition-all duration-200 ease-out active:scale-[0.98] ${
                   isActive
-                    ? "bg-blue-50/90 text-blue-600 font-semibold dark:bg-blue-950/40 dark:text-blue-400"
+                    ? "bg-blue-50/90 text-blue-600 font-semibold dark:bg-blue-950/40 dark:text-blue-400 shadow-xs"
                     : "text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900/60 dark:hover:text-zinc-100"
-                } ${isExpanded ? "gap-3 px-3.5 justify-start" : "justify-center px-2 lg:px-3"}`}
+                } ${
+                  isExpanded
+                    ? "gap-3 px-3.5 justify-start"
+                    : "justify-center px-2 lg:px-3"
+                }`}
               >
                 {/* Active Left Pill Indicator */}
                 <span
@@ -348,6 +353,9 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                   <p className="text-[11px] text-zinc-500 truncate">
                     {user?.email || "admin@smartbin.com"}
                   </p>
+                  <span className="inline-block mt-1 rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950/50 dark:text-blue-300">
+                    {roleLabel}
+                  </span>
                 </div>
 
                 <div className="py-1 space-y-0.5">
@@ -422,7 +430,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                   {user?.name || "Admin User"}
                 </p>
                 <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                  {user?.email || "admin@smartbin.com"}
+                  {roleLabel}
                 </p>
               </div>
             </div>

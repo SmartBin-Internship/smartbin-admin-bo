@@ -3,7 +3,7 @@
 import React from "react";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import { MapPin } from "lucide-react";
 
 if (typeof window !== "undefined") {
@@ -16,6 +16,15 @@ if (typeof window !== "undefined") {
     shadowUrl:
       "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
   });
+
+  // Guard against Leaflet DOM positioning race conditions ('_leaflet_pos' on undefined element)
+  if (L.DomUtil && typeof L.DomUtil.setPosition === "function") {
+    const originalSetPosition = L.DomUtil.setPosition;
+    L.DomUtil.setPosition = function (el: HTMLElement, point: L.Point) {
+      if (!el) return;
+      return originalSetPosition.call(this, el, point);
+    };
+  }
 }
 
 export type AdminHardwareStatus =
@@ -36,6 +45,9 @@ interface SmartBinMapProps {
   bins: BinMarker[];
   center?: [number, number];
   zoom?: number;
+  highlightedBinId?: string | null;
+  unmappedCount?: number;
+  onSelectBin?: (binId: string) => void;
 }
 
 export interface HardwareStatusConfig {
@@ -142,12 +154,65 @@ export function getHardwareStatusKey(
   return "online";
 }
 
+/** Internal controller component inside MapContainer to auto-fit bounds and handle deep-link bin focus */
+function MapBoundsAndFocusController({
+  bins,
+  highlightedBinId,
+  markerRefs,
+}: {
+  bins: BinMarker[];
+  highlightedBinId?: string | null;
+  markerRefs: React.MutableRefObject<Record<string, L.Marker | null>>;
+}) {
+  const map = useMap();
+  const initialFitDone = React.useRef(false);
+
+  // Auto-fit bounds on first load or when bins change
+  React.useEffect(() => {
+    if (!map || bins.length === 0) return;
+
+    if (highlightedBinId) {
+      const target = bins.find((b) => b.id === highlightedBinId);
+      if (target) {
+        map.flyTo([target.latitude, target.longitude], 16, {
+          duration: 1.2,
+        });
+        setTimeout(() => {
+          markerRefs.current[target.id]?.openPopup();
+        }, 1300);
+        return;
+      }
+    }
+
+    if (!initialFitDone.current && bins.length > 0) {
+      try {
+        const bounds = L.latLngBounds(
+          bins.map((b) => [b.latitude, b.longitude] as [number, number]),
+        );
+        if (bounds.isValid()) {
+          map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
+          initialFitDone.current = true;
+        }
+      } catch (err) {
+        console.warn("Failed to fit map bounds:", err);
+      }
+    }
+  }, [map, bins, highlightedBinId, markerRefs]);
+
+  return null;
+}
+
 const SmartBinMap: React.FC<SmartBinMapProps> = ({
   bins,
   center = [11.5564, 104.9282],
   zoom = 13,
+  highlightedBinId,
+  unmappedCount = 0,
+  onSelectBin,
 }) => {
   const [activeFilter, setActiveFilter] = React.useState<string | null>(null);
+  const markerRefs = React.useRef<Record<string, L.Marker | null>>({});
+  const mapInstanceRef = React.useRef<L.Map | null>(null);
 
   // Compute status counts for the legend cards
   const statusCounts = React.useMemo(() => {
@@ -168,37 +233,101 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
     setActiveFilter((prev) => (prev === statusKey ? null : statusKey));
   };
 
+  const handleFitAllBounds = () => {
+    if (!mapInstanceRef.current || bins.length === 0) return;
+    try {
+      const bounds = L.latLngBounds(
+        bins.map((b) => [b.latitude, b.longitude] as [number, number]),
+      );
+      if (bounds.isValid()) {
+        mapInstanceRef.current.fitBounds(bounds, {
+          padding: [50, 50],
+          maxZoom: 15,
+        });
+      }
+    } catch (err) {
+      console.warn("Could not fit bounds:", err);
+    }
+  };
+
   return (
     <div className="space-y-4 w-full">
-      <div className="relative w-full h-[280px] sm:h-[340px] md:h-[380px] lg:h-[420px] xl:h-[460px] rounded-2xl overflow-hidden shadow-inner border border-zinc-200 dark:border-zinc-800">
+      {/* MAP VIEW CONTAINER */}
+      <div className="relative w-full h-[320px] sm:h-[380px] md:h-[440px] lg:h-[480px] rounded-2xl overflow-hidden shadow-inner border border-zinc-200 dark:border-zinc-800">
+        {/* Floating Quick Action Controls */}
+        <div className="absolute top-3 right-3 z-[400] flex items-center gap-2">
+          {bins.length > 0 && (
+            <button
+              type="button"
+              onClick={handleFitAllBounds}
+              title="Fit all bin markers into view"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white/95 px-3 py-1.5 text-xs font-semibold text-zinc-700 shadow-md backdrop-blur-xs hover:bg-zinc-50 dark:bg-zinc-900/95 dark:text-zinc-200 dark:hover:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 cursor-pointer transition active:scale-95"
+            >
+              <MapPin className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              <span>Fit All ({bins.length})</span>
+            </button>
+          )}
+
+          {unmappedCount > 0 && (
+            <a
+              href="/bins"
+              title={`${unmappedCount} bin(s) lack GPS coordinates. Click to assign them in SmartBin Management.`}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-50/95 px-3 py-1.5 text-xs font-semibold text-amber-800 shadow-md backdrop-blur-xs hover:bg-amber-100 dark:bg-amber-950/90 dark:text-amber-300 dark:hover:bg-amber-900 border border-amber-300 dark:border-amber-800 transition active:scale-95"
+            >
+              <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+              <span>{unmappedCount} Unmapped Bins</span>
+            </a>
+          )}
+        </div>
+
         <MapContainer
           center={center}
           zoom={zoom}
           style={{ height: "100%", width: "100%" }}
           className="z-0"
+          ref={(m) => {
+            if (m) mapInstanceRef.current = m;
+          }}
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
 
-          {bins.map((bin) => {
-            const key = getHardwareStatusKey(bin.status);
-            const config = HARDWARE_STATUS_MAP[key];
-            const isMatch = activeFilter === null || activeFilter === key;
-            const isHighlighted = activeFilter === key;
+          <MapBoundsAndFocusController
+            bins={bins}
+            highlightedBinId={highlightedBinId}
+            markerRefs={markerRefs}
+          />
 
-            // Generate dynamic marker HTML based on filter state
-            const iconSize = isHighlighted ? 32 : 22;
-            const markerHtml = isHighlighted
-              ? `
+          {bins
+            .filter(
+              (bin) =>
+                typeof bin.latitude === "number" &&
+                typeof bin.longitude === "number" &&
+                !isNaN(bin.latitude) &&
+                !isNaN(bin.longitude) &&
+                isFinite(bin.latitude) &&
+                isFinite(bin.longitude),
+            )
+            .map((bin) => {
+              const key = getHardwareStatusKey(bin.status);
+              const config = HARDWARE_STATUS_MAP[key];
+              const isMatch = activeFilter === null || activeFilter === key;
+              const isHighlighted =
+                activeFilter === key || highlightedBinId === bin.id;
+
+              // Generate dynamic marker HTML based on filter / highlight state
+              const iconSize = isHighlighted ? 36 : 24;
+              const markerHtml = isHighlighted
+                ? `
               <div style="
                 position: relative;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                width: 32px;
-                height: 32px;
+                width: 36px;
+                height: 36px;
                 z-index: 999;
               ">
                 <span style="
@@ -221,8 +350,8 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
                 "></span>
                 <span style="
                   position: relative;
-                  width: 16px;
-                  height: 16px;
+                  width: 18px;
+                  height: 18px;
                   border-radius: 50%;
                   background-color: ${config.color};
                   border: 3px solid white;
@@ -230,14 +359,14 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
                 "></span>
               </div>
             `
-              : `
+                : `
               <div style="
                 position: relative;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                width: 22px;
-                height: 22px;
+                width: 24px;
+                height: 24px;
                 opacity: ${isMatch ? "1" : "0.25"};
                 transition: opacity 0.3s ease;
               ">
@@ -262,62 +391,80 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
               </div>
             `;
 
-            return (
-              <Marker
-                key={bin.id}
-                position={[bin.latitude, bin.longitude]}
-                icon={L.divIcon({
-                  className: "custom-div-icon",
-                  html: markerHtml,
-                  iconSize: [iconSize, iconSize],
-                  iconAnchor: [iconSize / 2, iconSize / 2],
-                })}
-              >
-                <Popup className="custom-leaflet-popup">
-                  <div className="p-1 min-w-[210px]">
-                    <div className="flex items-center justify-between gap-2 border-b border-zinc-100 pb-2 mb-2 dark:border-zinc-800">
-                      <h4 className="font-bold text-sm text-zinc-900 dark:text-white">
-                        {bin.name}
-                      </h4>
-                    </div>
-
-                    <div className="space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
-                      {bin.locationName && (
-                        <p className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400">
-                          <MapPin className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-                          <span>{bin.locationName}</span>
-                        </p>
-                      )}
-
-                      <div className="pt-1.5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
-                        <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">
-                          Bin Status
-                        </span>
-                        <span
-                          className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold text-white shadow-sm"
-                          style={{ backgroundColor: config.color }}
-                        >
-                          {config.label}
-                        </span>
+              return (
+                <Marker
+                  key={bin.id}
+                  position={[bin.latitude, bin.longitude]}
+                  ref={(ref) => {
+                    markerRefs.current[bin.id] = ref;
+                  }}
+                  eventHandlers={{
+                    click: () => {
+                      if (onSelectBin) onSelectBin(bin.id);
+                    },
+                  }}
+                  icon={L.divIcon({
+                    className: "custom-div-icon",
+                    html: markerHtml,
+                    iconSize: [iconSize, iconSize],
+                    iconAnchor: [iconSize / 2, iconSize / 2],
+                  })}
+                >
+                  <Popup className="custom-leaflet-popup">
+                    <div className="p-1 min-w-[220px]">
+                      <div className="flex items-center justify-between gap-2 border-b border-zinc-100 pb-2 mb-2 dark:border-zinc-800">
+                        <h4 className="font-bold text-sm text-zinc-900 dark:text-white truncate">
+                          {bin.name}
+                        </h4>
                       </div>
 
-                      {bin.batteryPct !== undefined &&
-                        bin.batteryPct !== null && (
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="text-zinc-500 dark:text-zinc-400">
-                              Battery Level
-                            </span>
-                            <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                              {bin.batteryPct}%
-                            </span>
-                          </div>
+                      <div className="space-y-2 text-xs text-zinc-600 dark:text-zinc-300">
+                        {bin.locationName && (
+                          <p className="flex items-center gap-1.5 text-zinc-500 dark:text-zinc-400">
+                            <MapPin className="h-3.5 w-3.5 shrink-0 text-blue-500" />
+                            <span className="truncate">{bin.locationName}</span>
+                          </p>
                         )}
+
+                        <div className="pt-1.5 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+                            Bin Status
+                          </span>
+                          <span
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold text-white shadow-sm"
+                            style={{ backgroundColor: config.color }}
+                          >
+                            {config.label}
+                          </span>
+                        </div>
+
+                        {bin.batteryPct !== undefined &&
+                          bin.batteryPct !== null && (
+                            <div className="flex items-center justify-between text-[11px]">
+                              <span className="text-zinc-500 dark:text-zinc-400">
+                                Battery Level
+                              </span>
+                              <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                                {bin.batteryPct}%
+                              </span>
+                            </div>
+                          )}
+
+                        <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+                          <a
+                            href={`/bins?highlight=${bin.id}`}
+                            className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+                          >
+                            <span>Manage in SmartBin</span>
+                            <span>&rarr;</span>
+                          </a>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </Popup>
-              </Marker>
-            );
-          })}
+                  </Popup>
+                </Marker>
+              );
+            })}
         </MapContainer>
       </div>
 

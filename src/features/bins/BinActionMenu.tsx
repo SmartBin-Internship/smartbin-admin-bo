@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
   MoreHorizontal,
   Eye,
@@ -8,6 +9,7 @@ import {
   UserCheck,
   Power,
   Trash2,
+  MapPin,
 } from "lucide-react";
 import { SmartBinRecord, BinStatusEnum } from "@/services/bin.service";
 
@@ -18,6 +20,7 @@ interface BinActionMenuProps {
   onAssignOwner: (bin: SmartBinRecord) => void;
   onToggleMaintenance: (bin: SmartBinRecord) => void;
   onDelete: (bin: SmartBinRecord) => void;
+  onLocateOnMap?: (bin: SmartBinRecord) => void;
 }
 
 export default function BinActionMenu({
@@ -27,7 +30,9 @@ export default function BinActionMenu({
   onAssignOwner,
   onToggleMaintenance,
   onDelete,
+  onLocateOnMap,
 }: BinActionMenuProps) {
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -79,6 +84,22 @@ export default function BinActionMenu({
           </div>
 
           <div className="py-1">
+            <button
+              type="button"
+              onClick={() => {
+                setIsOpen(false);
+                if (onLocateOnMap) {
+                  onLocateOnMap(bin);
+                } else {
+                  router.push(`/dashboard?binId=${bin.id}`);
+                }
+              }}
+              className="flex w-full items-center gap-2.5 px-3 py-2 text-xs font-semibold text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/40 transition-colors"
+            >
+              <MapPin className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span>View on Dashboard Map</span>
+            </button>
+
             <button
               type="button"
               onClick={() => {

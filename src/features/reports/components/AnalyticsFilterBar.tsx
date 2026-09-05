@@ -48,6 +48,7 @@ interface AnalyticsFilterBarProps {
   onExportPdf: () => void;
   isExporting?: boolean;
   isLoading?: boolean;
+  isDistrictLocked?: boolean;
 }
 
 const DISTRICT_OPTIONS = [
@@ -74,6 +75,7 @@ export default function AnalyticsFilterBar({
   onExportPdf,
   isExporting = false,
   isLoading = false,
+  isDistrictLocked = false,
 }: AnalyticsFilterBarProps) {
   const [showCustomModal, setShowCustomModal] = useState(false);
   const [tempStart, setTempStart] = useState(startDate);
@@ -151,16 +153,44 @@ export default function AnalyticsFilterBar({
 
           {/* District Selector Filter */}
           <div className="w-[200px] sm:w-[220px]">
-            <Select value={selectedDistrict} onValueChange={onDistrictChange}>
-              <SelectTrigger className="h-10 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-semibold rounded-xl shadow-xs focus:ring-2 focus:ring-blue-500/20">
+            <Select
+              value={selectedDistrict}
+              disabled={isDistrictLocked}
+              onValueChange={(val) => {
+                if (isDistrictLocked) return;
+                onDistrictChange(val);
+              }}
+            >
+              <SelectTrigger
+                className={`h-10 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-semibold rounded-xl shadow-xs focus:ring-2 focus:ring-blue-500/20 ${
+                  isDistrictLocked
+                    ? "cursor-not-allowed bg-zinc-100 dark:bg-zinc-800 opacity-80"
+                    : ""
+                }`}
+                title={
+                  isDistrictLocked
+                    ? `Jurisdiction locked to ${selectedDistrict}`
+                    : undefined
+                }
+              >
                 <div className="flex items-center gap-2 truncate">
                   <Filter className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-500 shrink-0" />
                   <SelectValue placeholder="All Districts / Sectors" />
                 </div>
               </SelectTrigger>
               <SelectContent className="rounded-xl border-slate-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md">
-                {DISTRICT_OPTIONS.map((d) => (
-                  <SelectItem key={d.value} value={d.value} className="text-xs">
+                {!isDistrictLocked && (
+                  <SelectItem value="all" className="text-xs">
+                    All Districts / Sectors
+                  </SelectItem>
+                )}
+                {DISTRICT_OPTIONS.filter((d) => d.value !== "all").map((d) => (
+                  <SelectItem
+                    key={d.value}
+                    value={d.value}
+                    disabled={isDistrictLocked && d.value !== selectedDistrict}
+                    className="text-xs"
+                  >
                     {d.label}
                   </SelectItem>
                 ))}

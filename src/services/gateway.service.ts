@@ -7,6 +7,7 @@ export interface GatewayRecord {
   name: string;
   description?: string | null;
   locationName?: string | null;
+  district?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   isOnline: boolean;
@@ -30,6 +31,7 @@ export interface CreateGatewayPayload {
   name: string;
   description?: string;
   locationName?: string;
+  district?: string;
   latitude?: number;
   longitude?: number;
 }
@@ -39,6 +41,7 @@ export interface UpdateGatewayPayload {
   name?: string;
   description?: string | null;
   locationName?: string | null;
+  district?: string | null;
   latitude?: number | null;
   longitude?: number | null;
 }
@@ -46,13 +49,20 @@ export interface UpdateGatewayPayload {
 export interface QueryGatewaysFilters {
   search?: string;
   isOnline?: boolean;
+  district?: string;
 }
 
 /**
  * Fetch summary statistics of gateways (Total, Online, Offline, Connected Bins)
  */
-export async function fetchGatewayStatsApi(): Promise<GatewayStatsRecord> {
-  const res = await authenticatedFetch("/gateways/stats");
+export async function fetchGatewayStatsApi(
+  district?: string,
+): Promise<GatewayStatsRecord> {
+  const url =
+    district && district !== "all"
+      ? `/gateways/stats?district=${encodeURIComponent(district)}`
+      : "/gateways/stats";
+  const res = await authenticatedFetch(url);
   if (!res.ok) {
     throw new Error("Failed to fetch gateway statistics");
   }
@@ -72,6 +82,9 @@ export async function fetchGatewaysApi(
   }
   if (filters?.isOnline !== undefined) {
     params.append("isOnline", String(filters.isOnline));
+  }
+  if (filters?.district && filters.district !== "all") {
+    params.append("district", filters.district.trim());
   }
 
   const queryString = params.toString() ? `?${params.toString()}` : "";

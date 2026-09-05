@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import SearchBar from "@/components/common/SearchBar";
 import { OwnerRecord } from "@/services/owner.service";
-export type ViewMode = "table" | "card";
+export type ViewMode = "table" | "card" | "map";
 
 interface CustomDropdownOption {
   id: string;
@@ -280,6 +280,19 @@ export default function BinFilterBar({
             >
               <LayoutGrid className="h-3.5 w-3.5" />
               <span>Cards</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewModeChange("map")}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-all duration-150 active:scale-95 ${
+                viewMode === "map"
+                  ? "bg-white text-blue-600 shadow-2xs dark:bg-zinc-800 dark:text-blue-400"
+                  : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+              }`}
+              title="Interactive Map View"
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              <span>Map</span>
             </button>
           </div>
         </div>
