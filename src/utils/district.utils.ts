@@ -34,3 +34,18 @@ export function isMatchingDistrict(
   }
   return userCanonical === assetCanonical;
 }
+
+/**
+ * Extract district from location string if it follows "Route XX - District" pattern,
+ * or return the trimmed location if non-empty.
+ */
+export function extractDistrictFromLocation(
+  location?: string | null,
+): string | null {
+  if (!location || !location.trim()) return null;
+  const match = location.match(/\s*-\s*([^,\n]+)$/);
+  if (match && match[1]?.trim()) {
+    return match[1].trim();
+  }
+  return location.trim();
+}

@@ -41,7 +41,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const isLoginPage = pathname === "/login";
 
-  // Initialize desktop sidebar state lazily without useEffect setState
+  // Initialize desktop sidebar state lazily without render-phase side effects
   const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
     if (typeof window !== "undefined") {
       return window.innerWidth >= 1024;
@@ -49,14 +49,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return false;
   });
 
-  // Track previous pathname during render to auto-close mobile sidebar on navigation
-  const [prevPathname, setPrevPathname] = useState(pathname);
-  if (prevPathname !== pathname) {
-    setPrevPathname(pathname);
-    if (typeof window !== "undefined" && window.innerWidth < 1024) {
-      setIsSidebarOpen(false);
-    }
-  }
+  // Ensure mobile sidebar is closed when navigating back/forward
+  useEffect(() => {
+    const handlePopState = () => {
+      if (window.innerWidth < 1024) {
+        setIsSidebarOpen(false);
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   const isPortalAuthorized = useSyncExternalStore(
     subscribeAuth,

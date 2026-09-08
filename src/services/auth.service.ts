@@ -128,7 +128,7 @@ export const canAccessPortal = hasPortalAccess;
  * Capability Checks: Fine-grained authorization predicates
  */
 export function canManageUsers(role?: string): boolean {
-  return isSuperAdminRole(role);
+  return isSuperAdminRole(role) || isSubAdminRole(role);
 }
 
 export function canManageGateways(role?: string): boolean {
@@ -148,21 +148,6 @@ export function isDistrictScoped(role?: string): boolean {
  */
 export function canAccessRoute(pathname: string, role?: string): boolean {
   if (!hasPortalAccess(role)) return false;
-
-  // Sub-Admins cannot access global User Management routes
-  if (isSubAdminRole(role)) {
-    const p = pathname.toLowerCase();
-    if (
-      p === "/users" ||
-      p.startsWith("/users/") ||
-      p === "/owners" ||
-      p.startsWith("/owners/") ||
-      p === "/collectors" ||
-      p.startsWith("/collectors/")
-    ) {
-      return false;
-    }
-  }
 
   return true;
 }

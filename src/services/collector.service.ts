@@ -56,10 +56,12 @@ export async function createCollectorApi(
 export async function fetchCollectorsApi(
   search?: string,
   isActive?: boolean,
+  district?: string,
 ): Promise<CollectorRecord[]> {
   const params = new URLSearchParams();
   if (search) params.append("search", search);
   if (isActive !== undefined) params.append("isActive", String(isActive));
+  if (district) params.append("district", district);
 
   const queryString = params.toString() ? `?${params.toString()}` : "";
   const res = await authenticatedFetch(`/collectors${queryString}`);

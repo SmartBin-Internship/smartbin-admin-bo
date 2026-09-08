@@ -7,6 +7,7 @@ export interface CreateOwnerPayload {
   phone?: string;
   avatar_url?: string;
   location?: string;
+  district?: string;
 }
 
 export interface UpdateOwnerPayload {
@@ -15,6 +16,7 @@ export interface UpdateOwnerPayload {
   phone?: string;
   avatar_url?: string;
   location?: string;
+  district?: string;
 }
 
 export interface OwnerRecord {
@@ -27,6 +29,7 @@ export interface OwnerRecord {
   assignedBinsCount?: number;
   assignedGatewaysCount?: number;
   location?: string | null;
+  district?: string | null;
   createdAt: string;
 }
 
@@ -55,10 +58,12 @@ export async function createOwnerApi(
 export async function fetchOwnersApi(
   search?: string,
   isActive?: boolean,
+  district?: string,
 ): Promise<OwnerRecord[]> {
   const params = new URLSearchParams();
   if (search) params.append("search", search);
   if (isActive !== undefined) params.append("isActive", String(isActive));
+  if (district) params.append("district", district);
 
   const queryString = params.toString() ? `?${params.toString()}` : "";
   const res = await authenticatedFetch(`/owners${queryString}`);

@@ -99,12 +99,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   }, []);
 
   const isSubAdmin = isSubAdminRole(user?.role);
-  const visibleNavItems = navItems.filter((item) => {
-    if (item.href === "/users" && isSubAdmin) {
-      return false;
-    }
-    return true;
-  });
+  const visibleNavItems = navItems;
 
   const roleLabel = isSubAdmin
     ? `Sub-Admin · ${user?.district || "Jurisdiction"}`

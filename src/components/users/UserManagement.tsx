@@ -55,7 +55,15 @@ import {
   deleteUserApi,
   toggleUserStatusApi,
 } from "../../services/user.service";
-import { getStoredUser, canManageUsers } from "../../services/auth.service";
+import {
+  getStoredUser,
+  canManageUsers,
+  isSubAdminRole,
+} from "../../services/auth.service";
+import {
+  isMatchingDistrict,
+  extractDistrictFromLocation,
+} from "../../utils/district.utils";
 
 export type UserRole = "owner" | "collector" | "sub_admin";
 export type TabKey = "all" | UserRole;
@@ -68,6 +76,7 @@ export type UserRecord = {
   role: UserRole;
   status: "Active" | "Invited" | "Suspended";
   location: string;
+  district?: string | null;
   createdAt: string;
 };
 
@@ -106,6 +115,7 @@ interface LocationSelectProps {
   onChange: (val: string) => void;
   role: UserRole;
   placeholder?: string;
+  districtScope?: string | null;
 }
 
 function LocationSelect({
@@ -113,14 +123,33 @@ function LocationSelect({
   onChange,
   role,
   placeholder = "Select Location",
+  districtScope,
 }: LocationSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isCustomMode, setIsCustomMode] = useState(false);
   const [customInput, setCustomInput] = useState("");
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const locations =
+  const baseLocations =
     role === "collector" ? COLLECTOR_LOCATIONS : OWNER_LOCATIONS;
+
+  const locations = districtScope
+    ? role === "collector"
+      ? (() => {
+          const matched = baseLocations.filter((l) =>
+            l.toLowerCase().includes(districtScope.toLowerCase()),
+          );
+          return matched.length > 0 ? matched : [`Route 01 - ${districtScope}`];
+        })()
+      : [districtScope]
+    : baseLocations;
+
+  // For owner when districtScope is provided, ensure value stays synced to districtScope
+  useEffect(() => {
+    if (districtScope && role === "owner" && value !== districtScope) {
+      onChange(districtScope);
+    }
+  }, [districtScope, role, value, onChange]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -148,6 +177,29 @@ function LocationSelect({
       setIsOpen(false);
     }
   };
+
+  // If sub-admin is creating/managing an Owner account, the district is strictly locked to their jurisdiction
+  if (districtScope && role === "owner") {
+    return (
+      <div className="relative w-full">
+        <div className="flex w-full items-center justify-between rounded-xl border border-zinc-200 bg-zinc-50/80 py-2.5 px-3.5 text-left text-sm text-zinc-900 dark:border-zinc-800 dark:bg-[#1c1c1e]/60 dark:text-zinc-100 cursor-not-allowed select-none">
+          <div className="flex items-center gap-2.5 truncate">
+            <MapPin className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+              {districtScope}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Lock className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500" />
+          </div>
+        </div>
+        <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+          Sub-admins can only provision and manage owners within their
+          designated district ({districtScope}).
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="relative w-full" ref={containerRef}>
@@ -252,24 +304,31 @@ function LocationSelect({
                 })}
               </div>
 
-              <div className="mt-1.5 border-t border-zinc-150 pt-1.5 dark:border-zinc-800/80">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomInput(
-                      value && !locations.includes(value) ? value : "",
-                    );
-                    setIsCustomMode(true);
-                  }}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-[#2c2c2e] dark:hover:text-white transition-colors"
-                >
-                  <PlusCircle className="h-4 w-4 text-zinc-400 dark:text-zinc-400 shrink-0" />
-                  <span>+ Add custom location</span>
-                </button>
-              </div>
+              {!districtScope && (
+                <div className="mt-1.5 border-t border-zinc-150 pt-1.5 dark:border-zinc-800/80">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomInput(
+                        value && !locations.includes(value) ? value : "",
+                      );
+                      setIsCustomMode(true);
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-medium text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-[#2c2c2e] dark:hover:text-white transition-colors"
+                  >
+                    <PlusCircle className="h-4 w-4 text-zinc-400 dark:text-zinc-400 shrink-0" />
+                    <span>+ Add custom location</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </>
+      )}
+      {districtScope && role === "collector" && (
+        <p className="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+          Collector routes restricted to {districtScope} district jurisdiction.
+        </p>
       )}
     </div>
   );
@@ -405,9 +464,12 @@ export default function UserManagement({
 }: UserManagementProps) {
   const currentUser = getStoredUser();
   const canAccess = !currentUser || canManageUsers(currentUser.role);
+  const isSubAdmin = isSubAdminRole(currentUser?.role);
 
   const [records, setRecords] = useState<UserRecord[]>([]);
-  const [activeTab, setActiveTab] = useState<TabKey>(defaultTab);
+  const initialTab =
+    isSubAdmin && defaultTab === "sub_admin" ? "all" : defaultTab;
+  const [activeTab, setActiveTab] = useState<TabKey>(initialTab);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -483,17 +545,48 @@ export default function UserManagement({
       setLoading(false);
       return;
     }
+
+    const assignedDistrict = isSubAdmin
+      ? currentUser?.district?.trim() || null
+      : null;
+
+    // 1. Enforce strict district jurisdiction prerequisite BEFORE dispatching network requests.
+    // Sub-Administrators without an assigned district must fail closed immediately without fetching any data.
+    if (isSubAdmin && !assignedDistrict) {
+      setRecords([]);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
 
-      // Use Promise.allSettled to independently track success/failure
-      const results = await Promise.allSettled([
-        fetchOwnersApi(),
-        fetchCollectorsApi(),
-        fetchUsersApi(),
-      ]);
+      // 2. Fetch only role-appropriate collections:
+      // - Sub-Admins strictly query Owner and Collector collections scoped to their designated district.
+      // - Administrative users (usersApi) must NEVER be fetched by Sub-Administrators.
+      const ownersPromise = fetchOwnersApi(
+        undefined,
+        undefined,
+        isSubAdmin ? assignedDistrict || undefined : undefined,
+      );
+      const collectorsPromise = fetchCollectorsApi(
+        undefined,
+        undefined,
+        isSubAdmin ? assignedDistrict || undefined : undefined,
+      );
+      const usersPromise = !isSubAdmin ? fetchUsersApi() : null;
 
-      const [ownersResult, collectorsResult, usersResult] = results;
+      // Use Promise.allSettled to independently track success/failure
+      const results = await Promise.allSettled(
+        usersPromise
+          ? [ownersPromise, collectorsPromise, usersPromise]
+          : [ownersPromise, collectorsPromise],
+      );
+
+      const ownersResult = results[0];
+      const collectorsResult = results[1];
+      const usersResult = usersPromise ? results[2] : null;
+
       const failedRoles: string[] = [];
       let nextRecords: UserRecord[] = [];
 
@@ -503,25 +596,38 @@ export default function UserManagement({
           ? ownersResult.value
           : (ownersResult.value as any)?.data || [];
 
-        const mappedOwners: UserRecord[] = ownersData.map((o: any) => ({
+        let mappedOwners: UserRecord[] = ownersData.map((o: any) => ({
           id: o.id,
           name: o.name,
           email: o.email,
           phone: o.phone || "",
           role: "owner",
           status: o.isActive ? "Active" : "Suspended",
-          location: o.location || "",
+          location: o.location || o.district || "",
+          district:
+            o.district || extractDistrictFromLocation(o.location) || null,
           createdAt: o.createdAt
             ? new Date(o.createdAt).toISOString().split("T")[0]
             : new Date().toISOString().split("T")[0],
         }));
+
+        if (isSubAdmin && assignedDistrict) {
+          mappedOwners = mappedOwners.filter((r) =>
+            isMatchingDistrict(assignedDistrict, r.district),
+          );
+        }
+
         nextRecords = nextRecords.concat(mappedOwners);
       } else {
         failedRoles.push("Owners");
         setRecords((prev) => {
-          nextRecords = nextRecords.concat(
-            prev.filter((r) => r.role === "owner"),
-          );
+          let cachedOwners = prev.filter((r) => r.role === "owner");
+          if (isSubAdmin && assignedDistrict) {
+            cachedOwners = cachedOwners.filter((r) =>
+              isMatchingDistrict(assignedDistrict, r.district),
+            );
+          }
+          nextRecords = nextRecords.concat(cachedOwners);
           return prev;
         });
       }
@@ -532,7 +638,7 @@ export default function UserManagement({
           ? collectorsResult.value
           : (collectorsResult.value as any)?.data || [];
 
-        const mappedCollectors: UserRecord[] = collectorsData.map((c: any) => ({
+        let mappedCollectors: UserRecord[] = collectorsData.map((c: any) => ({
           id: c.id,
           name: c.name,
           email: c.email,
@@ -540,56 +646,85 @@ export default function UserManagement({
           role: "collector",
           status: c.isActive ? "Active" : "Suspended",
           location: c.location || "",
+          district:
+            c.district || extractDistrictFromLocation(c.location) || null,
           createdAt: c.createdAt
             ? new Date(c.createdAt).toISOString().split("T")[0]
             : new Date().toISOString().split("T")[0],
         }));
+
+        if (isSubAdmin && assignedDistrict) {
+          mappedCollectors = mappedCollectors.filter((r) =>
+            isMatchingDistrict(assignedDistrict, r.district),
+          );
+        }
+
         nextRecords = nextRecords.concat(mappedCollectors);
       } else {
         failedRoles.push("Collectors");
         setRecords((prev) => {
-          nextRecords = nextRecords.concat(
-            prev.filter((r) => r.role === "collector"),
-          );
+          let cachedCollectors = prev.filter((r) => r.role === "collector");
+          if (isSubAdmin && assignedDistrict) {
+            cachedCollectors = cachedCollectors.filter((r) =>
+              isMatchingDistrict(assignedDistrict, r.district),
+            );
+          }
+          nextRecords = nextRecords.concat(cachedCollectors);
           return prev;
         });
       }
 
-      // 3. Handle Sub-Admins
-      if (usersResult.status === "fulfilled") {
-        const usersData = Array.isArray(usersResult.value)
-          ? usersResult.value
-          : (usersResult.value as any)?.data || [];
+      // 3. Handle Sub-Admins (Super Admin only)
+      if (!isSubAdmin && usersResult) {
+        if (usersResult.status === "fulfilled") {
+          const usersData = Array.isArray(usersResult.value)
+            ? usersResult.value
+            : (usersResult.value as any)?.data || [];
 
-        const subAdminsData = usersData.filter((u: any) => {
-          const r = String(u.role).toLowerCase();
-          return r === "sub_admin" || r === "sub-admin";
-        });
+          const subAdminsData = usersData.filter((u: any) => {
+            const r = String(u.role).toLowerCase();
+            return r === "sub_admin" || r === "sub-admin";
+          });
 
-        const mappedSubAdmins: UserRecord[] = subAdminsData.map((s: any) => ({
-          id: s.id,
-          name: s.name,
-          email: s.email,
-          phone: s.phone || "",
-          role: "sub_admin",
-          status: s.isActive ? "Active" : "Suspended",
-          location: s.district || s.location || "",
-          createdAt: s.createdAt
-            ? new Date(s.createdAt).toISOString().split("T")[0]
-            : new Date().toISOString().split("T")[0],
-        }));
-        nextRecords = nextRecords.concat(mappedSubAdmins);
-      } else {
-        failedRoles.push("Sub-Admins");
-        setRecords((prev) => {
-          nextRecords = nextRecords.concat(
-            prev.filter((r) => r.role === "sub_admin"),
-          );
-          return prev;
-        });
+          const mappedSubAdmins: UserRecord[] = subAdminsData.map((s: any) => ({
+            id: s.id,
+            name: s.name,
+            email: s.email,
+            phone: s.phone || "",
+            role: "sub_admin",
+            status: s.isActive ? "Active" : "Suspended",
+            location: s.district || s.location || "",
+            district:
+              s.district || extractDistrictFromLocation(s.location) || null,
+            createdAt: s.createdAt
+              ? new Date(s.createdAt).toISOString().split("T")[0]
+              : new Date().toISOString().split("T")[0],
+          }));
+          nextRecords = nextRecords.concat(mappedSubAdmins);
+        } else {
+          failedRoles.push("Sub-Admins");
+          setRecords((prev) => {
+            nextRecords = nextRecords.concat(
+              prev.filter((r) => r.role === "sub_admin"),
+            );
+            return prev;
+          });
+        }
       }
 
-      // 4. Commit state and notify if any API failed
+      // 4. Guarantee strict fail-closed district jurisdiction enforcement
+      if (isSubAdmin) {
+        if (!assignedDistrict) {
+          nextRecords = [];
+        } else {
+          nextRecords = nextRecords.filter((r) => {
+            if (r.role === "sub_admin") return false;
+            return isMatchingDistrict(assignedDistrict, r.district);
+          });
+        }
+      }
+
+      // 5. Commit state and notify if any API failed
       setRecords(nextRecords);
 
       if (failedRoles.length > 0) {
@@ -603,7 +738,7 @@ export default function UserManagement({
     } finally {
       setLoading(false);
     }
-  }, [showToast, canAccess]);
+  }, [showToast, canAccess, isSubAdmin, currentUser?.district]);
 
   useEffect(() => {
     let active = true;
@@ -637,17 +772,28 @@ export default function UserManagement({
   // CREATE HANDLER
   // ---------------------------------------------------------------------------
   const handleOpenCreateModal = (role?: UserRole) => {
-    const selectedRole = role || (activeTab !== "all" ? activeTab : "owner");
+    let selectedRole = role || (activeTab !== "all" ? activeTab : "owner");
+    if (isSubAdmin && selectedRole === "sub_admin") {
+      selectedRole = "owner";
+    }
+    const defaultLocation =
+      isSubAdmin && currentUser?.district
+        ? selectedRole === "collector"
+          ? COLLECTOR_LOCATIONS.find((l) =>
+              l.toLowerCase().includes(currentUser.district!.toLowerCase()),
+            ) || `Route 01 - ${currentUser.district}`
+          : currentUser.district
+        : selectedRole === "collector"
+          ? COLLECTOR_LOCATIONS[0]
+          : OWNER_LOCATIONS[0];
+
     setCreateRole(selectedRole);
     setCreateFormData({
       name: "",
       email: "",
       password: "",
       phone: "",
-      location:
-        selectedRole === "collector"
-          ? COLLECTOR_LOCATIONS[0]
-          : OWNER_LOCATIONS[0],
+      location: defaultLocation,
     });
     setFormError(null);
     setIsCreateModalOpen(true);
@@ -692,6 +838,27 @@ export default function UserManagement({
         payload.location = createFormData.location.trim();
       }
 
+      // Enforce strict district jurisdiction for Sub-Admin
+      if (isSubAdmin) {
+        const subAdminDistrict = currentUser?.district?.trim();
+        if (!subAdminDistrict) {
+          setFormError(
+            "Sub-Administrator does not have an assigned district jurisdiction.",
+          );
+          setIsSubmitting(false);
+          return;
+        }
+        if (createRole === "owner") {
+          payload.location = subAdminDistrict;
+          payload.district = subAdminDistrict;
+        } else if (createRole === "collector") {
+          if (!payload.location) {
+            payload.location = `Route 01 - ${subAdminDistrict}`;
+          }
+          payload.district = subAdminDistrict;
+        }
+      }
+
       // 2. Send request
       if (createRole === "owner") {
         await createOwnerApi(payload);
@@ -729,6 +896,20 @@ export default function UserManagement({
   // EDIT HANDLER
   // ---------------------------------------------------------------------------
   const handleOpenEditModal = (record: UserRecord) => {
+    if (isSubAdmin && record.role === "sub_admin") {
+      showToast("You do not have permission to edit administrative accounts.");
+      return;
+    }
+    if (
+      isSubAdmin &&
+      (!currentUser?.district?.trim() ||
+        !isMatchingDistrict(currentUser.district, record.district))
+    ) {
+      showToast(
+        "You do not have permission to edit users outside your designated district.",
+      );
+      return;
+    }
     setSelectedRecord(record);
     setEditFormData({
       name: record.name,
@@ -772,6 +953,26 @@ export default function UserManagement({
         payload.location = editFormData.location.trim();
       }
 
+      // Enforce sub-admin district jurisdiction
+      if (isSubAdmin) {
+        if (
+          !currentUser?.district?.trim() ||
+          !isMatchingDistrict(currentUser.district, selectedRecord.district)
+        ) {
+          showToast(
+            "You do not have permission to edit users outside your designated district.",
+          );
+          setIsSubmitting(false);
+          return;
+        }
+        if (selectedRecord.role === "owner") {
+          payload.location = currentUser.district.trim();
+          payload.district = currentUser.district.trim();
+        } else if (selectedRecord.role === "collector") {
+          payload.district = currentUser.district.trim();
+        }
+      }
+
       // 3. Send requests based on role
       if (selectedRecord.role === "owner") {
         await updateOwnerApi(selectedRecord.id, payload);
@@ -810,6 +1011,22 @@ export default function UserManagement({
   // QUICK TOGGLE STATUS
   // ---------------------------------------------------------------------------
   const handleQuickToggleStatus = async (record: UserRecord) => {
+    if (isSubAdmin && record.role === "sub_admin") {
+      showToast(
+        "You do not have permission to change status of administrative accounts.",
+      );
+      return;
+    }
+    if (
+      isSubAdmin &&
+      (!currentUser?.district?.trim() ||
+        !isMatchingDistrict(currentUser.district, record.district))
+    ) {
+      showToast(
+        "You do not have permission to modify users outside your designated district.",
+      );
+      return;
+    }
     const newIsActive = record.status !== "Active";
     const newStatusStr = newIsActive ? "Active" : "Suspended";
     try {
@@ -831,12 +1048,38 @@ export default function UserManagement({
   // DELETE HANDLERS
   // ---------------------------------------------------------------------------
   const handleOpenDeleteModal = (record: UserRecord) => {
+    if (isSubAdmin && record.role === "sub_admin") {
+      showToast(
+        "You do not have permission to delete administrative accounts.",
+      );
+      return;
+    }
+    if (
+      isSubAdmin &&
+      (!currentUser?.district?.trim() ||
+        !isMatchingDistrict(currentUser.district, record.district))
+    ) {
+      showToast(
+        "You do not have permission to delete users outside your designated district.",
+      );
+      return;
+    }
     setSelectedRecord(record);
     setIsDeleteModalOpen(true);
   };
 
   const handleConfirmDelete = async () => {
     if (!selectedRecord) return;
+    if (
+      isSubAdmin &&
+      (!currentUser?.district?.trim() ||
+        !isMatchingDistrict(currentUser.district, selectedRecord.district))
+    ) {
+      showToast(
+        "You do not have permission to delete users outside your designated district.",
+      );
+      return;
+    }
     setIsSubmitting(true);
 
     try {
@@ -905,8 +1148,13 @@ export default function UserManagement({
     setIsSubmitting(true);
 
     try {
-      const recordsToDelete = records.filter((r) =>
-        selectedUserIds.includes(r.id),
+      const recordsToDelete = records.filter(
+        (r) =>
+          selectedUserIds.includes(r.id) &&
+          (!isSubAdmin ||
+            (r.role !== "sub_admin" &&
+              Boolean(currentUser?.district?.trim()) &&
+              isMatchingDistrict(currentUser?.district, r.district))),
       );
 
       const results = await Promise.allSettled(
@@ -1066,11 +1314,21 @@ export default function UserManagement({
       {/* Top Header Row */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
-            Owners & Collectors Management
-          </h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+              Users Management
+            </h1>
+            {isSubAdmin && currentUser?.district && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 border border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/60">
+                <MapPin className="h-3.5 w-3.5" />
+                {currentUser.district} District
+              </span>
+            )}
+          </div>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            Find all platform accounts and manage user roles here.
+            {isSubAdmin
+              ? `Managing users under your designated ${currentUser?.district || ""} district jurisdiction.`
+              : "Find all platform accounts and manage user roles here."}
           </p>
         </div>
 
@@ -1102,11 +1360,17 @@ export default function UserManagement({
         </div>
       </div>
 
-      {/* Metric Cards Grid (4 Cards) */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* Metric Cards Grid */}
+      <div
+        className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${
+          isSubAdmin ? "lg:grid-cols-3" : "lg:grid-cols-4"
+        }`}
+      >
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
           <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
-            Total Accounts
+            {isSubAdmin
+              ? `District Accounts (${currentUser?.district || "Jurisdiction"})`
+              : "Total Accounts"}
           </p>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="text-3xl font-bold text-zinc-900 dark:text-zinc-50">
@@ -1118,19 +1382,21 @@ export default function UserManagement({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
-          <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
-            Sub-Admins
-          </p>
-          <div className="mt-2 flex items-baseline justify-between">
-            <span className="text-3xl font-bold text-zinc-900 dark:text-zinc-50">
-              {counts.subAdmins}
-            </span>
-            <span className="inline-flex items-center rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
-              {Math.round((counts.subAdmins / (counts.total || 1)) * 100)}%
-            </span>
+        {!isSubAdmin && (
+          <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
+            <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
+              Sub-Admins
+            </p>
+            <div className="mt-2 flex items-baseline justify-between">
+              <span className="text-3xl font-bold text-zinc-900 dark:text-zinc-50">
+                {counts.subAdmins}
+              </span>
+              <span className="inline-flex items-center rounded-md bg-violet-50 px-2 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">
+                {Math.round((counts.subAdmins / (counts.total || 1)) * 100)}%
+              </span>
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs dark:border-zinc-800 dark:bg-zinc-950">
           <p className="text-sm font-medium text-zinc-500 dark:text-zinc-400">
@@ -1180,16 +1446,18 @@ export default function UserManagement({
               >
                 View all
               </button>
-              <button
-                onClick={() => setActiveTab("sub_admin")}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
-                  activeTab === "sub_admin"
-                    ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50"
-                    : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/60"
-                }`}
-              >
-                Sub-Admins
-              </button>
+              {!isSubAdmin && (
+                <button
+                  onClick={() => setActiveTab("sub_admin")}
+                  className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
+                    activeTab === "sub_admin"
+                      ? "bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50"
+                      : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200/60 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800/60"
+                  }`}
+                >
+                  Sub-Admins
+                </button>
+              )}
               <button
                 onClick={() => setActiveTab("owner")}
                 className={`rounded-lg px-3 py-1 text-xs font-semibold transition-all cursor-pointer ${
@@ -1666,38 +1934,53 @@ export default function UserManagement({
                 <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 mb-2">
                   Account Role
                 </label>
-                <div className="grid grid-cols-3 gap-3">
-                  {(["sub_admin", "owner", "collector"] as UserRole[]).map(
-                    (r) => {
-                      const isSelected = createRole === r;
-                      const meta = roleMeta[r];
-                      const Icon = meta.icon;
-                      return (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => {
-                            setCreateRole(r);
-                            setCreateFormData((prev) => ({
-                              ...prev,
-                              location:
-                                r === "collector"
-                                  ? COLLECTOR_LOCATIONS[0]
-                                  : OWNER_LOCATIONS[0],
-                            }));
-                          }}
-                          className={`flex items-center justify-center gap-2 rounded-xl border p-3.5 text-xs font-semibold transition-all ${
-                            isSelected
-                              ? "border-blue-600 bg-blue-50/80 text-blue-700 shadow-sm dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300"
-                              : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-                          }`}
-                        >
-                          <Icon className="h-4 w-4" />
-                          <span>{meta.label}</span>
-                        </button>
-                      );
-                    },
-                  )}
+                <div
+                  className={`grid ${isSubAdmin ? "grid-cols-2" : "grid-cols-3"} gap-3`}
+                >
+                  {(
+                    (isSubAdmin
+                      ? ["owner", "collector"]
+                      : ["sub_admin", "owner", "collector"]) as UserRole[]
+                  ).map((r) => {
+                    const isSelected = createRole === r;
+                    const meta = roleMeta[r];
+                    const Icon = meta.icon;
+                    return (
+                      <button
+                        key={r}
+                        type="button"
+                        onClick={() => {
+                          setCreateRole(r);
+                          const nextLocation =
+                            isSubAdmin && currentUser?.district
+                              ? r === "collector"
+                                ? COLLECTOR_LOCATIONS.find((l) =>
+                                    l
+                                      .toLowerCase()
+                                      .includes(
+                                        currentUser.district!.toLowerCase(),
+                                      ),
+                                  ) || `Route 01 - ${currentUser.district}`
+                                : currentUser.district
+                              : r === "collector"
+                                ? COLLECTOR_LOCATIONS[0]
+                                : OWNER_LOCATIONS[0];
+                          setCreateFormData((prev) => ({
+                            ...prev,
+                            location: nextLocation,
+                          }));
+                        }}
+                        className={`flex items-center justify-center gap-2 rounded-xl border p-3.5 text-xs font-semibold transition-all ${
+                          isSelected
+                            ? "border-blue-600 bg-blue-50/80 text-blue-700 shadow-sm dark:border-blue-500 dark:bg-blue-950/40 dark:text-blue-300"
+                            : "border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                        }`}
+                      >
+                        <Icon className="h-4 w-4" />
+                        <span>{meta.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -1817,6 +2100,9 @@ export default function UserManagement({
                       setCreateFormData({ ...createFormData, location: val })
                     }
                     role={createRole}
+                    districtScope={
+                      isSubAdmin ? currentUser?.district : undefined
+                    }
                     placeholder={
                       createRole === "collector"
                         ? "Select route or field zone"
@@ -1955,6 +2241,9 @@ export default function UserManagement({
                       setEditFormData({ ...editFormData, location: val })
                     }
                     role={selectedRecord.role}
+                    districtScope={
+                      isSubAdmin ? currentUser?.district : undefined
+                    }
                     placeholder="Select location or zone"
                   />
                 </div>
