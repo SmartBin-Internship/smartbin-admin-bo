@@ -91,6 +91,7 @@ export default function AlertsPage() {
   const canManage =
     !currentUser?.role ||
     isAdminRole(currentUser?.role) ||
+    isSubAdmin ||
     currentUser?.role?.toUpperCase() === "OWNER" ||
     currentUser?.role?.toUpperCase() === "SUPER_ADMIN";
 
@@ -104,7 +105,11 @@ export default function AlertsPage() {
       }
       if (isSubAdminRole(currentUser.role)) {
         if (!currentUser.district) return false;
-        return isMatchingDistrict(currentUser.district, alert.district);
+        return isMatchingDistrict(
+          currentUser.district,
+          alert.district,
+          alert.locationName,
+        );
       }
       if (roleUpper === "OWNER") {
         return true;

@@ -82,9 +82,27 @@ describe("LocationPickerMap Smoke Tests", () => {
         onChange={handleChange}
       />,
     );
-
     expect(screen.getAllByText("Daun Penh")[0]).toBeInTheDocument();
     expect(screen.getAllByText("Chamkar Mon")[0]).toBeInTheDocument();
     expect(screen.getAllByText("GPS")[0]).toBeInTheDocument();
+  });
+
+  it("does not render a form element to prevent nested form hydration errors", () => {
+    const handleChange = vi.fn();
+
+    const { container } = render(
+      <form data-testid="parent-form">
+        <LocationPickerMap
+          latitude={11.5564}
+          longitude={104.9282}
+          onChange={handleChange}
+        />
+      </form>,
+    );
+
+    // Verify only the parent form exists, and no nested form elements exist
+    const forms = container.querySelectorAll("form");
+    expect(forms.length).toBe(1);
+    expect(forms[0]).toHaveAttribute("data-testid", "parent-form");
   });
 });

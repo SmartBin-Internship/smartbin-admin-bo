@@ -46,7 +46,7 @@ const navItems = [
   { name: "Gateway Management", href: "/gateways", icon: Radio },
   { name: "System Alerts", href: "/alerts", icon: AlertTriangle },
   { name: "Analytics & Reports", href: "/reports", icon: BarChart3 },
-  { name: "Activity Logs", href: "/collection-history", icon: FileText },
+  { name: "Activity Logs", href: "/activity-logs", icon: FileText },
   {
     name: "CMS Management",
     href: "/cms",

@@ -316,8 +316,13 @@ export default function LocationPickerMap({
   };
 
   // Search address with Nominatim
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSearch = async (
+    e?: React.FormEvent | React.KeyboardEvent | React.MouseEvent,
+  ) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     if (!searchQuery.trim()) return;
 
     setSearching(true);
@@ -362,15 +367,19 @@ export default function LocationPickerMap({
       {/* Top Controls: Search + Presets + Actions */}
       <div className="flex flex-wrap items-center justify-between gap-1.5">
         {/* Search Bar */}
-        <form
-          onSubmit={handleSearch}
-          className="flex flex-1 min-w-[170px] items-center rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-800"
-        >
+        <div className="flex flex-1 min-w-[170px] items-center rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-800">
           <Search className="h-3.5 w-3.5 text-zinc-400 shrink-0 mr-1.5" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.stopPropagation();
+                handleSearch(e);
+              }
+            }}
             placeholder="Search address, road, or area..."
             className="w-full bg-transparent text-xs text-zinc-800 placeholder:text-zinc-400 outline-none dark:text-zinc-100"
           />
@@ -378,14 +387,19 @@ export default function LocationPickerMap({
             <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500 shrink-0" />
           ) : (
             <button
-              type="submit"
+              type="button"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                handleSearch(e);
+              }}
               disabled={!searchQuery.trim()}
               className="text-[10px] font-semibold text-blue-600 hover:text-blue-700 disabled:opacity-40 dark:text-blue-400"
             >
               Find
             </button>
           )}
-        </form>
+        </div>
 
         {/* GPS Locate & Reset Buttons */}
         <div className="flex items-center gap-1 shrink-0">

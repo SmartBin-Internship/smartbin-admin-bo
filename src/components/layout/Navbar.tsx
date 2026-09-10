@@ -169,12 +169,20 @@ const SEARCHABLE_ITEMS: SearchItem[] = [
   // Activity Logs
   {
     id: "log-1",
-    title: "Collection Trips & Activity History",
+    title: "System Activity & Audit Logs",
     category: "Activity Logs",
-    description: "Waste pickup trip logs, driver activity, and audit records",
-    href: "/collection-history",
+    description: "System audit logs, operator changes, and telemetry records",
+    href: "/activity-logs",
     icon: FileText,
-    keywords: ["history", "trips", "collection", "drivers", "logs", "pickup"],
+    keywords: [
+      "history",
+      "audit",
+      "activity",
+      "logs",
+      "events",
+      "actions",
+      "admin",
+    ],
   },
   // CMS Management
   {

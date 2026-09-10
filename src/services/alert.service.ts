@@ -1,7 +1,10 @@
 import { authenticatedFetch } from "./api";
 import { fetchBinByIdApi, BinStatusEnum } from "./bin.service";
 import { recomputeOperationalStatus } from "@/features/bins/binUtils";
-import { isMatchingDistrict } from "@/utils/district.utils";
+import {
+  isMatchingDistrict,
+  extractDistrictFromLocation,
+} from "@/utils/district.utils";
 
 export type AlertSeverity = "CRITICAL" | "WARNING" | "INFO";
 export type AlertStatus = "NEW" | "ACK" | "RESOLVED" | "ACTIVE" | "UNRESOLVED";
@@ -1089,7 +1092,12 @@ export function normalizeAlertItem(raw: any): AlertItem {
     latitude,
     longitude,
     locationName,
-    district: raw.district || raw.bin?.district || bin?.district || null,
+    district:
+      raw.district ||
+      raw.bin?.district ||
+      bin?.district ||
+      (locationName ? extractDistrictFromLocation(locationName) : null) ||
+      null,
     telemetrySnapshot:
       raw.telemetrySnapshot ||
       (bin?.status

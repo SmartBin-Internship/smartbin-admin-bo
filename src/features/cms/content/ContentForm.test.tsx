@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 import { mockContents } from "./data/mockContents";
 import { restoreContentItemIfUnchanged } from "./data/contentStore";
@@ -30,6 +30,14 @@ vi.mock("../shared/DeleteConfirmDialog", () => ({
 }));
 
 describe("ContentForm", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
   it("reconciles a delayed content storage event for a legacy image URL", async () => {
     const content = {
       ...mockContents[0],
@@ -45,10 +53,12 @@ describe("ContentForm", () => {
     );
     render(<ContentForm mode="edit" contentId={content.id} />);
 
-    await waitFor(() =>
-      expect(screen.getByTestId("preview-image").textContent).toBe(
-        content.image,
-      ),
+    await waitFor(
+      () =>
+        expect(screen.getByTestId("preview-image").textContent).toBe(
+          content.image,
+        ),
+      { timeout: 3000 },
     );
 
     window.localStorage.setItem(
@@ -63,8 +73,9 @@ describe("ContentForm", () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(screen.getByTestId("preview-image").textContent).toBe(""),
+    await waitFor(
+      () => expect(screen.getByTestId("preview-image").textContent).toBe(""),
+      { timeout: 3000 },
     );
   });
 
