@@ -26,69 +26,73 @@ import {
   Sparkles,
   Check,
   Building,
+  AlertTriangle,
 } from "lucide-react";
+import { isMatchingDistrict } from "@/utils/district.utils";
+import { initLeaflet } from "@/utils/leaflet.utils";
 
-// Fix Leaflet default icon paths
-if (typeof window !== "undefined") {
-  delete (L.Icon.Default.prototype as unknown as { _getIconUrl?: unknown })
-    ._getIconUrl;
-  L.Icon.Default.mergeOptions({
-    iconRetinaUrl:
-      "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
-    iconUrl:
-      "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
-    shadowUrl:
-      "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
-  });
-}
+// Initialize Leaflet and DOM safety guards
+initLeaflet();
 
-// Custom SVG marker for live pin
-const pinIcon = L.divIcon({
-  className: "custom-pin-icon",
-  html: `
-    <div style="
-      position: relative;
-      width: 34px;
-      height: 34px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transform: translate(-50%, -100%);
-    ">
-      <div style="
-        position: absolute;
-        width: 34px;
-        height: 34px;
-        border-radius: 50%;
-        background: rgba(16, 185, 129, 0.3);
-        animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
-      "></div>
+// Custom SVG marker for live pin (normal emerald or warning rose)
+function createPinIcon(isOutOfRange = false) {
+  const pingColor = isOutOfRange
+    ? "rgba(244, 63, 94, 0.35)"
+    : "rgba(16, 185, 129, 0.3)";
+  const pinBg = isOutOfRange ? "#f43f5e" : "#10b981";
+
+  return L.divIcon({
+    className: "custom-pin-icon",
+    html: `
       <div style="
         position: relative;
-        width: 26px;
-        height: 26px;
-        background: #10b981;
-        border: 2.5px solid white;
-        border-radius: 50% 50% 50% 0;
-        transform: rotate(-45deg);
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        width: 34px;
+        height: 34px;
         display: flex;
         align-items: center;
         justify-content: center;
+        transform: translate(-50%, -100%);
       ">
         <div style="
-          width: 8px;
-          height: 8px;
-          background: white;
+          position: absolute;
+          width: 34px;
+          height: 34px;
           border-radius: 50%;
-          transform: rotate(45deg);
+          background: ${pingColor};
+          animation: ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
         "></div>
+        <div style="
+          position: relative;
+          width: 26px;
+          height: 26px;
+          background: ${pinBg};
+          border: 2.5px solid white;
+          border-radius: 50% 50% 50% 0;
+          transform: rotate(-45deg);
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        ">
+          <div style="
+            width: 8px;
+            height: 8px;
+            background: white;
+            border-radius: 50%;
+            transform: rotate(45deg);
+          "></div>
+        </div>
       </div>
-    </div>
-  `,
-  iconSize: [0, 0],
-  iconAnchor: [0, 0],
-});
+    `,
+    iconSize: [0, 0],
+    iconAnchor: [0, 0],
+  });
+}
+
+const pinIcon =
+  typeof window !== "undefined" ? createPinIcon(false) : undefined;
+const dangerPinIcon =
+  typeof window !== "undefined" ? createPinIcon(true) : undefined;
 
 export interface PinnedLocationDetails {
   latitude: number;
@@ -100,7 +104,7 @@ export interface PinnedLocationDetails {
   city?: string;
 }
 
-interface LocationPickerMapProps {
+export interface LocationPickerMapProps {
   latitude?: number | null;
   longitude?: number | null;
   onChange: (details: PinnedLocationDetails) => void;
@@ -109,6 +113,7 @@ interface LocationPickerMapProps {
   height?: string;
   defaultCenter?: [number, number];
   defaultZoom?: number;
+  restrictedDistrict?: string | null;
 }
 
 // Reverse geocode helper via OpenStreetMap Nominatim
@@ -175,7 +180,16 @@ function MapViewController({
 }) {
   const map = useMap();
   useEffect(() => {
-    map.flyTo(center, zoom ?? map.getZoom(), { duration: 0.8 });
+    try {
+      map.flyTo(center, zoom ?? map.getZoom(), { duration: 0.8 });
+    } catch {
+      // Guard against race conditions during fast unmount
+    }
+    return () => {
+      if (typeof map.stop === "function") {
+        map.stop();
+      }
+    };
   }, [center, zoom, map]);
   return null;
 }
@@ -203,6 +217,7 @@ export default function LocationPickerMap({
   height = "210px",
   defaultCenter = [11.5564, 104.9282], // Default Phnom Penh center
   defaultZoom = 13,
+  restrictedDistrict,
 }: LocationPickerMapProps) {
   const hasCoords =
     typeof latitude === "number" &&
@@ -224,6 +239,19 @@ export default function LocationPickerMap({
   const activePinnedDetails = hasCoords ? pinnedDetails : null;
   const [flyTarget, setFlyTarget] = useState<[number, number] | null>(null);
   const [appliedBadge, setAppliedBadge] = useState(false);
+
+  // Check if location falls outside sub-admin district jurisdiction
+  const isOutOfRange = useMemo(() => {
+    if (!restrictedDistrict || !activePinnedDetails) return false;
+    if (!activePinnedDetails.district && !activePinnedDetails.fullAddress) {
+      return false;
+    }
+    return !isMatchingDistrict(
+      restrictedDistrict,
+      activePinnedDetails.district,
+      activePinnedDetails.fullAddress,
+    );
+  }, [restrictedDistrict, activePinnedDetails]);
 
   const lastCoordsRef = useRef<string>("");
 
@@ -355,6 +383,7 @@ export default function LocationPickerMap({
   };
 
   const handleApplyAddressClick = () => {
+    if (isOutOfRange) return;
     if (activePinnedDetails) {
       onApplyAddress?.(activePinnedDetails);
       setAppliedBadge(true);
@@ -457,28 +486,61 @@ export default function LocationPickerMap({
 
       {/* DETECTED ADDRESS CARD: Shows address from pin and button to auto-fill */}
       {hasCoords && (
-        <div className="flex items-center justify-between gap-2 rounded-lg bg-emerald-50/90 p-2 border border-emerald-200/80 text-xs dark:bg-emerald-950/40 dark:border-emerald-900/60 animate-in fade-in duration-150">
+        <div
+          className={`flex items-center justify-between gap-2 rounded-lg p-2 border text-xs animate-in fade-in duration-150 ${
+            isOutOfRange
+              ? "bg-rose-50/95 border-rose-300 dark:bg-rose-950/50 dark:border-rose-800 text-rose-900 dark:text-rose-100"
+              : "bg-emerald-50/90 border-emerald-200/80 text-emerald-950 dark:bg-emerald-950/40 dark:border-emerald-900/60 dark:text-emerald-100"
+          }`}
+        >
           <div className="flex items-start gap-1.5 flex-1 min-w-0">
-            <MapPin className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            {isOutOfRange ? (
+              <AlertTriangle className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            ) : (
+              <MapPin className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+            )}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="text-[9px] uppercase font-bold tracking-wider text-emerald-700 dark:text-emerald-300">
-                  Detected Pin Address:
+                <span
+                  className={`text-[9px] uppercase font-bold tracking-wider ${
+                    isOutOfRange
+                      ? "text-rose-700 dark:text-rose-400"
+                      : "text-emerald-700 dark:text-emerald-300"
+                  }`}
+                >
+                  {isOutOfRange
+                    ? `Outside District Jurisdiction (${restrictedDistrict}):`
+                    : "Detected Pin Address:"}
                 </span>
                 {addressLoading && (
                   <span className="inline-flex items-center gap-1 text-[9px] text-zinc-500">
-                    <Loader2 className="h-2.5 w-2.5 animate-spin text-emerald-600" />
+                    <Loader2
+                      className={`h-2.5 w-2.5 animate-spin ${
+                        isOutOfRange ? "text-rose-600" : "text-emerald-600"
+                      }`}
+                    />
                     resolving...
                   </span>
                 )}
               </div>
-              <p className="text-xs font-semibold text-emerald-950 dark:text-emerald-100 truncate">
+              <p
+                className={`text-xs font-semibold truncate ${
+                  isOutOfRange
+                    ? "text-rose-950 dark:text-rose-100"
+                    : "text-emerald-950 dark:text-emerald-100"
+                }`}
+              >
                 {activePinnedDetails?.fullAddress ||
                   (addressLoading
                     ? "Looking up street name..."
                     : "Coordinates pinned")}
               </p>
-              {activePinnedDetails?.district && (
+              {isOutOfRange ? (
+                <p className="text-[10px] font-medium text-rose-600 dark:text-rose-400 mt-0.5">
+                  Pinned location is outside your assigned district (
+                  {restrictedDistrict}). Address cannot be filled.
+                </p>
+              ) : activePinnedDetails?.district ? (
                 <div className="flex items-center gap-2 text-[10px] text-emerald-700 dark:text-emerald-300 mt-0.5">
                   <span>
                     <strong>Zone/District:</strong>{" "}
@@ -490,7 +552,7 @@ export default function LocationPickerMap({
                     </span>
                   )}
                 </div>
-              )}
+              ) : null}
             </div>
           </div>
 
@@ -499,10 +561,24 @@ export default function LocationPickerMap({
             <button
               type="button"
               onClick={handleApplyAddressClick}
-              className="inline-flex items-center gap-1 shrink-0 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs hover:bg-emerald-700 active:scale-[0.98] transition-all"
-              title="Apply detected district and road into form inputs"
+              disabled={isOutOfRange}
+              className={`inline-flex items-center gap-1 shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                isOutOfRange
+                  ? "bg-rose-200 text-rose-700 border border-rose-300 cursor-not-allowed opacity-90 dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-800"
+                  : "bg-emerald-600 text-white shadow-2xs hover:bg-emerald-700 active:scale-[0.98] cursor-pointer"
+              }`}
+              title={
+                isOutOfRange
+                  ? `Cannot fill address: Pinned location is outside your assigned district jurisdiction (${restrictedDistrict})`
+                  : "Apply detected district and road into form inputs"
+              }
             >
-              {appliedBadge ? (
+              {isOutOfRange ? (
+                <>
+                  <AlertTriangle className="h-3 w-3" />
+                  <span>{"Can't Fill Address"}</span>
+                </>
+              ) : appliedBadge ? (
                 <>
                   <Check className="h-3 w-3" />
                   <span>Applied!</span>
@@ -546,7 +622,7 @@ export default function LocationPickerMap({
           {hasCoords && (
             <Marker
               position={[latitude!, longitude!]}
-              icon={pinIcon}
+              icon={isOutOfRange ? dangerPinIcon || pinIcon : pinIcon}
               draggable
               eventHandlers={{
                 dragend: handleMarkerDragEnd,
@@ -572,9 +648,21 @@ export default function LocationPickerMap({
                     <button
                       type="button"
                       onClick={handleApplyAddressClick}
-                      className="w-full mt-1 rounded bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-700 text-center block"
+                      disabled={isOutOfRange}
+                      className={`w-full mt-1 rounded px-2 py-0.5 text-[10px] font-semibold text-center block ${
+                        isOutOfRange
+                          ? "bg-rose-200 text-rose-700 border border-rose-300 cursor-not-allowed dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800"
+                          : "bg-emerald-600 text-white hover:bg-emerald-700 cursor-pointer"
+                      }`}
+                      title={
+                        isOutOfRange
+                          ? `Pinned location is outside assigned jurisdiction (${restrictedDistrict})`
+                          : "Use pinned location in form fields"
+                      }
                     >
-                      Use in Input Fields
+                      {isOutOfRange
+                        ? "Can't Fill Address"
+                        : "Use in Input Fields"}
                     </button>
                   )}
                 </div>
@@ -587,9 +675,24 @@ export default function LocationPickerMap({
         <div className="pointer-events-none absolute bottom-1.5 left-1.5 right-1.5 z-[1000] flex items-center justify-between">
           <div className="rounded-md bg-white/90 px-2 py-0.5 text-[10px] font-medium text-zinc-700 shadow-sm backdrop-blur-xs dark:bg-zinc-900/90 dark:text-zinc-300">
             {hasCoords ? (
-              <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-mono font-bold">
-                <MapPin className="h-3 w-3" />
+              <span
+                className={`flex items-center gap-1 font-mono font-bold ${
+                  isOutOfRange
+                    ? "text-rose-600 dark:text-rose-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                {isOutOfRange ? (
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                ) : (
+                  <MapPin className="h-3 w-3 shrink-0" />
+                )}
                 {latitude?.toFixed(6)}, {longitude?.toFixed(6)}
+                {isOutOfRange && (
+                  <span className="font-sans text-[9px] font-semibold ml-1">
+                    (Out of Range)
+                  </span>
+                )}
               </span>
             ) : (
               <span className="text-zinc-500 dark:text-zinc-400">
@@ -598,8 +701,18 @@ export default function LocationPickerMap({
             )}
           </div>
 
-          <div className="rounded-md bg-black/60 px-1.5 py-0.5 text-[9px] text-white/90 backdrop-blur-xs font-mono">
-            {hasCoords ? "Draggable" : "Click to Pin"}
+          <div
+            className={`rounded-md px-1.5 py-0.5 text-[9px] backdrop-blur-xs font-mono ${
+              isOutOfRange
+                ? "bg-rose-600 text-white font-bold"
+                : "bg-black/60 text-white/90"
+            }`}
+          >
+            {hasCoords
+              ? isOutOfRange
+                ? "Out of District"
+                : "Draggable"
+              : "Click to Pin"}
           </div>
         </div>
       </div>

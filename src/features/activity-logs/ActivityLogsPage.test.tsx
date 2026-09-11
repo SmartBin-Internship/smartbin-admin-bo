@@ -21,7 +21,7 @@ const mockLogs: activityLogService.ActivityLogRecord[] = [
     metadata: { capacity: 240, type: "plastic" },
     ipAddress: "192.168.1.100",
     userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-    createdAt: "2026-09-09T08:00:00.000Z",
+    createdAt: new Date().toISOString(),
   },
   {
     id: "log-uuid-2",
@@ -36,7 +36,7 @@ const mockLogs: activityLogService.ActivityLogRecord[] = [
     status: "FAILED",
     errorMessage: "Gateway currently has 5 active bin links",
     metadata: { reason: "maintenance" },
-    createdAt: "2026-09-09T08:30:00.000Z",
+    createdAt: new Date().toISOString(),
   },
 ];
 
@@ -355,6 +355,7 @@ describe("ActivityLogsPage", () => {
   });
 
   it("counts distinct admins with identical userName (e.g. different Alex users) as separate active admins", async () => {
+    const todayISO = new Date().toISOString();
     const alexLogs: activityLogService.ActivityLogRecord[] = [
       {
         id: "log-alex-1",
@@ -364,7 +365,7 @@ describe("ActivityLogsPage", () => {
         userEmail: "alex.smith@smartbin.kh",
         userId: "user-uuid-1",
         status: "SUCCESS",
-        createdAt: "2026-09-09T08:00:00.000Z",
+        createdAt: todayISO,
       },
       {
         id: "log-alex-2",
@@ -374,7 +375,7 @@ describe("ActivityLogsPage", () => {
         userEmail: "alex.wong@smartbin.kh",
         userId: "user-uuid-2",
         status: "SUCCESS",
-        createdAt: "2026-09-09T08:15:00.000Z",
+        createdAt: todayISO,
       },
     ];
 

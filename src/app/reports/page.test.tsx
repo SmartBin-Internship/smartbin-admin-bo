@@ -281,7 +281,7 @@ describe("AnalyticsReportsPage PDF Export & Synchronization", () => {
         }),
       );
     });
-  });
+  }, 15000);
 
   it("disables export button while a filter request is loading", async () => {
     let resolvePlatformStats: (

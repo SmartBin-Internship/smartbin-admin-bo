@@ -30,8 +30,8 @@ export interface CreateGatewayPayload {
   eui: string;
   name: string;
   description?: string;
-  locationName?: string;
-  district?: string;
+  locationName?: string | null;
+  district?: string | null;
   latitude?: number;
   longitude?: number;
 }

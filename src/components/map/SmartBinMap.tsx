@@ -5,27 +5,10 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { MapContainer, TileLayer, Marker, Popup, useMap } from "react-leaflet";
 import { MapPin } from "lucide-react";
+import { initLeaflet } from "@/utils/leaflet.utils";
 
-if (typeof window !== "undefined") {
-  // Merge Leaflet default icon options to resolve path issues in Next.js bundle
-  L.Icon.Default.mergeOptions({
-    iconRetinaUrl:
-      "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
-    iconUrl:
-      "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
-    shadowUrl:
-      "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
-  });
-
-  // Guard against Leaflet DOM positioning race conditions ('_leaflet_pos' on undefined element)
-  if (L.DomUtil && typeof L.DomUtil.setPosition === "function") {
-    const originalSetPosition = L.DomUtil.setPosition;
-    L.DomUtil.setPosition = function (el: HTMLElement, point: L.Point) {
-      if (!el) return;
-      return originalSetPosition.call(this, el, point);
-    };
-  }
-}
+// Initialize Leaflet defaults and DOM safety guards (getPosition and setPosition)
+initLeaflet();
 
 export type AdminHardwareStatus =
   "online" | "offline" | "unprovisioned" | "maintenance" | string;

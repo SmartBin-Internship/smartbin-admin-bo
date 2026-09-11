@@ -2,12 +2,13 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- The batch API error shape is not typed yet. */
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import dynamic from "next/dynamic";
 import {
   X,
   Loader2,
   AlertCircle,
+  AlertTriangle,
   Cpu,
   MapPin,
   SlidersHorizontal,
@@ -22,6 +23,8 @@ import {
   ChevronUp,
   Edit3,
   Sparkles,
+  Shield,
+  Lock,
 } from "lucide-react";
 import {
   CreateBinPayload,
@@ -32,6 +35,14 @@ import {
 import { OwnerRecord } from "@/services/owner.service";
 import OwnerSelectCombobox from "./OwnerSelectCombobox";
 import type { PinnedLocationDetails } from "@/components/map/LocationPickerMap";
+import {
+  PHNOM_PENH_DISTRICTS,
+  extractDistrictFromLocation,
+  isMatchingDistrict,
+  matchKnownDistrict,
+  toCanonicalDistrictName,
+} from "@/utils/district.utils";
+import { getStoredUser, isSubAdminRole } from "@/services/auth.service";
 
 const LocationPickerMap = dynamic(
   () => import("@/components/map/LocationPickerMap"),
@@ -98,6 +109,16 @@ function RegisterBinModalContent({
   const [localError, setLocalError] = useState<string | null>(null);
   const wasOpenRef = useRef(false);
 
+  // Current User & District Jurisdiction Scope
+  const currentUser = getStoredUser();
+  const isSubAdmin = isSubAdminRole(currentUser?.role);
+  const userDistrict = isSubAdmin ? currentUser?.district?.trim() || "" : "";
+
+  const [district, setDistrict] = useState<string>(
+    isSubAdmin ? userDistrict : createFormData.district || "",
+  );
+  const [isCustomDistrict, setIsCustomDistrict] = useState<boolean>(false);
+
   // Structured Location Placement states
   const [zone, setZone] = useState("");
   const [building, setBuilding] = useState("");
@@ -108,12 +129,28 @@ function RegisterBinModalContent({
   const [pinnedDetails, setPinnedDetails] =
     useState<PinnedLocationDetails | null>(null);
 
+  // Detect whether pinned location is outside Sub-Admin's assigned district
+  const isOutOfJurisdiction = useMemo(() => {
+    if (!isSubAdmin || !userDistrict || !pinnedDetails) return false;
+    if (!pinnedDetails.district && !pinnedDetails.fullAddress) return false;
+    return !isMatchingDistrict(
+      userDistrict,
+      pinnedDetails.district,
+      pinnedDetails.fullAddress,
+    );
+  }, [isSubAdmin, userDistrict, pinnedDetails]);
+
   const euiRegex = /^[0-9A-Fa-f]{16}$/;
 
   // Apply reverse-geocoded location data to inputs
   const handleApplyPinnedAddress = (details: PinnedLocationDetails) => {
+    if (isOutOfJurisdiction) return;
     if (details.district) {
       setZone(details.district);
+      const matched = matchKnownDistrict(details.district);
+      if (matched && !isSubAdmin) {
+        setDistrict(matched);
+      }
     } else if (details.city) {
       setZone(details.city);
     }
@@ -139,6 +176,10 @@ function RegisterBinModalContent({
           deviceEui: createFormData.deviceEui || "",
         },
       ]);
+      const initialDist = isSubAdmin
+        ? userDistrict
+        : createFormData.district || "";
+      setDistrict(initialDist);
       setZone("");
       setBuilding("");
       setFloor("");
@@ -149,11 +190,26 @@ function RegisterBinModalContent({
     }
 
     wasOpenRef.current = isOpen;
-  }, [isOpen, createFormData.name, createFormData.deviceEui]);
+  }, [
+    isOpen,
+    createFormData.name,
+    createFormData.deviceEui,
+    createFormData.district,
+    isSubAdmin,
+    userDistrict,
+  ]);
 
-  // Synchronize structured location with createFormData.locationName
+  // Synchronize structured location and district with createFormData
   useEffect(() => {
-    if (isManualLocation) return;
+    const finalDist = isSubAdmin ? userDistrict : district || undefined;
+
+    if (isManualLocation) {
+      setCreateFormData((prev) => ({
+        ...prev,
+        district: finalDist,
+      }));
+      return;
+    }
     const parts: string[] = [];
     if (zone.trim()) parts.push(zone.trim());
 
@@ -167,9 +223,20 @@ function RegisterBinModalContent({
     const composed = parts.join(" • ");
     setCreateFormData((prev) => ({
       ...prev,
+      district: finalDist,
       locationName: composed,
     }));
-  }, [zone, building, floor, landmark, isManualLocation, setCreateFormData]);
+  }, [
+    zone,
+    building,
+    floor,
+    landmark,
+    isManualLocation,
+    district,
+    isSubAdmin,
+    userDistrict,
+    setCreateFormData,
+  ]);
 
   if (!isOpen) return null;
 
@@ -332,12 +399,25 @@ function RegisterBinModalContent({
       return;
     }
 
+    if (isSubAdmin && isOutOfJurisdiction) {
+      setLocalError(
+        `Cannot register smart bin: Pinned location is outside your assigned district jurisdiction (${userDistrict}).`,
+      );
+      return;
+    }
+    setLocalError(null);
+
+    const finalDist = isSubAdmin
+      ? userDistrict
+      : district || createFormData.district || undefined;
+
     if (binCount === 1) {
       // Single Bin Submission
       setCreateFormData((prev) => ({
         ...prev,
         name: binItems[0].name.trim(),
         deviceEui: binItems[0].deviceEui.trim().toUpperCase(),
+        district: finalDist,
       }));
       onSubmitSingle(e);
     } else {
@@ -347,6 +427,7 @@ function RegisterBinModalContent({
           const payload: BatchCreateBinPayload = {
             ownerId: createFormData.ownerId,
             items: binItems,
+            district: finalDist,
             locationName: createFormData.locationName?.trim() || undefined,
             binDepthCm: Number(createFormData.binDepthCm) || 100,
             warningThreshold: warnVal,
@@ -457,6 +538,25 @@ function RegisterBinModalContent({
                 onSelect={(id) => {
                   setCreateFormData((prev) => ({ ...prev, ownerId: id }));
                   markTouched("ownerId");
+                  const selectedOwner = owners.find((o) => o.id === id);
+                  if (selectedOwner && !isSubAdmin && !district) {
+                    const ownerDist =
+                      selectedOwner.district ||
+                      extractDistrictFromLocation(selectedOwner.location);
+                    const matched =
+                      matchKnownDistrict(ownerDist) ||
+                      (ownerDist ? toCanonicalDistrictName(ownerDist) : null);
+                    if (matched) {
+                      setDistrict(matched);
+                      if (
+                        !(PHNOM_PENH_DISTRICTS as readonly string[]).includes(
+                          matched,
+                        )
+                      ) {
+                        setIsCustomDistrict(true);
+                      }
+                    }
+                  }
                 }}
                 onBlur={() => markTouched("ownerId")}
                 hasError={Boolean(touched.ownerId && !isOwnerValid)}
@@ -720,42 +820,219 @@ function RegisterBinModalContent({
                 <div className="space-y-2">
                   {/* Pinned Address Banner if pin placed */}
                   {pinnedDetails?.fullAddress && (
-                    <div className="flex items-center justify-between gap-1.5 rounded-lg bg-emerald-50/80 p-2 border border-emerald-200/80 text-xs dark:bg-emerald-950/40 dark:border-emerald-900/60 animate-in fade-in duration-150">
+                    <div
+                      className={`flex items-center justify-between gap-1.5 rounded-lg p-2 border text-xs animate-in fade-in duration-150 ${
+                        isOutOfJurisdiction
+                          ? "border-rose-300 bg-rose-50/95 text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200"
+                          : "border-emerald-200/80 bg-emerald-50/80 text-emerald-950 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-100"
+                      }`}
+                    >
                       <div className="flex items-start gap-1.5 min-w-0 mr-1.5">
-                        <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        {isOutOfJurisdiction ? (
+                          <AlertTriangle className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                        ) : (
+                          <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                        )}
                         <div className="min-w-0">
-                          <span className="text-[9px] uppercase font-bold tracking-wider text-emerald-700 dark:text-emerald-300 block">
-                            Address from Map Pin:
+                          <span
+                            className={`text-[9px] uppercase font-bold tracking-wider block ${
+                              isOutOfJurisdiction
+                                ? "text-rose-700 dark:text-rose-300"
+                                : "text-emerald-700 dark:text-emerald-300"
+                            }`}
+                          >
+                            {isOutOfJurisdiction
+                              ? `Address from Map Pin (Outside ${userDistrict}):`
+                              : "Address from Map Pin:"}
                           </span>
-                          <p className="text-xs font-semibold text-emerald-950 dark:text-emerald-100 truncate">
+                          <p className="text-xs font-semibold truncate">
                             {pinnedDetails.fullAddress}
                           </p>
+                          {isOutOfJurisdiction && (
+                            <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 mt-0.5">
+                              Pinned location is outside your assigned district
+                              ({userDistrict}). Address cannot be filled.
+                            </p>
+                          )}
                         </div>
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleApplyPinnedAddress(pinnedDetails)}
-                        className="shrink-0 inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white shadow-2xs hover:bg-emerald-700 transition-colors"
-                        title="Copy pinned district and landmark into input fields"
+                        onClick={() =>
+                          !isOutOfJurisdiction &&
+                          handleApplyPinnedAddress(pinnedDetails)
+                        }
+                        disabled={isOutOfJurisdiction}
+                        className={`shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                          isOutOfJurisdiction
+                            ? "bg-rose-200 text-rose-700 border border-rose-300 cursor-not-allowed dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-800"
+                            : "bg-emerald-600 text-white shadow-2xs hover:bg-emerald-700 cursor-pointer"
+                        }`}
+                        title={
+                          isOutOfJurisdiction
+                            ? `Cannot fill address: Pinned location is outside your assigned district jurisdiction (${userDistrict})`
+                            : "Copy pinned district and landmark into input fields"
+                        }
                       >
-                        <Sparkles className="h-2.5 w-2.5" />
-                        <span>Apply to Inputs</span>
+                        {isOutOfJurisdiction ? (
+                          <>
+                            <AlertTriangle className="h-2.5 w-2.5" />
+                            <span>{"Can't Fill Address"}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-2.5 w-2.5" />
+                            <span>Apply to Inputs</span>
+                          </>
+                        )}
                       </button>
                     </div>
                   )}
 
+                  {/* Municipal District Jurisdiction */}
+                  <div className="rounded-lg border border-blue-100 bg-blue-50/40 p-2.5 dark:border-blue-900/40 dark:bg-blue-950/20">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <Shield className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                        <label className="block text-[10px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                          Municipal District Jurisdiction{" "}
+                          <span className="text-rose-500">*</span>
+                        </label>
+                      </div>
+                      {pinnedDetails?.district &&
+                        district !==
+                          matchKnownDistrict(pinnedDetails.district) &&
+                        !isSubAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const m = matchKnownDistrict(
+                                pinnedDetails.district,
+                              );
+                              if (m) {
+                                setDistrict(m);
+                                setIsCustomDistrict(
+                                  !(
+                                    PHNOM_PENH_DISTRICTS as readonly string[]
+                                  ).includes(m),
+                                );
+                              } else if (pinnedDetails.district) {
+                                setDistrict(pinnedDetails.district);
+                                setIsCustomDistrict(true);
+                              }
+                            }}
+                            className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 transition-colors"
+                            title="Auto-fill district from map pin"
+                          >
+                            <Sparkles className="h-2.5 w-2.5" />
+                            <span>Use Pin: {pinnedDetails.district}</span>
+                          </button>
+                        )}
+                    </div>
+
+                    {isSubAdmin ? (
+                      <div className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-zinc-100/80 px-2.5 py-1.5 text-xs font-semibold text-zinc-700 dark:border-zinc-800 dark:bg-zinc-800/80 dark:text-zinc-300">
+                        <Lock className="h-3 w-3 text-zinc-400" />
+                        <span>{userDistrict}</span>
+                        <span className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400">
+                          (Sub-Admin Assigned Jurisdiction)
+                        </span>
+                      </div>
+                    ) : isCustomDistrict ? (
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={district}
+                          onChange={(e) => setDistrict(e.target.value)}
+                          placeholder="Enter Khan or District name..."
+                          className="w-full rounded-lg border border-blue-500 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-900 outline-none focus:border-blue-600 dark:border-blue-600 dark:bg-zinc-900 dark:text-zinc-100"
+                          autoFocus
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsCustomDistrict(false);
+                            if (
+                              !(
+                                PHNOM_PENH_DISTRICTS as readonly string[]
+                              ).includes(district)
+                            ) {
+                              setDistrict("");
+                            }
+                          }}
+                          className="rounded-lg border border-zinc-200 bg-zinc-100 px-2 py-1.5 text-[10px] font-semibold text-zinc-600 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 whitespace-nowrap"
+                        >
+                          14 Khans List
+                        </button>
+                      </div>
+                    ) : (
+                      <select
+                        value={
+                          district &&
+                          (PHNOM_PENH_DISTRICTS as readonly string[]).includes(
+                            district,
+                          )
+                            ? district
+                            : district
+                              ? "__custom__"
+                              : ""
+                        }
+                        onChange={(e) => {
+                          if (e.target.value === "__custom__") {
+                            setIsCustomDistrict(true);
+                          } else {
+                            setDistrict(e.target.value);
+                          }
+                        }}
+                        className="w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-900 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+                      >
+                        <option value="">
+                          Select District Jurisdiction (Phnom Penh)...
+                        </option>
+                        {PHNOM_PENH_DISTRICTS.map((d) => (
+                          <option key={d} value={d}>
+                            {d}
+                          </option>
+                        ))}
+                        {district &&
+                          !(PHNOM_PENH_DISTRICTS as readonly string[]).includes(
+                            district,
+                          ) && (
+                            <option value="__custom__">
+                              {district} (Custom / Other)
+                            </option>
+                          )}
+                        <option value="__custom__">
+                          + Other / Custom District...
+                        </option>
+                      </select>
+                    )}
+                    <p className="mt-1 text-[9px] text-zinc-500 dark:text-zinc-400">
+                      Required for Sub-Admin district routing, alert filtering,
+                      and telemetry counts.
+                    </p>
+                  </div>
+
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {/* Zone / Campus / District */}
+                    {/* Zone / Campus / Area */}
                     <div>
                       <div className="flex items-center justify-between">
                         <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
-                          Zone / Campus / District
+                          Zone / Campus / Area
                         </label>
                         {pinnedDetails?.district &&
-                          zone !== pinnedDetails.district && (
+                          zone !== pinnedDetails.district &&
+                          !isOutOfJurisdiction && (
                             <button
                               type="button"
-                              onClick={() => setZone(pinnedDetails.district!)}
+                              onClick={() => {
+                                setZone(pinnedDetails.district!);
+                                const m = matchKnownDistrict(
+                                  pinnedDetails.district,
+                                );
+                                if (m && !isSubAdmin && !district)
+                                  setDistrict(m);
+                              }}
                               className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 transition-colors"
                               title="Click to fill zone with pinned district"
                             >
@@ -766,9 +1043,15 @@ function RegisterBinModalContent({
                       </div>
                       <input
                         type="text"
-                        placeholder="e.g. Toul Kork, Daun Penh Campus"
+                        placeholder="e.g. North Campus, Sector 1"
                         value={zone}
-                        onChange={(e) => setZone(e.target.value)}
+                        onChange={(e) => {
+                          setZone(e.target.value);
+                          if (!district && !isSubAdmin) {
+                            const m = matchKnownDistrict(e.target.value);
+                            if (m) setDistrict(m);
+                          }
+                        }}
                         className="mt-0.5 w-full rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:placeholder:text-zinc-500"
                       />
                     </div>
@@ -811,7 +1094,8 @@ function RegisterBinModalContent({
                           pinnedDetails?.street) &&
                           landmark !==
                             (pinnedDetails.landmarkName ||
-                              pinnedDetails.street) && (
+                              pinnedDetails.street) &&
+                          !isOutOfJurisdiction && (
                             <button
                               type="button"
                               onClick={() =>
@@ -906,6 +1190,7 @@ function RegisterBinModalContent({
                   <LocationPickerMap
                     latitude={createFormData.latitude}
                     longitude={createFormData.longitude}
+                    restrictedDistrict={isSubAdmin ? userDistrict : undefined}
                     onChange={(details) => {
                       setPinnedDetails(details);
                       setCreateFormData((prev) => ({
@@ -913,9 +1198,30 @@ function RegisterBinModalContent({
                         latitude: details.latitude,
                         longitude: details.longitude,
                       }));
-                      // Auto-fill Zone if currently empty
-                      if (!zone.trim() && (details.district || details.city)) {
-                        setZone(details.district || details.city || "");
+                      const outOfRange = Boolean(
+                        isSubAdmin &&
+                        userDistrict &&
+                        (details.district || details.fullAddress) &&
+                        !isMatchingDistrict(
+                          userDistrict,
+                          details.district,
+                          details.fullAddress,
+                        ),
+                      );
+                      if (outOfRange) {
+                        return;
+                      }
+                      // Auto-fill Zone & District if currently empty
+                      if (details.district) {
+                        if (!zone.trim()) {
+                          setZone(details.district);
+                        }
+                        const matched = matchKnownDistrict(details.district);
+                        if (matched && !isSubAdmin && !district) {
+                          setDistrict(matched);
+                        }
+                      } else if (!zone.trim() && details.city) {
+                        setZone(details.city);
                       }
                       // Auto-fill Landmark if currently empty
                       if (
@@ -944,7 +1250,7 @@ function RegisterBinModalContent({
                     <div>
                       <div className="flex items-center justify-between">
                         <label className="text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
-                          Latitude
+                          Latitude (GPS)
                         </label>
                         <span className="text-[9px] text-zinc-400 font-mono">
                           DD
@@ -953,7 +1259,7 @@ function RegisterBinModalContent({
                       <input
                         type="number"
                         step="any"
-                        placeholder="11.556400"
+                        placeholder="11.5564"
                         value={
                           createFormData.latitude !== undefined &&
                           createFormData.latitude !== null
@@ -977,7 +1283,7 @@ function RegisterBinModalContent({
                     <div>
                       <div className="flex items-center justify-between">
                         <label className="text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
-                          Longitude
+                          Longitude (GPS)
                         </label>
                         <span className="text-[9px] text-zinc-400 font-mono">
                           DD
@@ -986,7 +1292,7 @@ function RegisterBinModalContent({
                       <input
                         type="number"
                         step="any"
-                        placeholder="104.928200"
+                        placeholder="104.9282"
                         value={
                           createFormData.longitude !== undefined &&
                           createFormData.longitude !== null
@@ -1124,8 +1430,17 @@ function RegisterBinModalContent({
             </button>
             <button
               type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={submitting || isOutOfJurisdiction}
+              title={
+                isOutOfJurisdiction
+                  ? `Cannot submit: Pinned location is outside your assigned district jurisdiction (${userDistrict})`
+                  : undefined
+              }
+              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition-all ${
+                isOutOfJurisdiction
+                  ? "bg-rose-600/80 cursor-not-allowed opacity-80"
+                  : "bg-blue-600 hover:bg-blue-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+              }`}
             >
               {submitting ? (
                 <>
@@ -1142,9 +1457,11 @@ function RegisterBinModalContent({
                 <>
                   {binCount > 1 && <Boxes className="h-3.5 w-3.5" />}
                   <span>
-                    {binCount > 1
-                      ? `Register ${binCount} Bins`
-                      : "Register Bin"}
+                    {isOutOfJurisdiction
+                      ? "Out of Jurisdiction"
+                      : binCount > 1
+                        ? `Register ${binCount} Bins`
+                        : "Register Bin"}
                   </span>
                 </>
               )}

@@ -20,6 +20,7 @@ import {
   ChevronRight,
   Search,
   Building2,
+  Shield,
 } from "lucide-react";
 import { GatewayRecord } from "@/services/gateway.service";
 import { BinStatusEnum } from "@/services/bin.service";
@@ -780,6 +781,18 @@ export default function GatewayDetailsDrawer({
                 </div>
 
                 <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4 space-y-3 dark:border-zinc-800/80 dark:bg-zinc-900/40">
+                  {gateway.district && (
+                    <div className="flex items-center justify-between gap-2 border-b border-zinc-200/70 pb-2.5 dark:border-zinc-800/70">
+                      <span className="text-zinc-500 dark:text-zinc-400 font-medium flex items-center gap-1">
+                        <Shield className="h-3 w-3 text-blue-500" />
+                        District Jurisdiction
+                      </span>
+                      <span className="font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200/60 dark:border-blue-800/50 px-2.5 py-0.5 rounded-full text-xs shadow-2xs">
+                        {gateway.district}
+                      </span>
+                    </div>
+                  )}
+
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-zinc-500 dark:text-zinc-400 font-medium">
                       Zone / Site Name

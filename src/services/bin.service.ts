@@ -65,7 +65,7 @@ export interface CreateBinPayload {
   deviceEui: string;
   name: string;
   locationName?: string;
-  district?: string;
+  district?: string | null;
   latitude?: number;
   longitude?: number;
   binDepthCm?: number;
@@ -83,7 +83,7 @@ export interface BatchCreateBinPayload {
   ownerId: string;
   items: BatchCreateBinItem[];
   locationName?: string;
-  district?: string;
+  district?: string | null;
   latitude?: number;
   longitude?: number;
   binDepthCm?: number;
@@ -101,7 +101,7 @@ export interface UpdateBinPayload {
   deviceEui?: string;
   name?: string;
   locationName?: string;
-  district?: string;
+  district?: string | null;
   latitude?: number;
   longitude?: number;
   binDepthCm?: number;
@@ -215,6 +215,7 @@ export async function createBinsBatchApi(
         ownerId: payload.ownerId,
         name: item.name.trim(),
         deviceEui: item.deviceEui.trim().toUpperCase(),
+        district: payload.district,
         locationName: payload.locationName?.trim() || undefined,
         latitude: payload.latitude,
         longitude: payload.longitude,

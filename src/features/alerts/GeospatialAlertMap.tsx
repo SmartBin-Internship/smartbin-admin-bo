@@ -4,17 +4,10 @@ import React, { useState, useEffect, useRef } from "react";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { AlertItem, AlertSeverity } from "@/services/alert.service";
+import { initLeaflet } from "@/utils/leaflet.utils";
 
-if (typeof window !== "undefined") {
-  L.Icon.Default.mergeOptions({
-    iconRetinaUrl:
-      "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
-    iconUrl:
-      "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
-    shadowUrl:
-      "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
-  });
-}
+// Initialize Leaflet defaults and DOM safety guards
+initLeaflet();
 
 interface GeospatialAlertMapProps {
   alerts: AlertItem[];

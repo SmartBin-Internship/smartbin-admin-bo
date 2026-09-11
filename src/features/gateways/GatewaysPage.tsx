@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   fetchGatewayStatsApi,
   fetchGatewaysApi,
@@ -17,7 +17,12 @@ import {
   UpdateGatewayPayload,
 } from "@/services/gateway.service";
 import { fetchBinsApi, SmartBinRecord } from "@/services/bin.service";
-import { getStoredUser, isAdminRole } from "@/services/auth.service";
+import {
+  getStoredUser,
+  isSubAdminRole,
+  canManageGateways,
+} from "@/services/auth.service";
+import { isMatchingDistrict } from "@/utils/district.utils";
 
 import GatewaySummaryKpis from "./GatewaySummaryKpis";
 import GatewayFilterBar, { ViewMode } from "./GatewayFilterBar";
@@ -32,9 +37,35 @@ import {
 import { CheckCircle2, AlertTriangle, X } from "lucide-react";
 
 export default function GatewaysPage() {
-  // Current user role
+  // Current user role & jurisdiction
   const [currentUser] = useState(() => getStoredUser());
-  const canManage = isAdminRole(currentUser?.role);
+  const isSubAdmin = isSubAdminRole(currentUser?.role);
+  const userDistrict = isSubAdmin ? currentUser?.district?.trim() || "" : "";
+  const isNoDistrictSubAdmin = isSubAdmin && !userDistrict;
+  const canManage =
+    canManageGateways(currentUser?.role) && !isNoDistrictSubAdmin;
+
+  // Granular check: Super Admins can manage any gateway; Sub-Admins require valid district matching
+  const checkCanManageGateway = useCallback(
+    (gateway?: GatewayRecord | null): boolean => {
+      if (!canManage) return false;
+      if (isSubAdmin) {
+        if (!userDistrict) return false;
+        if (
+          gateway &&
+          !isMatchingDistrict(
+            userDistrict,
+            gateway.district,
+            gateway.locationName,
+          )
+        ) {
+          return false;
+        }
+      }
+      return true;
+    },
+    [canManage, isSubAdmin, userDistrict],
+  );
 
   // Data states
   const [gateways, setGateways] = useState<GatewayRecord[]>([]);
@@ -47,7 +78,7 @@ export default function GatewaysPage() {
   const [allBins, setAllBins] = useState<SmartBinRecord[]>([]);
 
   // UI / Loading states
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!isNoDistrictSubAdmin);
   const [refreshing, setRefreshing] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
@@ -59,7 +90,24 @@ export default function GatewaysPage() {
   const [statusFilter, setStatusFilter] = useState<
     "all" | "online" | "offline"
   >("all");
+  const [districtFilter, setDistrictFilter] = useState<string>("all");
   const [viewMode, setViewMode] = useState<ViewMode>("table");
+
+  // Client-side fallback filter for Sub-Admin district (shows nothing if no district)
+  const displayedGateways = useMemo(() => {
+    if (isNoDistrictSubAdmin) return [];
+    if (!isSubAdmin) return gateways;
+    return gateways.filter((gw) =>
+      isMatchingDistrict(userDistrict, gw.district, gw.locationName),
+    );
+  }, [gateways, isSubAdmin, userDistrict, isNoDistrictSubAdmin]);
+
+  const displayedStats = useMemo(() => {
+    if (isNoDistrictSubAdmin) {
+      return { total: 0, online: 0, offline: 0, totalConnectedBins: 0 };
+    }
+    return stats;
+  }, [isNoDistrictSubAdmin, stats]);
 
   // Selection & Drawer states
   const [selectedGateway, setSelectedGateway] = useState<GatewayRecord | null>(
@@ -97,6 +145,10 @@ export default function GatewaysPage() {
   useEffect(() => {
     let cancelled = false;
 
+    if (isNoDistrictSubAdmin) {
+      return;
+    }
+
     const isOnlineParam =
       statusFilter === "online"
         ? true
@@ -104,11 +156,18 @@ export default function GatewaysPage() {
           ? false
           : undefined;
 
+    const activeDistrict = isSubAdmin
+      ? userDistrict
+      : districtFilter !== "all"
+        ? districtFilter
+        : undefined;
+
     Promise.allSettled([
-      fetchGatewayStatsApi(),
+      fetchGatewayStatsApi(activeDistrict),
       fetchGatewaysApi({
         search: searchTerm,
         isOnline: isOnlineParam,
+        district: activeDistrict,
       }),
     ])
       .then(([statsResult, gatewaysResult]) => {
@@ -173,13 +232,28 @@ export default function GatewaysPage() {
     return () => {
       cancelled = true;
     };
-  }, [searchTerm, statusFilter]);
+  }, [
+    searchTerm,
+    statusFilter,
+    districtFilter,
+    isSubAdmin,
+    userDistrict,
+    isNoDistrictSubAdmin,
+  ]);
 
   // Explicit refresh / reload triggered by user actions
   const loadData = useCallback(
     async (isManualRefresh = false) => {
       if (isManualRefresh) setRefreshing(true);
       else setLoading(true);
+
+      if (isNoDistrictSubAdmin) {
+        setGateways([]);
+        setStats({ total: 0, online: 0, offline: 0, totalConnectedBins: 0 });
+        setLoading(false);
+        setRefreshing(false);
+        return;
+      }
 
       try {
         const isOnlineParam =
@@ -189,11 +263,18 @@ export default function GatewaysPage() {
               ? false
               : undefined;
 
+        const activeDistrict = isSubAdmin
+          ? userDistrict
+          : districtFilter !== "all"
+            ? districtFilter
+            : undefined;
+
         const [statsResult, gatewaysResult] = await Promise.allSettled([
-          fetchGatewayStatsApi(),
+          fetchGatewayStatsApi(activeDistrict),
           fetchGatewaysApi({
             search: searchTerm,
             isOnline: isOnlineParam,
+            district: activeDistrict,
           }),
         ]);
 
@@ -242,11 +323,20 @@ export default function GatewaysPage() {
         setRefreshing(false);
       }
     },
-    [searchTerm, statusFilter],
+    [
+      searchTerm,
+      statusFilter,
+      districtFilter,
+      isSubAdmin,
+      userDistrict,
+      isNoDistrictSubAdmin,
+    ],
   );
 
   // Periodic background live polling (every 20 seconds) for dynamic gateway online/offline updates
   useEffect(() => {
+    if (isNoDistrictSubAdmin) return;
+
     const interval = setInterval(() => {
       const isOnlineParam =
         statusFilter === "online"
@@ -255,11 +345,18 @@ export default function GatewaysPage() {
             ? false
             : undefined;
 
+      const activeDistrict = isSubAdmin
+        ? userDistrict
+        : districtFilter !== "all"
+          ? districtFilter
+          : undefined;
+
       Promise.allSettled([
-        fetchGatewayStatsApi(),
+        fetchGatewayStatsApi(activeDistrict),
         fetchGatewaysApi({
           search: searchTerm,
           isOnline: isOnlineParam,
+          district: activeDistrict,
         }),
       ])
         .then(([statsResult, gatewaysResult]) => {
@@ -294,13 +391,22 @@ export default function GatewaysPage() {
     }, 20000);
 
     return () => clearInterval(interval);
-  }, [searchTerm, statusFilter]);
+  }, [
+    searchTerm,
+    statusFilter,
+    districtFilter,
+    isSubAdmin,
+    userDistrict,
+    isNoDistrictSubAdmin,
+  ]);
 
   // Load all bins when assign modal is opened
   const handleOpenAssignModal = async (gateway: GatewayRecord) => {
-    if (!canManage) {
+    if (!canManage || !checkCanManageGateway(gateway)) {
       showToast(
-        "Forbidden: Sub-Admins cannot modify gateway infrastructure.",
+        isNoDistrictSubAdmin
+          ? "Forbidden: Sub-Administrators without an assigned district cannot assign bins."
+          : "Forbidden: You do not have permission to modify gateway infrastructure.",
         "error",
       );
       return;
@@ -311,8 +417,18 @@ export default function GatewaysPage() {
       // Ensure we have latest full gateway with bins
       const fullGateway = await fetchGatewayByIdApi(gateway.id);
       setActiveGateway(fullGateway);
-      const binsData = await fetchBinsApi();
-      setAllBins(binsData);
+      const binsData = await fetchBinsApi(
+        isSubAdmin && userDistrict ? { district: userDistrict } : undefined,
+      );
+      const scopedBins =
+        isSubAdmin && userDistrict
+          ? binsData.filter((b) =>
+              isMatchingDistrict(userDistrict, b.district, b.locationName),
+            )
+          : isNoDistrictSubAdmin
+            ? []
+            : binsData;
+      setAllBins(scopedBins);
       setIsAssignModalOpen(true);
     } catch (err: unknown) {
       const msg =
@@ -337,9 +453,11 @@ export default function GatewaysPage() {
 
   // Open Edit Modal
   const handleOpenEditModal = (gateway: GatewayRecord) => {
-    if (!canManage) {
+    if (!canManage || !checkCanManageGateway(gateway)) {
       showToast(
-        "Forbidden: Sub-Admins cannot modify gateway infrastructure.",
+        isNoDistrictSubAdmin
+          ? "Forbidden: Sub-Administrators without an assigned district cannot edit gateways."
+          : "Forbidden: You do not have permission to modify gateway infrastructure.",
         "error",
       );
       return;
@@ -351,9 +469,11 @@ export default function GatewaysPage() {
 
   // Open Delete Modal
   const handleOpenDeleteModal = (gateway: GatewayRecord) => {
-    if (!canManage) {
+    if (!canManage || !checkCanManageGateway(gateway)) {
       showToast(
-        "Forbidden: Sub-Admins cannot modify gateway infrastructure.",
+        isNoDistrictSubAdmin
+          ? "Forbidden: Sub-Administrators without an assigned district cannot delete gateways."
+          : "Forbidden: You do not have permission to delete gateways.",
         "error",
       );
       return;
@@ -367,7 +487,12 @@ export default function GatewaysPage() {
     payload: CreateGatewayPayload | UpdateGatewayPayload,
   ) => {
     if (!canManage) {
-      showToast("Forbidden: Sub-Admins cannot create gateways.", "error");
+      showToast(
+        isNoDistrictSubAdmin
+          ? "Forbidden: Sub-Administrators without an assigned district cannot register gateways."
+          : "Forbidden: You do not have permission to register gateways.",
+        "error",
+      );
       return;
     }
     setSubmitting(true);
@@ -392,8 +517,13 @@ export default function GatewaysPage() {
   const handleUpdateGateway = async (
     payload: CreateGatewayPayload | UpdateGatewayPayload,
   ) => {
-    if (!canManage) {
-      showToast("Forbidden: Sub-Admins cannot edit gateways.", "error");
+    if (!canManage || !checkCanManageGateway(activeGateway)) {
+      showToast(
+        isNoDistrictSubAdmin
+          ? "Forbidden: Sub-Administrators without an assigned district cannot edit gateways."
+          : "Forbidden: You do not have permission to edit gateways.",
+        "error",
+      );
       return;
     }
     if (!activeGateway) return;
@@ -418,8 +548,13 @@ export default function GatewaysPage() {
 
   // Toggle Status
   const handleToggleStatus = async (gateway: GatewayRecord) => {
-    if (!canManage) {
-      showToast("Forbidden: Sub-Admins cannot modify gateway status.", "error");
+    if (!canManage || !checkCanManageGateway(gateway)) {
+      showToast(
+        isNoDistrictSubAdmin
+          ? "Forbidden: Sub-Administrators without an assigned district cannot modify gateway status."
+          : "Forbidden: You do not have permission to modify gateway status.",
+        "error",
+      );
       return;
     }
     try {
@@ -438,13 +573,47 @@ export default function GatewaysPage() {
 
   // Assign Bins Submit
   const handleAssignBins = async (gatewayId: string, binIds: string[]) => {
-    if (!canManage) {
+    const targetGateway =
+      activeGateway?.id === gatewayId
+        ? activeGateway
+        : gateways.find((g) => g.id === gatewayId);
+
+    if (!canManage || !checkCanManageGateway(targetGateway)) {
       showToast(
-        "Forbidden: Sub-Admins cannot assign bins to gateways.",
+        isNoDistrictSubAdmin
+          ? "Forbidden: Sub-Administrators without an assigned district cannot assign bins."
+          : "Forbidden: You do not have permission to assign bins to this gateway.",
         "error",
       );
       return;
     }
+
+    if (isSubAdmin) {
+      if (!userDistrict) {
+        showToast(
+          "Forbidden: Sub-Administrators without an assigned district cannot assign bins.",
+          "error",
+        );
+        return;
+      }
+
+      // Re-validate every selected bin ID right before the API call
+      const invalidBin = binIds
+        .map((id) => allBins.find((b) => b.id === id))
+        .find(
+          (bin) =>
+            !bin ||
+            !isMatchingDistrict(userDistrict, bin.district, bin.locationName),
+        );
+
+      if (invalidBin !== undefined) {
+        const errorMsg = `Forbidden: Cannot assign smart bins outside your assigned district jurisdiction (${userDistrict}).`;
+        setModalError(errorMsg);
+        showToast(errorMsg, "error");
+        return;
+      }
+    }
+
     setSubmitting(true);
     setModalError(null);
     try {
@@ -486,9 +655,16 @@ export default function GatewaysPage() {
 
   // Unassign Single Bin
   const handleUnassignBin = async (gatewayId: string, binId: string) => {
-    if (!canManage) {
+    const targetGateway =
+      selectedGateway?.id === gatewayId
+        ? selectedGateway
+        : gateways.find((g) => g.id === gatewayId);
+
+    if (!canManage || !checkCanManageGateway(targetGateway)) {
       showToast(
-        "Forbidden: Sub-Admins cannot unassign bins from gateways.",
+        isNoDistrictSubAdmin
+          ? "Forbidden: Sub-Administrators without an assigned district cannot unassign bins."
+          : "Forbidden: You do not have permission to modify this gateway.",
         "error",
       );
       return;
@@ -505,8 +681,18 @@ export default function GatewaysPage() {
 
   // Delete Gateway Confirm
   const handleDeleteGateway = async (gatewayId: string) => {
-    if (!canManage) {
-      showToast("Forbidden: Sub-Admins cannot delete gateways.", "error");
+    const targetGateway =
+      activeGateway?.id === gatewayId
+        ? activeGateway
+        : gateways.find((g) => g.id === gatewayId);
+
+    if (!canManage || !checkCanManageGateway(targetGateway)) {
+      showToast(
+        isNoDistrictSubAdmin
+          ? "Forbidden: Sub-Administrators without an assigned district cannot delete gateways."
+          : "Forbidden: You do not have permission to delete gateways.",
+        "error",
+      );
       return;
     }
     setSubmitting(true);
@@ -570,9 +756,28 @@ export default function GatewaysPage() {
             </p>
           </div>
 
+          {/* Sub-Admin Missing District Warning Banner */}
+          {isNoDistrictSubAdmin && (
+            <div
+              role="alert"
+              className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200 flex items-start gap-3 shadow-xs"
+            >
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-bold">No District Jurisdiction Assigned</p>
+                <p className="text-amber-800/90 dark:text-amber-300/90">
+                  Your Sub-Administrator account does not have a designated
+                  municipal district assigned. You cannot view, register, edit,
+                  delete, or link any network gateways. Please contact a Super
+                  Administrator to assign your jurisdiction.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* KPI Summary Cards */}
           <GatewaySummaryKpis
-            stats={stats}
+            stats={displayedStats}
             selectedStatusFilter={statusFilter}
             onSelectStatusFilter={setStatusFilter}
           />
@@ -583,6 +788,10 @@ export default function GatewaysPage() {
             onSearchChange={setSearchTerm}
             statusFilter={statusFilter}
             onStatusFilterChange={setStatusFilter}
+            districtFilter={districtFilter}
+            onDistrictFilterChange={setDistrictFilter}
+            isSubAdmin={isSubAdmin}
+            userDistrict={userDistrict}
             viewMode={viewMode}
             onViewModeChange={setViewMode}
             onRefresh={() => loadData(true)}
@@ -599,7 +808,7 @@ export default function GatewaysPage() {
           <div className="transition-all duration-200">
             {viewMode === "table" ? (
               <GatewayDataTable
-                gateways={gateways}
+                gateways={displayedGateways}
                 loading={loading}
                 selectedGatewayId={selectedGateway?.id}
                 onSelectGateway={handleSelectGateway}
@@ -607,11 +816,11 @@ export default function GatewaysPage() {
                 onManageBins={handleOpenAssignModal}
                 onToggleStatus={handleToggleStatus}
                 onDeleteGateway={handleOpenDeleteModal}
-                canManage={canManage}
+                canManage={checkCanManageGateway}
               />
             ) : (
               <GatewayCardsView
-                gateways={gateways}
+                gateways={displayedGateways}
                 loading={loading}
                 selectedGatewayId={selectedGateway?.id}
                 onSelectGateway={handleSelectGateway}
@@ -619,7 +828,7 @@ export default function GatewaysPage() {
                 onManageBins={handleOpenAssignModal}
                 onToggleStatus={handleToggleStatus}
                 onDeleteGateway={handleOpenDeleteModal}
-                canManage={canManage}
+                canManage={checkCanManageGateway}
               />
             )}
           </div>
@@ -635,7 +844,7 @@ export default function GatewaysPage() {
             onToggleStatus={handleToggleStatus}
             onDelete={handleOpenDeleteModal}
             onUnassignBin={handleUnassignBin}
-            canManage={canManage}
+            canManage={checkCanManageGateway}
           />
         )}
       </div>
@@ -649,6 +858,7 @@ export default function GatewaysPage() {
         }}
         onSubmit={isEditModalOpen ? handleUpdateGateway : handleCreateGateway}
         initialData={isEditModalOpen ? activeGateway : null}
+        defaultDistrict={userDistrict}
         submitting={submitting}
         error={modalError}
       />

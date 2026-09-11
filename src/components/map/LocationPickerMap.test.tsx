@@ -105,4 +105,114 @@ describe("LocationPickerMap Smoke Tests", () => {
     expect(forms.length).toBe(1);
     expect(forms[0]).toHaveAttribute("data-testid", "parent-form");
   });
+
+  it("disables fill button and renders red warning when location is outside restrictedDistrict", async () => {
+    const handleChange = vi.fn();
+    const handleApply = vi.fn();
+
+    // Mock reverse geocode fetch to return Daun Penh
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        display_name: "Preah Sisowath Quay, Daun Penh, Phnom Penh",
+        address: {
+          city_district: "Daun Penh",
+          road: "Preah Sisowath Quay",
+          city: "Phnom Penh",
+        },
+      }),
+    });
+
+    try {
+      render(
+        <LocationPickerMap
+          latitude={11.5564}
+          longitude={104.9282}
+          onChange={handleChange}
+          onApplyAddress={handleApply}
+          restrictedDistrict="Toul Kork"
+        />,
+      );
+
+      // Wait for geocode result
+      expect(
+        await screen.findByText(
+          /Outside District Jurisdiction \(Toul Kork\):/i,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /Pinned location is outside your assigned district \(Toul Kork\)\. Address cannot be filled\./i,
+        ),
+      ).toBeInTheDocument();
+
+      const fillBtns = screen.getAllByRole("button", {
+        name: /Can't Fill Address/i,
+      });
+      expect(fillBtns.length).toBeGreaterThanOrEqual(1);
+      fillBtns.forEach((btn) => {
+        expect(btn).toBeDisabled();
+      });
+
+      // Clicking disabled button should not trigger onApplyAddress
+      fireEvent.click(fillBtns[0]);
+      expect(handleApply).not.toHaveBeenCalled();
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
+  it("enables fill button when location matches restrictedDistrict", async () => {
+    const handleChange = vi.fn();
+    const handleApply = vi.fn();
+
+    const originalFetch = global.fetch;
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        display_name: "Street 289, Toul Kork, Phnom Penh",
+        address: {
+          city_district: "Toul Kork",
+          road: "Street 289",
+          city: "Phnom Penh",
+        },
+      }),
+    });
+
+    try {
+      render(
+        <LocationPickerMap
+          latitude={11.5768}
+          longitude={104.8966}
+          onChange={handleChange}
+          onApplyAddress={handleApply}
+          restrictedDistrict="Toul Kork"
+        />,
+      );
+
+      expect(
+        await screen.findByText(/Detected Pin Address:/i),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Outside District Jurisdiction/i),
+      ).not.toBeInTheDocument();
+
+      const fillBtn = await screen.findByRole("button", {
+        name: /Fill Address/i,
+      });
+      expect(fillBtn).toBeInTheDocument();
+      expect(fillBtn).not.toBeDisabled();
+
+      fireEvent.click(fillBtn);
+      expect(handleApply).toHaveBeenCalledWith(
+        expect.objectContaining({
+          district: "Toul Kork",
+          street: "Street 289",
+        }),
+      );
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

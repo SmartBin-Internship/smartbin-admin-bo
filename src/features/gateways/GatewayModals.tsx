@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 import {
   X,
   Radio,
@@ -9,6 +10,12 @@ import {
   Boxes,
   Search,
   Check,
+  MapPin,
+  Sparkles,
+  Shield,
+  Lock,
+  Edit3,
+  Loader2,
 } from "lucide-react";
 import {
   GatewayRecord,
@@ -16,6 +23,26 @@ import {
   UpdateGatewayPayload,
 } from "@/services/gateway.service";
 import { SmartBinRecord } from "@/services/bin.service";
+import type { PinnedLocationDetails } from "@/components/map/LocationPickerMap";
+import {
+  PHNOM_PENH_DISTRICTS,
+  isMatchingDistrict,
+  matchKnownDistrict,
+} from "@/utils/district.utils";
+import { getStoredUser, isSubAdminRole } from "@/services/auth.service";
+
+const LocationPickerMap = dynamic(
+  () => import("@/components/map/LocationPickerMap"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[200px] w-full items-center justify-center rounded-xl border border-zinc-200 bg-zinc-100 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
+        <Loader2 className="h-4 w-4 animate-spin text-blue-500 mr-2" />
+        Loading interactive map...
+      </div>
+    ),
+  },
+);
 
 /* -------------------------------------------------------------------------- */
 /*                        1. REGISTER / EDIT SIDE SHEET                      */
@@ -51,14 +78,96 @@ function GatewayFormModalContent({
   submitting,
   error,
 }: GatewayFormModalProps) {
+  const isEdit = Boolean(initialData);
+
+  // Current user & district jurisdiction
+  const currentUser = getStoredUser();
+  const isSubAdmin = isSubAdminRole(currentUser?.role);
+  const userDistrict = isSubAdmin ? currentUser?.district?.trim() || "" : "";
+
+  // Parse structured location on initialization
+  const initialParsed = useMemo(() => {
+    const rawLoc = initialData?.locationName || "";
+    if (rawLoc.includes("•")) {
+      const parts = rawLoc.split("•").map((p) => p.trim());
+      const pZone = parts[0] || "";
+      let pBuilding = "";
+      let pFloor = "";
+      let pLandmark = "";
+
+      if (parts.length > 1) {
+        const middle = parts[1];
+        if (middle.includes("-")) {
+          const mParts = middle.split("-").map((p) => p.trim());
+          pBuilding = mParts[0] || "";
+          pFloor = mParts[1] || "";
+        } else {
+          pBuilding = middle;
+        }
+      }
+
+      if (parts.length > 2) {
+        pLandmark = parts[2].replace(/^\(/, "").replace(/\)$/, "").trim();
+      }
+
+      return {
+        zone: pZone,
+        building: pBuilding,
+        floor: pFloor,
+        landmark: pLandmark,
+        isManual: false,
+      };
+    } else if (rawLoc) {
+      return {
+        zone: "",
+        building: rawLoc,
+        floor: "",
+        landmark: "",
+        isManual: false,
+      };
+    }
+    return {
+      zone: "",
+      building: "",
+      floor: "",
+      landmark: "",
+      isManual: false,
+    };
+  }, [initialData?.locationName]);
+
   const [name, setName] = useState(initialData?.name || "");
   const [eui, setEui] = useState(initialData?.eui || "");
-  const [locationName, setLocationName] = useState(
+  const [description, setDescription] = useState(
+    initialData?.description || "",
+  );
+
+  const initialDistrictVal = isSubAdmin
+    ? userDistrict
+    : initialData?.district ||
+      matchKnownDistrict(initialData?.locationName) ||
+      defaultDistrict ||
+      "";
+
+  const [district, setDistrict] = useState<string>(initialDistrictVal);
+  const [isCustomDistrict, setIsCustomDistrict] = useState<boolean>(
+    Boolean(
+      initialDistrictVal &&
+      !(PHNOM_PENH_DISTRICTS as readonly string[]).includes(initialDistrictVal),
+    ),
+  );
+
+  // Structured placement states
+  const [zone, setZone] = useState(initialParsed.zone);
+  const [building, setBuilding] = useState(initialParsed.building);
+  const [floor, setFloor] = useState(initialParsed.floor);
+  const [landmark, setLandmark] = useState(initialParsed.landmark);
+  const [isManualLocation, setIsManualLocation] = useState(
+    initialParsed.isManual,
+  );
+  const [customLocation, setCustomLocation] = useState(
     initialData?.locationName || "",
   );
-  const [district, setDistrict] = useState(
-    initialData?.district || defaultDistrict || "",
-  );
+
   const [latitude, setLatitude] = useState<string>(
     initialData?.latitude !== null && initialData?.latitude !== undefined
       ? String(initialData.latitude)
@@ -69,12 +178,60 @@ function GatewayFormModalContent({
       ? String(initialData.longitude)
       : "",
   );
-  const [description, setDescription] = useState(
-    initialData?.description || "",
-  );
+
+  const [pinnedDetails, setPinnedDetails] =
+    useState<PinnedLocationDetails | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
   const [isClosing, setIsClosing] = useState(false);
 
-  const isEdit = Boolean(initialData);
+  // Detect whether pinned location is outside Sub-Admin's assigned district or user lacks assigned district
+  const isOutOfJurisdiction = useMemo(() => {
+    if (!isSubAdmin) return false;
+    if (!userDistrict) return true; // Sub-Admin without assigned district has no valid jurisdiction
+    if (!pinnedDetails) return false;
+    if (!pinnedDetails.district && !pinnedDetails.fullAddress) return false;
+    return !isMatchingDistrict(
+      userDistrict,
+      pinnedDetails.district,
+      pinnedDetails.fullAddress,
+    );
+  }, [isSubAdmin, userDistrict, pinnedDetails]);
+
+  // Derived location string from structured fields
+  const composedLocation = useMemo(() => {
+    const parts: string[] = [];
+    if (zone.trim()) parts.push(zone.trim());
+
+    const bldParts: string[] = [];
+    if (building.trim()) bldParts.push(building.trim());
+    if (floor.trim()) bldParts.push(floor.trim());
+    if (bldParts.length > 0) parts.push(bldParts.join(" - "));
+
+    if (landmark.trim()) parts.push(`(${landmark.trim()})`);
+
+    return parts.join(" • ");
+  }, [zone, building, floor, landmark]);
+
+  const locationName = isManualLocation ? customLocation : composedLocation;
+
+  // Apply reverse-geocoded location data to inputs
+  const handleApplyPinnedAddress = (details: PinnedLocationDetails) => {
+    if (isOutOfJurisdiction) return;
+    if (details.district) {
+      setZone(details.district);
+      const matched = matchKnownDistrict(details.district);
+      if (matched && !isSubAdmin) {
+        setDistrict(matched);
+      }
+    } else if (details.city) {
+      setZone(details.city);
+    }
+    if (details.landmarkName) {
+      setLandmark(details.landmarkName);
+    } else if (details.street) {
+      setLandmark(details.street);
+    }
+  };
 
   const handleClose = useCallback(() => {
     setIsClosing(true);
@@ -98,25 +255,54 @@ function GatewayFormModalContent({
     e.preventDefault();
     if (!name.trim() || !eui.trim()) return;
 
+    if (isSubAdmin && !userDistrict) {
+      setLocalError(
+        "Sub-Administrator does not have an assigned district jurisdiction",
+      );
+      return;
+    }
+
+    if (isSubAdmin && isOutOfJurisdiction) {
+      setLocalError(
+        `Cannot ${isEdit ? "update" : "register"} gateway: Pinned location is outside your assigned district jurisdiction (${userDistrict}).`,
+      );
+      return;
+    }
+    setLocalError(null);
+
+    const finalDistrict = isSubAdmin
+      ? userDistrict
+      : district.trim()
+        ? district.trim()
+        : null;
+
+    const finalLocation = locationName.trim() ? locationName.trim() : null;
+
+    const parsedLat =
+      latitude.trim() !== "" ? parseFloat(latitude.trim()) : null;
+    const finalLat = parsedLat !== null && !isNaN(parsedLat) ? parsedLat : null;
+
+    const parsedLng =
+      longitude.trim() !== "" ? parseFloat(longitude.trim()) : null;
+    const finalLng = parsedLng !== null && !isNaN(parsedLng) ? parsedLng : null;
+
     const payload: CreateGatewayPayload | UpdateGatewayPayload = isEdit
       ? {
           name: name.trim(),
-          eui: eui.trim(),
-          locationName: locationName.trim() ? locationName.trim() : null,
-          district: district.trim() ? district.trim() : null,
-          latitude: latitude.trim() ? parseFloat(latitude.trim()) : null,
-          longitude: longitude.trim() ? parseFloat(longitude.trim()) : null,
+          eui: eui.trim().toUpperCase(),
+          locationName: finalLocation,
+          district: finalDistrict,
+          latitude: finalLat,
+          longitude: finalLng,
           description: description.trim() ? description.trim() : null,
         }
       : {
           name: name.trim(),
-          eui: eui.trim(),
-          locationName: locationName.trim() || undefined,
-          district: district.trim() || undefined,
-          latitude: latitude.trim() ? parseFloat(latitude.trim()) : undefined,
-          longitude: longitude.trim()
-            ? parseFloat(longitude.trim())
-            : undefined,
+          eui: eui.trim().toUpperCase(),
+          locationName: finalLocation,
+          district: finalDistrict,
+          latitude: finalLat ?? undefined,
+          longitude: finalLng ?? undefined,
           description: description.trim() || undefined,
         };
 
@@ -128,15 +314,15 @@ function GatewayFormModalContent({
       {/* Backdrop overlay (clean, sharp, NO blur so fleet page remains clear) */}
       <div
         onClick={handleClose}
-        className={`pointer-events-auto fixed inset-0 bg-black/25 transition-opacity duration-200 ease-out ${
+        className={`pointer-events-auto fixed inset-0 bg-black/30 transition-opacity duration-200 ease-out ${
           isClosing ? "opacity-0" : "opacity-100"
         }`}
         aria-hidden="true"
       />
 
-      {/* Floating Card Container (Matching Gateway Details Drawer UI) */}
+      {/* Floating Card Container (Spacious layout matching Bin modals) */}
       <aside
-        className={`pointer-events-auto relative z-10 flex w-full max-w-md md:max-w-lg flex-col h-auto max-h-[82vh] rounded-3xl border border-zinc-200/90 dark:border-zinc-800/90 bg-white dark:bg-zinc-950 shadow-2xl shadow-zinc-950/30 dark:shadow-black/80 overflow-hidden transition-all duration-250 ease-out ${
+        className={`pointer-events-auto relative z-10 flex w-full max-w-xl md:max-w-2xl flex-col h-auto max-h-[90vh] rounded-3xl border border-zinc-200/90 dark:border-zinc-800/90 bg-white dark:bg-zinc-950 shadow-2xl shadow-zinc-950/30 dark:shadow-black/80 overflow-hidden transition-all duration-250 ease-out ${
           isClosing
             ? "translate-x-[115%] opacity-0"
             : "translate-x-0 opacity-100"
@@ -147,8 +333,8 @@ function GatewayFormModalContent({
             : "sideSheetSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards",
         }}
       >
-        {/* Style tag for slide-in animation */}
-        <style jsx global>{`
+        {/* Keyframe style for slide-in animation */}
+        <style>{`
           @keyframes sideSheetSlideIn {
             from {
               transform: translateX(110%);
@@ -175,6 +361,12 @@ function GatewayFormModalContent({
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-full border border-blue-200/60 dark:border-blue-800/50">
                   {isEdit ? "Asset Configuration" : "Gateway Provisioning"}
                 </span>
+                {isSubAdmin && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-purple-200/60 bg-purple-50 px-2 py-0.5 text-[10px] font-semibold text-purple-700 dark:border-purple-800/50 dark:bg-purple-950/40 dark:text-purple-300">
+                    <Shield className="h-2.5 w-2.5" />
+                    <span>{userDistrict} Jurisdiction</span>
+                  </span>
+                )}
               </div>
               <h2 className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate mt-0.5">
                 {isEdit ? "Edit Gateway" : "Register Gateway"}
@@ -201,10 +393,10 @@ function GatewayFormModalContent({
         <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
           <div className="flex-1 space-y-4 overflow-y-auto p-4.5 text-xs min-h-0">
             {/* Error banner */}
-            {error && (
+            {(error || localError) && (
               <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400 flex items-center gap-2.5">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" />
-                <span>{error}</span>
+                <span>{localError || error}</span>
               </div>
             )}
 
@@ -215,99 +407,521 @@ function GatewayFormModalContent({
                 Hardware Identity
               </h3>
 
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Gateway Name <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Central Station Hub #01"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
-                />
-              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Gateway Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Central Station Hub #01"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
+                  />
+                </div>
 
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Gateway EUI / Identifier{" "}
-                  <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. AA555A0000000001 or MAC address"
-                  value={eui}
-                  onChange={(e) => setEui(e.target.value)}
-                  className="h-9 w-full font-mono rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs tracking-wider"
-                />
-                <p className="text-[10px] text-zinc-400 dark:text-zinc-500 mt-1">
-                  Unique 64-bit IEEE Extended Unique Identifier or hardware MAC
-                  address.
-                </p>
+                <div>
+                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                    Gateway EUI / Identifier{" "}
+                    <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. AA555A0000000001"
+                    value={eui}
+                    onChange={(e) =>
+                      setEui(e.target.value.replace(/\s+/g, "").toUpperCase())
+                    }
+                    className="h-9 w-full font-mono rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs tracking-wider"
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Deployment Location Group */}
-            <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4 space-y-3 dark:border-zinc-800/80 dark:bg-zinc-900/40">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
-                <Search className="h-3.5 w-3.5 text-blue-500" />
-                Deployment Location
-              </h3>
-
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  Location Name / Zone
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Daun Penh Riverside, Phnom Penh, KH"
-                  value={locationName}
-                  onChange={(e) => setLocationName(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                  District / Municipality
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Daun Penh, Chamkar Mon, Toul Kork"
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Latitude (GPS)
+            {/* Municipal District Jurisdiction Group */}
+            <div className="rounded-2xl border border-blue-100/90 bg-blue-50/40 p-4 space-y-2 dark:border-blue-900/40 dark:bg-blue-950/20">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <Shield className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300">
+                    Municipal District Jurisdiction{" "}
+                    <span className="text-rose-500">*</span>
                   </label>
+                </div>
+                {pinnedDetails?.district &&
+                  district !== matchKnownDistrict(pinnedDetails.district) &&
+                  !isSubAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const m = matchKnownDistrict(pinnedDetails.district);
+                        if (m) {
+                          setDistrict(m);
+                          setIsCustomDistrict(
+                            !(
+                              PHNOM_PENH_DISTRICTS as readonly string[]
+                            ).includes(m),
+                          );
+                        } else if (pinnedDetails.district) {
+                          setDistrict(pinnedDetails.district);
+                          setIsCustomDistrict(true);
+                        }
+                      }}
+                      className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
+                      title="Auto-fill district from map pin"
+                    >
+                      <Sparkles className="h-2.5 w-2.5" />
+                      <span>Use Pin: {pinnedDetails.district}</span>
+                    </button>
+                  )}
+              </div>
+
+              {isSubAdmin ? (
+                <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-100/80 px-3 py-2 text-xs font-semibold text-zinc-700 dark:border-zinc-800 dark:bg-zinc-800/80 dark:text-zinc-300 shadow-2xs">
+                  <Lock className="h-3.5 w-3.5 text-zinc-400" />
+                  <span>{userDistrict}</span>
+                  <span className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400">
+                    (Sub-Admin Assigned Jurisdiction)
+                  </span>
+                </div>
+              ) : isCustomDistrict ? (
+                <div className="flex items-center gap-2">
                   <input
-                    type="number"
-                    step="any"
-                    placeholder="e.g. 11.5564"
-                    value={latitude}
-                    onChange={(e) => setLatitude(e.target.value)}
-                    className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs font-mono text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
+                    type="text"
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    placeholder="Enter Khan or District name..."
+                    className="h-9 w-full rounded-xl border border-blue-500 bg-white px-3 text-xs font-semibold text-zinc-900 outline-none focus:border-blue-600 dark:border-blue-600 dark:bg-zinc-900 dark:text-zinc-100 shadow-2xs"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomDistrict(false);
+                      if (
+                        !(PHNOM_PENH_DISTRICTS as readonly string[]).includes(
+                          district,
+                        )
+                      ) {
+                        setDistrict("");
+                      }
+                    }}
+                    className="h-9 rounded-xl border border-zinc-200 bg-white px-3 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 whitespace-nowrap shadow-2xs cursor-pointer"
+                  >
+                    14 Khans List
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={
+                    district &&
+                    (PHNOM_PENH_DISTRICTS as readonly string[]).includes(
+                      district,
+                    )
+                      ? district
+                      : district
+                        ? "__custom__"
+                        : ""
+                  }
+                  onChange={(e) => {
+                    if (e.target.value === "__custom__") {
+                      setIsCustomDistrict(true);
+                    } else {
+                      setDistrict(e.target.value);
+                    }
+                  }}
+                  className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 shadow-2xs cursor-pointer"
+                >
+                  <option value="">
+                    Select District Jurisdiction (Phnom Penh)...
+                  </option>
+                  {PHNOM_PENH_DISTRICTS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                  {district &&
+                    !(PHNOM_PENH_DISTRICTS as readonly string[]).includes(
+                      district,
+                    ) && (
+                      <option value="__custom__">
+                        {district} (Custom / Other)
+                      </option>
+                    )}
+                  <option value="__custom__">
+                    + Other / Custom District...
+                  </option>
+                </select>
+              )}
+              <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                Required for Sub-Admin district routing, alert filtering, and
+                telemetry counts.
+              </p>
+            </div>
+
+            {/* Deployment Location & Structured Zone Group */}
+            <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-4 space-y-3 dark:border-zinc-800/80 dark:bg-zinc-900/40">
+              <div className="flex items-center justify-between">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 text-blue-500" />
+                  Deployment Location & Zone Placement
+                </h3>
+                <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                  {isManualLocation ? "Free-text Mode" : "Structured Mode"}
+                </span>
+              </div>
+
+              {/* Reverse-geocoded banner from Map Pin */}
+              {pinnedDetails && (
+                <div
+                  className={`flex items-center justify-between gap-2 rounded-xl border p-2.5 animate-in fade-in duration-200 ${
+                    isOutOfJurisdiction
+                      ? "border-rose-300 bg-rose-50/95 text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-200"
+                      : "border-emerald-200/80 bg-emerald-50/70 text-emerald-950 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-100"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                        isOutOfJurisdiction
+                          ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                          : "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                      }`}
+                    >
+                      {isOutOfJurisdiction ? (
+                        <AlertTriangle className="h-3.5 w-3.5" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <span
+                        className={`text-[10px] font-bold uppercase tracking-wider block ${
+                          isOutOfJurisdiction
+                            ? "text-rose-700 dark:text-rose-300"
+                            : "text-emerald-700 dark:text-emerald-300"
+                        }`}
+                      >
+                        {isOutOfJurisdiction
+                          ? `Pinned Location (Outside ${userDistrict})`
+                          : "Pinned Location (Reverse-Geocoded)"}
+                      </span>
+                      <p className="text-xs font-semibold truncate">
+                        {pinnedDetails.fullAddress}
+                      </p>
+                      {isOutOfJurisdiction && (
+                        <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                          Pinned location is outside your assigned district (
+                          {userDistrict}). Address cannot be filled.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      !isOutOfJurisdiction &&
+                      handleApplyPinnedAddress(pinnedDetails)
+                    }
+                    disabled={isOutOfJurisdiction}
+                    className={`shrink-0 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                      isOutOfJurisdiction
+                        ? "bg-rose-200 text-rose-700 border border-rose-300 cursor-not-allowed dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-800"
+                        : "bg-emerald-600 text-white shadow-2xs hover:bg-emerald-700 cursor-pointer"
+                    }`}
+                    title={
+                      isOutOfJurisdiction
+                        ? `Cannot fill address: Pinned location is outside your assigned district jurisdiction (${userDistrict})`
+                        : "Copy pinned district and landmark into input fields"
+                    }
+                  >
+                    {isOutOfJurisdiction ? (
+                      <>
+                        <AlertTriangle className="h-2.5 w-2.5" />
+                        <span>{"Can't Fill Address"}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-2.5 w-2.5" />
+                        <span>Apply to Inputs</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+
+              {!isManualLocation ? (
+                <div className="space-y-3">
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {/* Zone / Campus / Area */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                          Zone / Campus / Area
+                        </label>
+                        {pinnedDetails?.district &&
+                          zone !== pinnedDetails.district &&
+                          !isOutOfJurisdiction && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setZone(pinnedDetails.district!);
+                                const m = matchKnownDistrict(
+                                  pinnedDetails.district,
+                                );
+                                if (m && !isSubAdmin && !district)
+                                  setDistrict(m);
+                              }}
+                              className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
+                              title="Click to fill zone with pinned district"
+                            >
+                              <Sparkles className="h-2.5 w-2.5" />
+                              <span>Use: {pinnedDetails.district}</span>
+                            </button>
+                          )}
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="e.g. North Campus, Sector 1"
+                        value={zone}
+                        onChange={(e) => {
+                          setZone(e.target.value);
+                          if (!district && !isSubAdmin) {
+                            const m = matchKnownDistrict(e.target.value);
+                            if (m) setDistrict(m);
+                          }
+                        }}
+                        className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
+                      />
+                    </div>
+
+                    {/* Building / Block / Hall */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                        Building / Block / Hall
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Building A, Science Wing"
+                        value={building}
+                        onChange={(e) => setBuilding(e.target.value)}
+                        className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
+                      />
+                    </div>
+
+                    {/* Floor / Level */}
+                    <div>
+                      <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
+                        Floor / Level
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. Rooftop, 2nd Floor (L2)"
+                        value={floor}
+                        onChange={(e) => setFloor(e.target.value)}
+                        className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
+                      />
+                    </div>
+
+                    {/* Specific Landmark / Hint */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                          Specific Landmark / Hint
+                        </label>
+                        {(pinnedDetails?.landmarkName ||
+                          pinnedDetails?.street) &&
+                          landmark !==
+                            (pinnedDetails.landmarkName ||
+                              pinnedDetails.street) &&
+                          !isOutOfJurisdiction && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLandmark(
+                                  pinnedDetails.landmarkName ||
+                                    pinnedDetails.street!,
+                                )
+                              }
+                              className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 truncate max-w-[160px] transition-colors cursor-pointer"
+                              title="Click to fill landmark with pinned street or place"
+                            >
+                              <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                              <span className="truncate">
+                                Use:{" "}
+                                {pinnedDetails.landmarkName ||
+                                  pinnedDetails.street}
+                              </span>
+                            </button>
+                          )}
+                      </div>
+                      <input
+                        type="text"
+                        placeholder="e.g. Near Rooftop Antenna Mast"
+                        value={landmark}
+                        onChange={(e) => setLandmark(e.target.value)}
+                        className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Formatted Preview Bar & Manual Mode Toggle */}
+                  <div className="flex items-center justify-between gap-2 rounded-xl bg-white p-2.5 border border-zinc-200/80 dark:bg-zinc-800/90 dark:border-zinc-700/70 shadow-2xs">
+                    <div className="flex-1 min-w-0">
+                      <span className="block text-[9px] uppercase font-bold tracking-wider text-zinc-400 dark:text-zinc-500">
+                        Standardized Location Preview:
+                      </span>
+                      <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200 truncate mt-0.5">
+                        {locationName ? (
+                          locationName
+                        ) : (
+                          <span className="italic text-zinc-400 dark:text-zinc-500">
+                            (Fill fields above or pin map to see standardized
+                            label)
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomLocation(composedLocation || locationName);
+                        setIsManualLocation(true);
+                      }}
+                      className="shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                      title="Switch to single free-text input"
+                    >
+                      <Edit3 className="h-3 w-3" />
+                      <span>Custom Text</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                /* Raw manual text mode */
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                      Custom Location String
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setIsManualLocation(false)}
+                      className="text-[10px] font-semibold text-blue-600 hover:underline dark:text-blue-400 cursor-pointer"
+                    >
+                      Use Structured Fields
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="e.g. Building A - 2nd Floor, Room 204"
+                    value={customLocation}
+                    onChange={(e) => setCustomLocation(e.target.value)}
+                    className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-900 placeholder:text-zinc-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
                   />
                 </div>
-                <div>
-                  <label className="block font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
-                    Longitude (GPS)
-                  </label>
-                  <input
-                    type="number"
-                    step="any"
-                    placeholder="e.g. 104.9282"
-                    value={longitude}
-                    onChange={(e) => setLongitude(e.target.value)}
-                    className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs font-mono text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
-                  />
+              )}
+
+              {/* Live Interactive Map */}
+              <div className="space-y-2.5 pt-2 border-t border-zinc-200/60 dark:border-zinc-800/60">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 flex items-center gap-1">
+                    <MapPin className="h-3 w-3 text-emerald-500" />
+                    Interactive Map Pinning
+                  </span>
+                  <span className="text-[9px] text-zinc-400 dark:text-zinc-500">
+                    Click map to pin deployment site
+                  </span>
+                </div>
+
+                <LocationPickerMap
+                  latitude={latitude ? parseFloat(latitude) : undefined}
+                  longitude={longitude ? parseFloat(longitude) : undefined}
+                  restrictedDistrict={isSubAdmin ? userDistrict : undefined}
+                  onChange={(details) => {
+                    setPinnedDetails(details);
+                    setLatitude(String(details.latitude));
+                    setLongitude(String(details.longitude));
+                    const outOfRange = Boolean(
+                      isSubAdmin &&
+                      userDistrict &&
+                      (details.district || details.fullAddress) &&
+                      !isMatchingDistrict(
+                        userDistrict,
+                        details.district,
+                        details.fullAddress,
+                      ),
+                    );
+                    if (outOfRange) {
+                      return;
+                    }
+                    if (details.district) {
+                      if (!zone.trim()) {
+                        setZone(details.district);
+                      }
+                      const matched = matchKnownDistrict(details.district);
+                      if (matched && !isSubAdmin && !district) {
+                        setDistrict(matched);
+                      }
+                    } else if (!zone.trim() && details.city) {
+                      setZone(details.city);
+                    }
+                    if (
+                      !landmark.trim() &&
+                      (details.landmarkName || details.street)
+                    ) {
+                      setLandmark(details.landmarkName || details.street || "");
+                    }
+                  }}
+                  onApplyAddress={handleApplyPinnedAddress}
+                  onClear={() => {
+                    setPinnedDetails(null);
+                    setLatitude("");
+                    setLongitude("");
+                  }}
+                  height="195px"
+                />
+
+                {/* Manual GPS Coordinates Overrides */}
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        Latitude (GPS)
+                      </label>
+                      <span className="text-[9px] text-zinc-400 font-mono">
+                        DD
+                      </span>
+                    </div>
+                    <input
+                      type="number"
+                      step="any"
+                      placeholder="11.556400"
+                      value={latitude}
+                      onChange={(e) => setLatitude(e.target.value)}
+                      className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs font-mono text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                        Longitude (GPS)
+                      </label>
+                      <span className="text-[9px] text-zinc-400 font-mono">
+                        DD
+                      </span>
+                    </div>
+                    <input
+                      type="number"
+                      step="any"
+                      placeholder="104.928200"
+                      value={longitude}
+                      onChange={(e) => setLongitude(e.target.value)}
+                      className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs font-mono text-zinc-900 placeholder:text-zinc-400 focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 dark:placeholder:text-zinc-500 shadow-2xs"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -318,7 +932,7 @@ function GatewayFormModalContent({
                 Description & Notes
               </h3>
               <textarea
-                rows={3}
+                rows={2}
                 placeholder="Installation specs, cellular APN, antenna gain, rooftop notes..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -340,13 +954,37 @@ function GatewayFormModalContent({
 
               <button
                 type="submit"
-                disabled={submitting || !name.trim() || !eui.trim()}
-                className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-500 disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-500 transition-all cursor-pointer active:scale-[0.98]"
+                disabled={
+                  submitting ||
+                  !name.trim() ||
+                  !eui.trim() ||
+                  isOutOfJurisdiction
+                }
+                title={
+                  isSubAdmin && !userDistrict
+                    ? "Sub-Administrator does not have an assigned district jurisdiction"
+                    : isOutOfJurisdiction
+                      ? `Cannot submit: Pinned location is outside your assigned district jurisdiction (${userDistrict})`
+                      : undefined
+                }
+                className={`flex items-center justify-center gap-2 rounded-xl py-2 text-xs font-semibold shadow-xs transition-all ${
+                  isOutOfJurisdiction
+                    ? "bg-rose-600/80 text-white cursor-not-allowed opacity-80"
+                    : "bg-blue-600 text-white hover:bg-blue-500 disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-500 cursor-pointer active:scale-[0.98]"
+                }`}
               >
                 {submitting && (
                   <div className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
                 )}
-                <span>{isEdit ? "Save Changes" : "Register Gateway"}</span>
+                <span>
+                  {isSubAdmin && !userDistrict
+                    ? "No District Assigned"
+                    : isOutOfJurisdiction
+                      ? "Out of Jurisdiction"
+                      : isEdit
+                        ? "Save Changes"
+                        : "Register Gateway"}
+                </span>
               </button>
             </div>
           </div>
@@ -389,12 +1027,27 @@ function AssignBinsModalContent({
   submitting,
   error,
 }: AssignBinsModalProps & { gateway: GatewayRecord }) {
+  const currentUser = getStoredUser();
+  const isSubAdmin = isSubAdminRole(currentUser?.role);
+  const userDistrict = isSubAdmin ? currentUser?.district?.trim() || "" : "";
+  const isNoDistrictSubAdmin = isSubAdmin && !userDistrict;
+
   const [selectedBinIds, setSelectedBinIds] = useState<string[]>(
     () => gateway.bins?.map((b) => b.id) || [],
   );
   const [search, setSearch] = useState("");
+  const [localModalError, setLocalModalError] = useState<string | null>(null);
 
-  const filteredBins = allBins.filter(
+  // Filter available bins by Sub-Admin district jurisdiction
+  const districtScopedBins = useMemo(() => {
+    if (isNoDistrictSubAdmin) return [];
+    if (!isSubAdmin || !userDistrict) return allBins;
+    return allBins.filter((bin) =>
+      isMatchingDistrict(userDistrict, bin.district, bin.locationName),
+    );
+  }, [allBins, isSubAdmin, userDistrict, isNoDistrictSubAdmin]);
+
+  const filteredBins = districtScopedBins.filter(
     (bin) =>
       bin.name.toLowerCase().includes(search.toLowerCase()) ||
       bin.deviceEui.toLowerCase().includes(search.toLowerCase()) ||
@@ -419,6 +1072,32 @@ function AssignBinsModalContent({
   };
 
   const handleSubmit = async () => {
+    if (isSubAdmin) {
+      if (!userDistrict) {
+        setLocalModalError(
+          "Sub-Administrator does not have an assigned district jurisdiction.",
+        );
+        return;
+      }
+
+      // Re-validate every selected bin ID belongs to user's assigned district
+      const hasInvalidBin = selectedBinIds.some((id) => {
+        const bin = allBins.find((b) => b.id === id);
+        return (
+          !bin ||
+          !isMatchingDistrict(userDistrict, bin.district, bin.locationName)
+        );
+      });
+
+      if (hasInvalidBin) {
+        setLocalModalError(
+          `Forbidden: Cannot assign smart bins outside your assigned district jurisdiction (${userDistrict}).`,
+        );
+        return;
+      }
+    }
+
+    setLocalModalError(null);
     await onAssign(gateway.id, selectedBinIds);
   };
 
@@ -441,6 +1120,11 @@ function AssignBinsModalContent({
                   {gateway.name}
                 </span>{" "}
                 ({gateway.eui})
+                {isSubAdmin && userDistrict && (
+                  <span className="ml-1.5 font-medium text-blue-600 dark:text-blue-400">
+                    ({userDistrict} Jurisdiction Only)
+                  </span>
+                )}
               </p>
             </div>
           </div>
@@ -453,11 +1137,20 @@ function AssignBinsModalContent({
           </button>
         </div>
 
-        {/* Error notification */}
-        {error && (
+        {/* Error / Warning notifications */}
+        {isNoDistrictSubAdmin && (
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300 flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              Sub-Administrator does not have an assigned district jurisdiction.
+              Assigning bins is disabled.
+            </span>
+          </div>
+        )}
+        {(localModalError || error) && (
           <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400 flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
+            <span>{localModalError || error}</span>
           </div>
         )}
 
@@ -476,7 +1169,8 @@ function AssignBinsModalContent({
 
           <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 px-1">
             <span>
-              {selectedBinIds.length} of {allBins.length} bins selected
+              {selectedBinIds.length} of {districtScopedBins.length} bins
+              selected
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -556,13 +1250,17 @@ function AssignBinsModalContent({
           <button
             type="button"
             onClick={handleSubmit}
-            disabled={submitting}
+            disabled={submitting || isNoDistrictSubAdmin}
             className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-500 disabled:opacity-50 dark:bg-blue-600 dark:hover:bg-blue-500"
           >
             {submitting && (
               <div className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
             )}
-            <span>Save Bin Assignments ({selectedBinIds.length})</span>
+            <span>
+              {isNoDistrictSubAdmin
+                ? "No District Assigned"
+                : `Save Bin Assignments (${selectedBinIds.length})`}
+            </span>
           </button>
         </div>
       </div>
@@ -591,6 +1289,11 @@ export function DeleteGatewayModal({
 }: DeleteGatewayModalProps) {
   if (!isOpen || !gateway) return null;
 
+  const currentUser = getStoredUser();
+  const isSubAdmin = isSubAdminRole(currentUser?.role);
+  const userDistrict = isSubAdmin ? currentUser?.district?.trim() || "" : "";
+  const isNoDistrictSubAdmin = isSubAdmin && !userDistrict;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/35 animate-in fade-in duration-200">
       <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-6 shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
@@ -609,13 +1312,23 @@ export function DeleteGatewayModal({
           (<span className="font-mono">{gateway.eui}</span>)?
         </p>
 
-        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300 flex items-start gap-2">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>
-            This will soft-delete the gateway and automatically unassign all
-            currently linked SmartBins.
-          </span>
-        </div>
+        {isNoDistrictSubAdmin ? (
+          <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900/50 dark:bg-rose-950/30 dark:text-rose-400 flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
+            <span>
+              Sub-Administrator does not have an assigned district jurisdiction.
+              Deleting gateways is disabled.
+            </span>
+          </div>
+        ) : (
+          <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300 flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <span>
+              This will soft-delete the gateway and automatically unassign all
+              currently linked SmartBins.
+            </span>
+          </div>
+        )}
 
         <div className="mt-6 flex items-center justify-end gap-2.5">
           <button
@@ -628,13 +1341,15 @@ export function DeleteGatewayModal({
           <button
             type="button"
             onClick={() => onConfirm(gateway.id)}
-            disabled={submitting}
+            disabled={submitting || isNoDistrictSubAdmin}
             className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-rose-500 disabled:opacity-50 dark:bg-rose-600 dark:hover:bg-rose-500"
           >
             {submitting && (
               <div className="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent" />
             )}
-            <span>Delete Gateway</span>
+            <span>
+              {isNoDistrictSubAdmin ? "No District Assigned" : "Delete Gateway"}
+            </span>
           </button>
         </div>
       </div>

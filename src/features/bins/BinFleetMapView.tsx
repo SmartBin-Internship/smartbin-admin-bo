@@ -16,12 +16,16 @@ import {
   Copy,
 } from "lucide-react";
 import { SmartBinRecord, BinStatusEnum } from "@/services/bin.service";
+import { initLeaflet } from "@/utils/leaflet.utils";
 import {
   getStatusBadgeStyle,
   getFillLevelColor,
   getBatteryIconStyle,
   deriveOperationalStatus,
 } from "./binUtils";
+
+// Initialize Leaflet defaults and DOM safety guards
+initLeaflet();
 
 interface BinFleetMapViewProps {
   bins: SmartBinRecord[];
@@ -54,6 +58,8 @@ function MapBoundsController({
   useEffect(() => {
     if (!map || mappedBins.length === 0) return;
 
+    let timerId: NodeJS.Timeout | null = null;
+
     if (focusedBinId) {
       const target = mappedBins.find((b) => b.id === focusedBinId);
       if (
@@ -63,13 +69,20 @@ function MapBoundsController({
         !isNaN(Number(target.latitude)) &&
         !isNaN(Number(target.longitude))
       ) {
-        map.flyTo([Number(target.latitude), Number(target.longitude)], 16, {
-          duration: 1.2,
-        });
-        setTimeout(() => {
+        try {
+          map.flyTo([Number(target.latitude), Number(target.longitude)], 16, {
+            duration: 1.2,
+          });
+        } catch {
+          // ignore unmounted error
+        }
+        timerId = setTimeout(() => {
           markerRefs.current[target.id]?.openPopup();
         }, 1300);
-        return;
+        return () => {
+          if (timerId) clearTimeout(timerId);
+          if (typeof map.stop === "function") map.stop();
+        };
       }
     }
 
@@ -89,6 +102,10 @@ function MapBoundsController({
         console.warn("Could not fit fleet bounds:", err);
       }
     }
+
+    return () => {
+      if (timerId) clearTimeout(timerId);
+    };
   }, [map, mappedBins, focusedBinId, markerRefs]);
 
   return null;

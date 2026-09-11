@@ -17,6 +17,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+import { PHNOM_PENH_DISTRICTS } from "@/utils/district.utils";
+import { Shield, AlertTriangle } from "lucide-react";
+
 export type ViewMode = "table" | "grid";
 
 interface GatewayFilterBarProps {
@@ -24,6 +27,10 @@ interface GatewayFilterBarProps {
   onSearchChange: (value: string) => void;
   statusFilter: "all" | "online" | "offline";
   onStatusFilterChange: (status: "all" | "online" | "offline") => void;
+  districtFilter?: string;
+  onDistrictFilterChange?: (district: string) => void;
+  isSubAdmin?: boolean;
+  userDistrict?: string;
   viewMode: ViewMode;
   onViewModeChange: (mode: ViewMode) => void;
   onRefresh: () => void;
@@ -37,6 +44,10 @@ export default function GatewayFilterBar({
   onSearchChange,
   statusFilter,
   onStatusFilterChange,
+  districtFilter = "all",
+  onDistrictFilterChange,
+  isSubAdmin = false,
+  userDistrict = "",
   viewMode,
   onViewModeChange,
   onRefresh,
@@ -100,6 +111,47 @@ export default function GatewayFilterBar({
             </SelectContent>
           </Select>
         </div>
+
+        {/* District Jurisdiction Filter (Super-Admin) or Badge (Sub-Admin) */}
+        {isSubAdmin ? (
+          <div
+            className={`flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold shadow-2xs ${
+              userDistrict
+                ? "border-purple-200/80 bg-purple-50/80 text-purple-700 dark:border-purple-800/50 dark:bg-purple-950/40 dark:text-purple-300"
+                : "border-amber-200/90 bg-amber-50/90 text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/40 dark:text-amber-300"
+            }`}
+          >
+            {userDistrict ? (
+              <Shield className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+            )}
+            <span className="truncate max-w-[150px]">
+              {userDistrict || "No District Assigned"}
+            </span>
+          </div>
+        ) : (
+          <div className="w-44">
+            <Select
+              value={districtFilter}
+              onValueChange={(val) => onDistrictFilterChange?.(val)}
+            >
+              <SelectTrigger className="h-9 rounded-lg border-zinc-200 bg-zinc-50/50 text-xs font-medium text-zinc-700 shadow-2xs hover:bg-zinc-100/70 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-zinc-900 dark:focus:border-blue-400">
+                <SelectValue placeholder="All Districts" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">
+                  <span>All Districts (Phnom Penh)</span>
+                </SelectItem>
+                {PHNOM_PENH_DISTRICTS.map((d) => (
+                  <SelectItem key={d} value={d}>
+                    <span>{d}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
       </div>
 
       {/* Right side: View Switcher, Refresh, and Create Gateway */}

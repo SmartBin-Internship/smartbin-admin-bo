@@ -25,7 +25,11 @@ import {
 } from "@/services/bin.service";
 import { fetchOwnersApi, OwnerRecord } from "@/services/owner.service";
 import { getStoredUser, isSubAdminRole } from "@/services/auth.service";
-import { isMatchingDistrict } from "@/utils/district.utils";
+import {
+  isMatchingDistrict,
+  extractDistrictFromLocation,
+  toCanonicalDistrictName,
+} from "@/utils/district.utils";
 
 import BinSummaryKpis from "./BinSummaryKpis";
 import BinFilterBar, { ViewMode } from "./BinFilterBar";
@@ -61,7 +65,7 @@ export default function BinsPage() {
     (bin?: SmartBinRecord | null): boolean => {
       if (!bin) return false;
       if (!isSubAdmin || !userDistrict) return true;
-      return isMatchingDistrict(userDistrict, bin.district);
+      return isMatchingDistrict(userDistrict, bin.district, bin.locationName);
     },
     [isSubAdmin, userDistrict],
   );
@@ -164,7 +168,7 @@ export default function BinsPage() {
         const effectiveBins =
           isSubAdmin && userDistrict
             ? fetchedBins.filter((b) =>
-                isMatchingDistrict(userDistrict, b.district),
+                isMatchingDistrict(userDistrict, b.district, b.locationName),
               )
             : fetchedBins;
 
@@ -230,7 +234,7 @@ export default function BinsPage() {
         const fetchedBins =
           isSubAdmin && userDistrict
             ? rawBins.filter((b) =>
-                isMatchingDistrict(userDistrict, b.district),
+                isMatchingDistrict(userDistrict, b.district, b.locationName),
               )
             : rawBins;
 
@@ -438,6 +442,7 @@ export default function BinsPage() {
       deviceEui: "",
       name: "",
       locationName: locationFilter !== "all" ? locationFilter : "",
+      district: isSubAdmin ? userDistrict : "",
       latitude: undefined,
       longitude: undefined,
       binDepthCm: 100,
@@ -471,11 +476,25 @@ export default function BinsPage() {
       );
     }
 
-    const finalDistrict = userDistrict || createFormData.district;
+    const selectedOwner = owners.find((o) => o.id === createFormData.ownerId);
+    const rawDistrict =
+      userDistrict ||
+      createFormData.district ||
+      extractDistrictFromLocation(createFormData.locationName) ||
+      selectedOwner?.district ||
+      extractDistrictFromLocation(selectedOwner?.location);
+    const finalDistrict = rawDistrict
+      ? toCanonicalDistrictName(rawDistrict) || rawDistrict
+      : "";
+
     if (
       isSubAdmin &&
-      createFormData.district &&
-      !isMatchingDistrict(userDistrict, createFormData.district)
+      finalDistrict &&
+      !isMatchingDistrict(
+        userDistrict,
+        finalDistrict,
+        createFormData.locationName,
+      )
     ) {
       return setFormError(
         `Forbidden: You can only register bins in your assigned district (${userDistrict}).`,
@@ -540,10 +559,19 @@ export default function BinsPage() {
     setSubmitting(true);
 
     try {
-      const finalPayload =
+      const selectedOwner = owners.find((o) => o.id === payload.ownerId);
+      const rawDerivedDistrict =
         isSubAdmin && userDistrict
-          ? { ...payload, district: userDistrict }
-          : payload;
+          ? userDistrict
+          : payload.district ||
+            extractDistrictFromLocation(payload.locationName) ||
+            selectedOwner?.district ||
+            extractDistrictFromLocation(selectedOwner?.location);
+      const derivedDistrict = rawDerivedDistrict
+        ? toCanonicalDistrictName(rawDerivedDistrict) || rawDerivedDistrict
+        : undefined;
+
+      const finalPayload = { ...payload, district: derivedDistrict };
       const result = await createBinsBatchApi(finalPayload, onProgress);
       if (result.failed.length === 0) {
         showToast(
@@ -616,7 +644,11 @@ export default function BinsPage() {
       isSubAdmin &&
       editFormData.district &&
       userDistrict &&
-      !isMatchingDistrict(userDistrict, editFormData.district)
+      !isMatchingDistrict(
+        userDistrict,
+        editFormData.district,
+        editFormData.locationName,
+      )
     ) {
       return setFormError(
         `Forbidden: You cannot transfer bins outside your district (${userDistrict}).`,
@@ -626,14 +658,25 @@ export default function BinsPage() {
     if (!editFormData.name?.trim())
       return setFormError("Bin Name is required.");
 
+    const selectedOwner = owners.find((o) => o.id === editFormData.ownerId);
+    const rawDerivedDistrict =
+      isSubAdmin && userDistrict
+        ? userDistrict
+        : editFormData.district ||
+          extractDistrictFromLocation(editFormData.locationName) ||
+          selectedOwner?.district ||
+          extractDistrictFromLocation(selectedOwner?.location);
+    const derivedDistrict = rawDerivedDistrict
+      ? toCanonicalDistrictName(rawDerivedDistrict) || rawDerivedDistrict
+      : undefined;
+
     setSubmitting(true);
     try {
       await updateBinApi(selectedBin.id, {
         name: editFormData.name.trim(),
         deviceEui: editFormData.deviceEui?.trim(),
         ownerId: editFormData.ownerId,
-        district:
-          isSubAdmin && userDistrict ? userDistrict : editFormData.district,
+        district: derivedDistrict,
         locationName: editFormData.locationName
           ? editFormData.locationName.trim()
           : "",
