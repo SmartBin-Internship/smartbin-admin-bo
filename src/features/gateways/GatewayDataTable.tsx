@@ -9,7 +9,10 @@ interface GatewayDataTableProps {
   gateways: GatewayRecord[];
   loading: boolean;
   selectedGatewayId?: string | null;
-  onSelectGateway: (gateway: GatewayRecord) => void;
+  onSelectGateway: (
+    gateway: GatewayRecord,
+    tab?: "overview" | "bins" | "specs",
+  ) => void;
   onEditGateway?: (gateway: GatewayRecord) => void;
   onManageBins?: (gateway: GatewayRecord) => void;
   onToggleStatus?: (gateway: GatewayRecord) => void;
@@ -211,6 +214,7 @@ export default function GatewayDataTable({
                     <GatewayActionMenu
                       gateway={gw}
                       onViewDetails={onSelectGateway}
+                      onViewMap={(g) => onSelectGateway(g, "specs")}
                       onEdit={onEditGateway}
                       onManageBins={onManageBins}
                       onToggleStatus={onToggleStatus}

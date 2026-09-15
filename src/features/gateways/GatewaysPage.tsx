@@ -113,6 +113,9 @@ export default function GatewaysPage() {
   const [selectedGateway, setSelectedGateway] = useState<GatewayRecord | null>(
     null,
   );
+  const [selectedGatewayTab, setSelectedGatewayTab] = useState<
+    "overview" | "bins" | "specs"
+  >("overview");
 
   // Modal states
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -438,7 +441,11 @@ export default function GatewaysPage() {
   };
 
   // Open Details Drawer instantly without flashing loading state
-  const handleSelectGateway = async (gateway: GatewayRecord) => {
+  const handleSelectGateway = async (
+    gateway: GatewayRecord,
+    tab: "overview" | "bins" | "specs" = "overview",
+  ) => {
+    setSelectedGatewayTab(tab);
     // Set immediately for instantaneous UI response
     setSelectedGateway(gateway);
     try {
@@ -838,6 +845,7 @@ export default function GatewaysPage() {
         {selectedGateway && (
           <GatewayDetailsDrawer
             gateway={selectedGateway}
+            initialTab={selectedGatewayTab}
             onClose={() => setSelectedGateway(null)}
             onEdit={handleOpenEditModal}
             onManageBins={handleOpenAssignModal}

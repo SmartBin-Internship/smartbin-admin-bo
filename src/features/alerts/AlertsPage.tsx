@@ -16,6 +16,7 @@ import {
   acknowledgeAlertApi,
   acknowledgeAlertsBatchApi,
   resolveAlertApi,
+  resolveAlertsBatchApi,
   createAlertApi,
   toggleAlertMaintenanceApi,
 } from "@/services/alert.service";
@@ -257,7 +258,7 @@ export default function AlertsPage() {
         return [];
       }
       return rawAlerts.filter((a) =>
-        isMatchingDistrict(userDistrict, a.district),
+        isMatchingDistrict(userDistrict, a.district, a.locationName),
       );
     }
     return rawAlerts;
@@ -425,6 +426,101 @@ export default function AlertsPage() {
     }
   };
 
+  // Action: Batch Resolve
+  const handleBatchResolve = async () => {
+    if (selectedIds.length === 0) return;
+
+    // Filter out alerts that are already resolved
+    const targetAlerts = rawAlerts.filter(
+      (a) => selectedIds.includes(a.id) && a.status !== "RESOLVED",
+    );
+    const targetIds = targetAlerts.map((a) => a.id);
+
+    if (targetIds.length === 0) {
+      showToast("Selected alert(s) are already resolved.", "error");
+      setSelectedIds([]);
+      return;
+    }
+
+    // Validate permission for all target alerts
+    const unauthorizedAlert = targetAlerts.find((a) => !canManageAlert(a));
+    if (unauthorizedAlert) {
+      showToast(
+        `Forbidden: You lack permission to manage one or more selected alerts (${
+          isSubAdmin
+            ? currentUser?.district
+              ? `assigned to ${currentUser.district}`
+              : "no district assigned"
+            : "insufficient role privileges"
+        }).`,
+        "error",
+      );
+      return;
+    }
+
+    try {
+      const notes = `Batch resolved by ${currentUser?.name || "Operations Administrator"}`;
+      const res = await resolveAlertsBatchApi(targetIds, notes, targetAlerts);
+      const resolvedSet = new Set(res.resolvedIds);
+      const failedIds = targetIds.filter((id) => !resolvedSet.has(id));
+      const failedRestorationSet = new Set(res.failedRestorationIds || []);
+
+      if (res.resolvedIds.length > 0) {
+        const now = new Date().toISOString();
+        setRawAlerts((prev) =>
+          prev.map((a) => {
+            if (resolvedSet.has(a.id)) {
+              return {
+                ...a,
+                status: "RESOLVED",
+                resolvedAt: now,
+                resolutionNotes: notes,
+                isUnderMaintenance: failedRestorationSet.has(a.id),
+              };
+            }
+            return a;
+          }),
+        );
+        setSelectedAlert((prev) => {
+          if (!prev || !resolvedSet.has(prev.id)) return prev;
+          return {
+            ...prev,
+            status: "RESOLVED",
+            resolvedAt: now,
+            resolutionNotes: notes,
+            isUnderMaintenance: failedRestorationSet.has(prev.id),
+          };
+        });
+      }
+
+      if (failedIds.length > 0) {
+        showToast(
+          `${res.count} alert(s) resolved, but ${failedIds.length} failed. Failed alerts remain selected.`,
+          "error",
+        );
+        setSelectedIds(failedIds);
+      } else if (
+        res.failedRestorationIds &&
+        res.failedRestorationIds.length > 0
+      ) {
+        showToast(
+          `${res.count} alert incident(s) marked as resolved, but ${res.failedRestorationIds.length} bin(s) failed maintenance restoration.`,
+          "error",
+        );
+        setSelectedIds([]);
+      } else {
+        showToast(`${res.count} alert incident(s) marked as resolved.`);
+        setSelectedIds([]);
+      }
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to resolve selected alerts";
+      showToast(msg, "error");
+    }
+  };
+
   // Action: Toggle Maintenance Mode
   const handleToggleMaintenance = async (alert: AlertItem) => {
     if (!canManageAlert(alert)) {
@@ -501,7 +597,16 @@ export default function AlertsPage() {
         currentAlert,
       );
       if (currentAlert?.isUnderMaintenance) {
-        showToast(`Alert resolved and smart bin restored to active operation.`);
+        if (updated.isUnderMaintenance) {
+          showToast(
+            `Alert resolved, but failed to restore smart bin from maintenance.`,
+            "error",
+          );
+        } else {
+          showToast(
+            `Alert resolved and smart bin restored to active operation.`,
+          );
+        }
       } else {
         showToast(`Alert marked as resolved.`);
       }
@@ -670,6 +775,7 @@ export default function AlertsPage() {
                 }}
                 selectedCount={selectedIds.length}
                 onBatchAcknowledge={handleBatchAcknowledge}
+                onBatchResolve={handleBatchResolve}
                 onClearSelection={() => setSelectedIds([])}
                 canManage={canManage}
               />

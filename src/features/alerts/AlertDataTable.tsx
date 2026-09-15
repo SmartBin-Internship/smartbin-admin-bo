@@ -789,9 +789,24 @@ export default function AlertDataTable({
                           );
                         } else if (stUpper === "ACK") {
                           return (
-                            <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md border uppercase tracking-wider border-amber-200 text-amber-600 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-900/50 dark:text-amber-300">
-                              ACKNOWLEDGED
-                            </span>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-md border uppercase tracking-wider border-amber-200 text-amber-600 bg-amber-50 dark:bg-amber-950/40 dark:border-amber-900/50 dark:text-amber-300">
+                                ACKNOWLEDGED
+                              </span>
+                              {isManageable && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onOpenResolveModal(alert);
+                                  }}
+                                  title="Click to resolve alert"
+                                  className="p-1 rounded text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 transition-colors cursor-pointer"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
                           );
                         } else {
                           return (
@@ -807,6 +822,24 @@ export default function AlertDataTable({
                     {/* Actions */}
                     <td className="py-3 pr-6 pl-4 text-right whitespace-nowrap">
                       <div className="flex items-center justify-end gap-1.5">
+                        {/* Direct Resolve Button for active/unresolved alerts */}
+                        {canManage &&
+                          (canManageAlert ? canManageAlert(alert) : true) &&
+                          alert.status !== "RESOLVED" && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenResolveModal(alert);
+                              }}
+                              className="h-8 px-2.5 rounded-lg text-xs font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-300 dark:hover:text-emerald-200 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:hover:bg-emerald-900/60 border border-emerald-200/80 dark:border-emerald-800/60 transition-colors cursor-pointer flex items-center gap-1.5"
+                              title="Resolve this alert incident"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                              <span>Resolve</span>
+                            </button>
+                          )}
+
                         <button
                           type="button"
                           onClick={(e) => {
@@ -841,6 +874,9 @@ export default function AlertDataTable({
                                 className="w-48 rounded-2xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-1.5 shadow-xl dark:border-zinc-800/90 dark:bg-zinc-900/95 animate-in fade-in-0 zoom-in-95 duration-150"
                               >
                                 <DropdownMenuItem
+                                  onSelect={() => {
+                                    onSelectAlert(alert);
+                                  }}
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     onSelectAlert(alert);
@@ -853,6 +889,9 @@ export default function AlertDataTable({
 
                                 {alert.status !== "RESOLVED" && (
                                   <DropdownMenuItem
+                                    onSelect={() => {
+                                      onOpenResolveModal(alert);
+                                    }}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       onOpenResolveModal(alert);

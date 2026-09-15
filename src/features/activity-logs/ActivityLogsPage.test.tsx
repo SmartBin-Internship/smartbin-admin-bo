@@ -58,7 +58,7 @@ describe("ActivityLogsPage", () => {
       meta: {
         total: 2,
         page: 1,
-        limit: 20,
+        limit: 10,
         totalPages: 1,
       },
     });
@@ -98,6 +98,13 @@ describe("ActivityLogsPage", () => {
     expect(screen.getByText("Failed Attempts")).toBeInTheDocument();
     expect(screen.getByText("Active Admins")).toBeInTheDocument();
     expect(screen.getByText("High-Impact Actions")).toBeInTheDocument();
+
+    expect(activityLogService.fetchActivityLogs).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 1,
+        limit: 10,
+      }),
+    );
   });
 
   it("opens inspection details drawer when clicking on an activity log row", async () => {
@@ -313,7 +320,7 @@ describe("ActivityLogsPage", () => {
     // Now resolve the late refresh call
     resolveRefreshLogs!({
       data: mockLogs,
-      meta: { total: 2, page: 1, limit: 20, totalPages: 1 },
+      meta: { total: 2, page: 1, limit: 10, totalPages: 1 },
     });
 
     // Verify refresh button is re-enabled and not stuck
@@ -381,7 +388,7 @@ describe("ActivityLogsPage", () => {
 
     vi.spyOn(activityLogService, "fetchActivityLogs").mockResolvedValue({
       data: alexLogs,
-      meta: { total: 2, page: 1, limit: 20, totalPages: 1 },
+      meta: { total: 2, page: 1, limit: 10, totalPages: 1 },
     });
     vi.spyOn(activityLogService, "fetchActivityLogStats").mockResolvedValue({
       totalLogs: 2,
@@ -435,7 +442,7 @@ describe("ActivityLogsPage", () => {
 
     vi.spyOn(activityLogService, "fetchActivityLogs").mockResolvedValue({
       data: highImpactLogs,
-      meta: { total: 3, page: 1, limit: 20, totalPages: 1 },
+      meta: { total: 3, page: 1, limit: 10, totalPages: 1 },
     });
     vi.spyOn(activityLogService, "fetchActivityLogStats").mockResolvedValue({
       totalLogs: 3,
@@ -468,5 +475,40 @@ describe("ActivityLogsPage", () => {
         screen.getByText("Suspended inactive sub-admin account"),
       ).toBeInTheDocument();
     });
+  });
+
+  it("closes details drawer when Escape key is pressed and restores scroll lock", async () => {
+    render(<ActivityLogsPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Sokha Admin")).toBeInTheDocument();
+    });
+
+    // Body overflow should initially not be hidden
+    expect(document.body.style.overflow).not.toBe("hidden");
+
+    // Click inspect button to open drawer
+    const inspectBtns = screen.getAllByTitle("Inspect activity log");
+    fireEvent.click(inspectBtns[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText("Activity Audit Record")).toBeInTheDocument();
+    });
+
+    // Scroll lock should now be active
+    expect(document.body.style.overflow).toBe("hidden");
+
+    // Press Escape key
+    fireEvent.keyDown(window, { key: "Escape", code: "Escape" });
+
+    // Drawer should close
+    await waitFor(() => {
+      expect(
+        screen.queryByText("Activity Audit Record"),
+      ).not.toBeInTheDocument();
+    });
+
+    // Scroll lock should be restored
+    expect(document.body.style.overflow).not.toBe("hidden");
   });
 });

@@ -17,7 +17,11 @@ import { GatewayRecord } from "@/services/gateway.service";
 
 interface GatewayActionMenuProps {
   gateway: GatewayRecord;
-  onViewDetails: (gateway: GatewayRecord) => void;
+  onViewDetails: (
+    gateway: GatewayRecord,
+    tab?: "overview" | "bins" | "specs",
+  ) => void;
+  onViewMap?: (gateway: GatewayRecord) => void;
   onEdit?: (gateway: GatewayRecord) => void;
   onManageBins?: (gateway: GatewayRecord) => void;
   onToggleStatus?: (gateway: GatewayRecord) => void;
@@ -28,6 +32,7 @@ interface GatewayActionMenuProps {
 export default function GatewayActionMenu({
   gateway,
   onViewDetails,
+  onViewMap,
   onEdit,
   onManageBins,
   onToggleStatus,
@@ -230,13 +235,23 @@ export default function GatewayActionMenu({
               {(gateway.locationName || connectedCount > 0) && (
                 <div className="mt-1.5 flex items-center gap-2 text-[10px] text-zinc-500 dark:text-zinc-400 pt-1 border-t border-zinc-200/50 dark:border-zinc-700/40">
                   {gateway.locationName && (
-                    <span
-                      className="flex items-center gap-0.5 truncate max-w-[110px]"
-                      title={gateway.locationName}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsOpen(false);
+                        if (onViewMap) {
+                          onViewMap(gateway);
+                        } else {
+                          onViewDetails(gateway, "specs");
+                        }
+                      }}
+                      className="flex items-center gap-0.5 truncate max-w-[120px] text-left hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors"
+                      title={`View ${gateway.locationName} on map`}
                     >
                       <MapPin className="h-2.5 w-2.5 text-zinc-400 shrink-0" />
                       <span className="truncate">{gateway.locationName}</span>
-                    </span>
+                    </button>
                   )}
                   <span className="ml-auto font-medium text-zinc-600 dark:text-zinc-300">
                     {connectedCount} {connectedCount === 1 ? "bin" : "bins"}
@@ -252,7 +267,7 @@ export default function GatewayActionMenu({
                 type="button"
                 onClick={() => {
                   setIsOpen(false);
-                  onViewDetails(gateway);
+                  onViewDetails(gateway, "overview");
                 }}
                 className="group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-700 transition-all hover:bg-blue-50/80 hover:text-blue-700 dark:text-zinc-300 dark:hover:bg-blue-950/40 dark:hover:text-blue-300"
               >
@@ -265,6 +280,32 @@ export default function GatewayActionMenu({
                   </span>
                   <span className="text-[10px] text-zinc-400 dark:text-zinc-500 leading-tight">
                     Telemetry, signal & bins
+                  </span>
+                </div>
+              </button>
+
+              {/* Hardware & Map */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false);
+                  if (onViewMap) {
+                    onViewMap(gateway);
+                  } else {
+                    onViewDetails(gateway, "specs");
+                  }
+                }}
+                className="group flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium text-zinc-700 transition-all hover:bg-emerald-50/80 hover:text-emerald-700 dark:text-zinc-300 dark:hover:bg-emerald-950/40 dark:hover:text-emerald-300"
+              >
+                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-emerald-100/70 text-emerald-600 transition-colors group-hover:bg-emerald-600 group-hover:text-white dark:bg-emerald-900/40 dark:text-emerald-400 dark:group-hover:bg-emerald-500 dark:group-hover:text-white">
+                  <MapPin className="h-3.5 w-3.5" />
+                </div>
+                <div className="flex flex-col min-w-0">
+                  <span className="font-medium leading-tight">
+                    Hardware & Map
+                  </span>
+                  <span className="text-[10px] text-zinc-400 dark:text-zinc-500 leading-tight">
+                    Site location & LoRa coverage
                   </span>
                 </div>
               </button>

@@ -14,8 +14,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
-      <body className="min-h-full flex flex-col bg-zinc-50 dark:bg-zinc-950 font-sans text-zinc-900 dark:text-zinc-50">
+    <html
+      lang="en"
+      className="h-full antialiased overflow-hidden"
+      suppressHydrationWarning
+    >
+      <body className="h-full overflow-hidden flex flex-col bg-zinc-50 dark:bg-zinc-950 font-sans text-zinc-900 dark:text-zinc-50">
         <Script
           id="smartbin-theme"
           strategy="beforeInteractive"

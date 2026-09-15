@@ -52,7 +52,7 @@ export default function ActivityLogsPage() {
 
   // Query & Filter states
   const [page, setPage] = useState<number>(1);
-  const [limit, setLimit] = useState<number>(20);
+  const [limit, setLimit] = useState<number>(10);
   const [searchTerm, setSearchTerm] = useState<string>("");
   const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [resourceFilter, setResourceFilter] = useState<string>("all");
@@ -377,129 +377,124 @@ export default function ActivityLogsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-zinc-900 text-slate-800 dark:text-zinc-100 flex flex-col">
-      <main className="flex-1 p-6 space-y-6 overflow-y-auto">
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Activity Logs
-            </h1>
-            <p className="text-sm text-slate-500 dark:text-zinc-400">
-              Immutable audit trail of system operations, administrative
-              changes, and device telemetry events.
-            </p>
-          </div>
+    <div className="space-y-6 pb-8">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+            Activity Logs
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-zinc-400">
+            Immutable audit trail of system operations, administrative changes,
+            and device telemetry events.
+          </p>
         </div>
+      </div>
 
-        {/* Error Alert if any */}
-        {error && (
-          <div className="flex items-center justify-between p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs text-rose-800 dark:text-rose-300 shadow-xs">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
-              <span>{error}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setError(null)}
-              className="text-rose-500 hover:text-rose-700 dark:hover:text-rose-200 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+      {/* Error Alert if any */}
+      {error && (
+        <div className="flex items-center justify-between p-4 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 rounded-xl text-xs text-rose-800 dark:text-rose-300 shadow-xs">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+            <span>{error}</span>
           </div>
-        )}
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="text-rose-500 hover:text-rose-700 dark:hover:text-rose-200 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
-        {/* Stats Summary KPIs */}
-        <ActivityLogSummaryKpis
-          stats={stats}
-          statsError={statsError}
-          recentLogs={logs}
-          todayLogs={unfilteredTodayLogs}
-          loading={statsLoading}
-          selectedStatusFilter={statusFilter}
-          onSelectStatusFilter={(st) => {
-            setStatusFilter(st);
-            setPage(1);
-          }}
-          selectedActionFilter={actionFilter}
-          onSelectActionFilter={(act) => {
-            setActionFilter(act);
-            setPage(1);
-          }}
-          isTodayActive={isTodayFilterActive}
-          onToggleTodayFilter={handleToggleTodayFilter}
-        />
+      {/* Stats Summary KPIs */}
+      <ActivityLogSummaryKpis
+        stats={stats}
+        statsError={statsError}
+        recentLogs={logs}
+        todayLogs={unfilteredTodayLogs}
+        loading={statsLoading}
+        selectedStatusFilter={statusFilter}
+        onSelectStatusFilter={(st) => {
+          setStatusFilter(st);
+          setPage(1);
+        }}
+        selectedActionFilter={actionFilter}
+        onSelectActionFilter={(act) => {
+          setActionFilter(act);
+          setPage(1);
+        }}
+        isTodayActive={isTodayFilterActive}
+        onToggleTodayFilter={handleToggleTodayFilter}
+      />
 
-        {/* Filter Bar */}
-        <ActivityLogFilterBar
-          searchTerm={searchTerm}
-          onSearchChange={handleSearchChange}
-          resourceFilter={resourceFilter}
-          onResourceFilterChange={(r) => {
-            setResourceFilter(r);
-            setPage(1);
-          }}
-          actionFilter={actionFilter}
-          onActionFilterChange={(a) => {
-            setActionFilter(a);
-            setPage(1);
-          }}
-          statusFilter={statusFilter}
-          onStatusFilterChange={(st) => {
-            setStatusFilter(st);
-            setPage(1);
-          }}
-          districtFilter={districtFilter}
-          onDistrictFilterChange={(d) => {
-            setDistrictFilter(d);
-            setPage(1);
-          }}
-          startDate={startDate}
-          onStartDateChange={(sd) => {
-            setStartDate(sd);
-            setPage(1);
-          }}
-          endDate={endDate}
-          onEndDateChange={(ed) => {
-            setEndDate(ed);
-            setPage(1);
-          }}
-          onResetFilters={handleResetFilters}
-          onRefresh={handleRefresh}
-          refreshing={refreshing}
-          onExport={handleExport}
-          exporting={exporting}
-          hasActiveFilters={hasActiveFilters}
-        />
+      {/* Filter Bar */}
+      <ActivityLogFilterBar
+        searchTerm={searchTerm}
+        onSearchChange={handleSearchChange}
+        resourceFilter={resourceFilter}
+        onResourceFilterChange={(r) => {
+          setResourceFilter(r);
+          setPage(1);
+        }}
+        actionFilter={actionFilter}
+        onActionFilterChange={(a) => {
+          setActionFilter(a);
+          setPage(1);
+        }}
+        statusFilter={statusFilter}
+        onStatusFilterChange={(st) => {
+          setStatusFilter(st);
+          setPage(1);
+        }}
+        districtFilter={districtFilter}
+        onDistrictFilterChange={(d) => {
+          setDistrictFilter(d);
+          setPage(1);
+        }}
+        startDate={startDate}
+        onStartDateChange={(sd) => {
+          setStartDate(sd);
+          setPage(1);
+        }}
+        endDate={endDate}
+        onEndDateChange={(ed) => {
+          setEndDate(ed);
+          setPage(1);
+        }}
+        onResetFilters={handleResetFilters}
+        onRefresh={handleRefresh}
+        refreshing={refreshing}
+        onExport={handleExport}
+        exporting={exporting}
+        hasActiveFilters={hasActiveFilters}
+      />
 
-        {/* Logs Data Table */}
-        <ActivityLogDataTable
-          logs={logs}
-          loading={loading}
-          selectedLogId={selectedLog?.id}
-          onSelectLog={handleSelectLog}
-          onClearFilters={hasActiveFilters ? handleResetFilters : undefined}
-        />
+      {/* Logs Data Table */}
+      <ActivityLogDataTable
+        logs={logs}
+        loading={loading}
+        selectedLogId={selectedLog?.id}
+        onSelectLog={handleSelectLog}
+        onClearFilters={hasActiveFilters ? handleResetFilters : undefined}
+      />
 
-        {/* Pagination Footer */}
-        <ActivityLogPagination
-          page={page}
-          limit={limit}
-          total={total}
-          totalPages={totalPages}
-          onPageChange={setPage}
-          onLimitChange={(newLimit) => {
-            setLimit(newLimit);
-            setPage(1);
-          }}
-        />
+      {/* Pagination Footer */}
+      <ActivityLogPagination
+        page={page}
+        limit={limit}
+        total={total}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        onLimitChange={(newLimit) => {
+          setLimit(newLimit);
+          setPage(1);
+        }}
+      />
 
-        {/* Inspection Details Drawer */}
-        <ActivityLogDetailsDrawer
-          log={selectedLog}
-          onClose={handleCloseDrawer}
-        />
-      </main>
+      {/* Inspection Details Drawer */}
+      <ActivityLogDetailsDrawer log={selectedLog} onClose={handleCloseDrawer} />
     </div>
   );
 }

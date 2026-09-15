@@ -199,6 +199,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5564,
     longitude: 104.9282,
     locationName: "Central Operations Hub, Daun Penh",
+    district: "Daun Penh",
     telemetrySnapshot: {
       port: 1883,
       ipAddress: "10.14.0.21",
@@ -227,6 +228,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5721,
     longitude: 104.9234,
     locationName: "Daun Penh Sector B, St. 178",
+    district: "Daun Penh",
     telemetrySnapshot: {
       packetLossPct: 18.5,
       signalRssi: -118,
@@ -251,6 +253,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5588,
     longitude: 104.9175,
     locationName: "Primary Data Center, BKK1",
+    district: "Boeung Keng Kang",
     telemetrySnapshot: {
       latencyMs: 380,
       errorStack:
@@ -273,6 +276,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5696,
     longitude: 104.9211,
     locationName: "Central Market (Phsar Thmey), North Gate",
+    district: "Daun Penh",
     telemetrySnapshot: {
       fillLevelPct: 96,
       batteryPct: 78,
@@ -299,6 +303,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5645,
     longitude: 104.9351,
     locationName: "Sisowath Quay, Riverside",
+    district: "Daun Penh",
     telemetrySnapshot: {
       batteryPct: 92,
       signalRssi: -74,
@@ -321,6 +326,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5435,
     longitude: 104.9196,
     locationName: "St. 113, Boeng Keng Kang 3",
+    district: "Boeung Keng Kang",
     telemetrySnapshot: {
       batteryPct: 14,
       signalRssi: -92,
@@ -345,6 +351,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5588,
     longitude: 104.9175,
     locationName: "Primary Data Center, BKK1",
+    district: "Boeung Keng Kang",
     telemetrySnapshot: {
       latencyMs: 85,
       ipAddress: "10.14.2.103",
@@ -370,6 +377,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5765,
     longitude: 104.9155,
     locationName: "Tuol Kork Ingestion Hub",
+    district: "Toul Kork",
     telemetrySnapshot: {
       latencyMs: 92,
       packetLossPct: 4.2,
@@ -391,6 +399,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5564,
     longitude: 104.9282,
     locationName: "Central Operations Hub, Daun Penh",
+    district: "Daun Penh",
     telemetrySnapshot: {
       snr: 8.5,
       lastPing: "30 mins ago",
@@ -415,6 +424,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5581,
     longitude: 104.9123,
     locationName: "National Olympic Stadium, West Gate",
+    district: "7 Makara",
     telemetrySnapshot: {
       batteryPct: 84,
       signalRssi: -95,
@@ -441,6 +451,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5588,
     longitude: 104.9175,
     locationName: "Primary Data Center, BKK1",
+    district: "Boeung Keng Kang",
     telemetrySnapshot: {
       latencyMs: 45,
       ipAddress: "10.14.1.88",
@@ -462,6 +473,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5492,
     longitude: 104.9412,
     locationName: "Diamond Island (Koh Pich), Sector E",
+    district: "Chamkar Mon",
     telemetrySnapshot: {
       snr: 10.2,
       signalRssi: -71,
@@ -488,6 +500,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5832,
     longitude: 104.8964,
     locationName: "Tuol Kork Substation, St. 289",
+    district: "Toul Kork",
     resolutionNotes:
       "Utility technician reconnected breaker switch. Grid AC power restored and UPS charging back to 100%.",
     telemetrySnapshot: {
@@ -516,6 +529,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5588,
     longitude: 104.9175,
     locationName: "Primary Data Center, BKK1",
+    district: "Boeung Keng Kang",
     resolutionNotes:
       "Automated maintenance completed in 42 seconds with zero query degradation.",
     telemetrySnapshot: {
@@ -543,6 +557,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5564,
     longitude: 104.9282,
     locationName: "Central Operations Hub, Daun Penh",
+    district: "Daun Penh",
     resolutionNotes:
       "Auto-renewed Let's Encrypt TLS certificate via certbot and reloaded NGINX ingress proxy.",
     telemetrySnapshot: {
@@ -571,6 +586,7 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
     latitude: 11.5627,
     longitude: 104.9317,
     locationName: "Royal Palace Park, Samdach Sothearos Blvd",
+    district: "Daun Penh",
     resolutionNotes:
       "Field technician cleaned debris from acoustic transducer and recalibrated zero-baseline.",
     telemetrySnapshot: {
@@ -1760,18 +1776,172 @@ export async function acknowledgeAlertsBatchApi(
   return json?.data ?? json ?? { count: ids.length };
 }
 
+export async function resolveAlertsBatchApi(
+  ids: string[],
+  resolutionNotes = "Resolved by Operations Administrator",
+  existingAlerts?: AlertItem[] | null,
+): Promise<{
+  count: number;
+  resolvedIds: string[];
+  failedRestorationIds?: string[];
+}> {
+  const alertMap = new Map<string, AlertItem>();
+  if (existingAlerts) {
+    for (const a of existingAlerts) {
+      if (a?.id) alertMap.set(a.id, a);
+    }
+  }
+  for (const a of inMemoryAlerts) {
+    if (a?.id && !alertMap.has(a.id)) {
+      alertMap.set(a.id, a);
+    }
+  }
+
+  if (isFixtureModeEnabled()) {
+    const resolvedIds: string[] = [];
+    const now = new Date().toISOString();
+    inMemoryAlerts = inMemoryAlerts.map((alert) => {
+      if (ids.includes(alert.id)) {
+        resolvedIds.push(alert.id);
+        removeLocalAcknowledged(alert.id);
+        setLocalMaintenance(alert.id, false);
+        return {
+          ...alert,
+          status: "RESOLVED",
+          resolutionNotes,
+          resolvedAt: now,
+          isUnderMaintenance: false,
+        };
+      }
+      return alert;
+    });
+
+    return { count: resolvedIds.length, resolvedIds, failedRestorationIds: [] };
+  }
+
+  const res = await authenticatedFetch("/alerts/batch-resolve", {
+    method: "POST",
+    body: JSON.stringify({ ids, resolutionNotes }),
+  });
+  if (!res.ok) {
+    // Fallback: resolve individually, passing alert records so maintenance bins are restored
+    const resolvedIds: string[] = [];
+    const failedRestorationIds: string[] = [];
+    const results = await Promise.allSettled(
+      ids.map(async (id) => {
+        let alert = alertMap.get(id);
+        if (!alert) {
+          try {
+            alert = await fetchAlertByIdApi(id);
+            alertMap.set(id, alert);
+          } catch {
+            // Proceed with null if individual fetch fails
+          }
+        }
+        return resolveAlertApi(id, resolutionNotes, alert);
+      }),
+    );
+    results.forEach((r, i) => {
+      if (r.status === "fulfilled") {
+        resolvedIds.push(ids[i]);
+        if (r.value?.isUnderMaintenance) {
+          failedRestorationIds.push(ids[i]);
+        }
+      }
+    });
+    if (resolvedIds.length === 0 && ids.length > 0) {
+      const errorMsg = await extractErrorMessage(
+        res,
+        "Failed to batch resolve alerts",
+      );
+      throw new Error(errorMsg);
+    }
+    return { count: resolvedIds.length, resolvedIds, failedRestorationIds };
+  }
+
+  const json = await res.json().catch(() => null);
+  const data = json?.data ?? json ?? {};
+
+  // Reconcile resolved IDs: if server explicitly provides resolvedIds array, use it.
+  // Otherwise treat missing ID list as unverified and reconcile against alert statuses.
+  let candidateResolvedIds: string[];
+  if (Array.isArray(data.resolvedIds)) {
+    candidateResolvedIds = data.resolvedIds.filter(
+      (id: unknown): id is string => typeof id === "string" && ids.includes(id),
+    );
+  } else {
+    // Treat missing resolvedIds as unverified: refetch and reconcile before mutating local state
+    const fetchResults = await Promise.allSettled(
+      ids.map((id) => fetchAlertByIdApi(id)),
+    );
+    candidateResolvedIds = [];
+    fetchResults.forEach((result, idx) => {
+      if (
+        result.status === "fulfilled" &&
+        result.value?.status === "RESOLVED"
+      ) {
+        candidateResolvedIds.push(ids[idx]);
+        if (result.value) {
+          alertMap.set(ids[idx], result.value);
+        }
+      }
+    });
+  }
+
+  // Restore maintenance bins for resolved alerts and commit local state only after confirmation
+  const verifiedResolvedIds: string[] = [];
+  const failedRestorationIds: string[] = [];
+  for (const id of candidateResolvedIds) {
+    // Clear local acknowledgment state on verified server resolution
+    removeLocalAcknowledged(id);
+    verifiedResolvedIds.push(id);
+
+    let alert = alertMap.get(id);
+    if (!alert) {
+      try {
+        alert = await fetchAlertByIdApi(id);
+        alertMap.set(id, alert);
+      } catch {
+        // Ignore fetch failure
+      }
+    }
+
+    if (alert?.isUnderMaintenance && alert.binId) {
+      try {
+        await toggleAlertMaintenanceApi(id, false, alert);
+      } catch (err) {
+        failedRestorationIds.push(id);
+        console.error(
+          `Failed to restore bin operational status for resolved alert ${id}:`,
+          err,
+        );
+      }
+    }
+  }
+
+  return {
+    count: verifiedResolvedIds.length,
+    resolvedIds: verifiedResolvedIds,
+    failedRestorationIds,
+  };
+}
+
 export async function resolveAlertApi(
   id: string,
   resolutionNotes = "Resolved by Operations Administrator",
   existingAlert?: AlertItem | null,
 ): Promise<AlertItem> {
+  const targetAlert =
+    existingAlert || inMemoryAlerts.find((a) => a.id === id) || null;
+
   if (isFixtureModeEnabled()) {
     removeLocalAcknowledged(id);
+    setLocalMaintenance(id, false);
     const index = inMemoryAlerts.findIndex((a) => a.id === id);
     const baseAlert =
       index !== -1
         ? inMemoryAlerts[index]
-        : existingAlert || {
+        : targetAlert || {
             id,
             severity: "INFO" as const,
             sourceType: "SMARTBIN" as const,
@@ -1816,23 +1986,37 @@ export async function resolveAlertApi(
     throw new Error(errorMsg);
   }
 
-  // Clear local acknowledgment state on successful resolution
+  // Clear local acknowledgment state on verified successful resolution
   removeLocalAcknowledged(id);
 
-  // If this alert placed a smart bin under maintenance, automatically restore its operational status
-  if (existingAlert?.isUnderMaintenance && existingAlert.binId) {
+  // If this alert placed a smart bin under maintenance, automatically restore its operational status.
+  // Restoration is a secondary follow-up: if restoring the bin fails, log the failure and preserve
+  // the bin's maintenance state without reporting the already-successful alert resolution as failed.
+  let maintenanceRestored = false;
+  if (targetAlert?.isUnderMaintenance && targetAlert.binId) {
     try {
-      await toggleAlertMaintenanceApi(id, false, existingAlert);
+      await toggleAlertMaintenanceApi(id, false, targetAlert);
+      maintenanceRestored = true;
     } catch (err) {
-      console.warn("Auto-clearing maintenance mode on alert resolution:", err);
+      console.error(
+        `Alert ${id} was resolved, but failed to restore bin ${targetAlert.binId} operational status:`,
+        err,
+      );
     }
   }
 
-  const json = await res.json();
-  const normalized = normalizeAlertItem(json.data ?? json);
+  const json = await res.json().catch(() => null);
+  const normalized = normalizeAlertItem(
+    (json && (json.data ?? json)) || { id, status: "RESOLVED" },
+  );
   return {
     ...normalized,
-    isUnderMaintenance: false,
+    status: "RESOLVED",
+    resolvedAt: normalized.resolvedAt || new Date().toISOString(),
+    resolutionNotes: normalized.resolutionNotes || resolutionNotes,
+    isUnderMaintenance: targetAlert?.isUnderMaintenance
+      ? !maintenanceRestored
+      : false,
   };
 }
 

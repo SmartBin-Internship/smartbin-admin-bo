@@ -605,6 +605,487 @@ describe("alert.service", () => {
       expect(map["alert-to-resolve"]).toBeUndefined();
     });
 
+    it("resolveAlertApi should succeed, clear local ACK, and preserve maintenance state when bin restoration fails", async () => {
+      setFixtureMode(false);
+      const {
+        resolveAlertApi,
+        setLocalAcknowledged,
+        getLocalAcknowledgedMap,
+        setLocalMaintenance,
+        getLocalMaintenanceMap,
+      } = await import("./alert.service");
+
+      const maintenanceAlert: AlertItem = {
+        id: "alert-single-maint-fail",
+        binId: "bin-maint-single-1",
+        isUnderMaintenance: true,
+        severity: "CRITICAL",
+        sourceType: "SMARTBIN",
+        source: "SmartBin Device",
+        subSource: "BIN-S1",
+        title: "Motor Stalled",
+        description: "Under maintenance",
+        timestamp: "5 mins ago",
+        createdAt: new Date().toISOString(),
+        status: "ACK",
+      };
+
+      setLocalAcknowledged("alert-single-maint-fail", "Marcus");
+      setLocalMaintenance("alert-single-maint-fail", true);
+
+      vi.spyOn(apiModule, "authenticatedFetch").mockImplementation(
+        async (url: string) => {
+          if (url.includes("/alerts/alert-single-maint-fail/resolve")) {
+            return new Response(
+              JSON.stringify({
+                data: {
+                  id: "alert-single-maint-fail",
+                  status: "RESOLVED",
+                  binId: "bin-maint-single-1",
+                },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          if (url === "/bins/bin-maint-single-1") {
+            return new Response(
+              JSON.stringify({
+                data: { id: "bin-maint-single-1", fillLevelPct: 20 },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          if (url.includes("/bins/bin-maint-single-1/status")) {
+            return new Response(
+              JSON.stringify({ message: "Bin update failed" }),
+              { status: 500, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({}), { status: 200 });
+        },
+      );
+
+      const res = await resolveAlertApi(
+        "alert-single-maint-fail",
+        "Resolved notes",
+        maintenanceAlert,
+      );
+
+      expect(res.status).toBe("RESOLVED");
+      expect(res.isUnderMaintenance).toBe(true);
+
+      const ackMap = getLocalAcknowledgedMap();
+      expect(ackMap["alert-single-maint-fail"]).toBeUndefined();
+
+      const maintMap = getLocalMaintenanceMap();
+      expect(maintMap["alert-single-maint-fail"]).toBe(true);
+    });
+
+    it("resolveAlertsBatchApi in fixture mode should resolve alerts and clear local ACK state", async () => {
+      setFixtureMode(true);
+      const {
+        resolveAlertsBatchApi,
+        fetchAllAlertsApi,
+        setLocalAcknowledged,
+        getLocalAcknowledgedMap,
+        resetInMemoryAlerts,
+      } = await import("./alert.service");
+
+      resetInMemoryAlerts();
+      const all = await fetchAllAlertsApi();
+      const targets = [all[1].id, all[4].id]; // ack alerts
+
+      setLocalAcknowledged(targets[0], "Marcus");
+      setLocalAcknowledged(targets[1], "Elena");
+
+      const res = await resolveAlertsBatchApi(targets, "Batch verified");
+      expect(res.count).toBe(2);
+
+      const refreshed = await fetchAllAlertsApi();
+      const item1 = refreshed.find((a) => a.id === targets[0]);
+      const item2 = refreshed.find((a) => a.id === targets[1]);
+      expect(item1?.status).toBe("RESOLVED");
+      expect(item2?.status).toBe("RESOLVED");
+
+      const ackMap = getLocalAcknowledgedMap();
+      expect(ackMap[targets[0]]).toBeUndefined();
+      expect(ackMap[targets[1]]).toBeUndefined();
+    });
+
+    it("resolveAlertsBatchApi with 2xx response reporting partial success with explicit resolvedIds should only clear ACK for resolved IDs", async () => {
+      setFixtureMode(false);
+      const {
+        resolveAlertsBatchApi,
+        setLocalAcknowledged,
+        getLocalAcknowledgedMap,
+      } = await import("./alert.service");
+
+      setLocalAcknowledged("alert-p1", "Marcus");
+      setLocalAcknowledged("alert-p2", "Elena");
+
+      vi.spyOn(apiModule, "authenticatedFetch").mockImplementation(
+        async (url: string) => {
+          if (url.includes("/alerts/batch-resolve")) {
+            return new Response(
+              JSON.stringify({
+                data: { count: 1, resolvedIds: ["alert-p1"] },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({}), { status: 200 });
+        },
+      );
+
+      const res = await resolveAlertsBatchApi(
+        ["alert-p1", "alert-p2"],
+        "Partial batch",
+      );
+
+      expect(res.count).toBe(1);
+      expect(res.resolvedIds).toEqual(["alert-p1"]);
+
+      const ackMap = getLocalAcknowledgedMap();
+      expect(ackMap["alert-p1"]).toBeUndefined();
+      expect(ackMap["alert-p2"]?.by).toBe("Elena");
+    });
+
+    it("resolveAlertsBatchApi with 2xx response omitting resolvedIds should reconcile alert statuses and preserve unverified local state", async () => {
+      setFixtureMode(false);
+      const {
+        resolveAlertsBatchApi,
+        setLocalAcknowledged,
+        getLocalAcknowledgedMap,
+      } = await import("./alert.service");
+
+      setLocalAcknowledged("alert-unver-1", "Marcus");
+      setLocalAcknowledged("alert-unver-2", "Elena");
+
+      vi.spyOn(apiModule, "authenticatedFetch").mockImplementation(
+        async (url: string) => {
+          if (url.includes("/alerts/batch-resolve")) {
+            // Server reports count of 1, but completely omits resolvedIds
+            return new Response(
+              JSON.stringify({
+                data: { count: 1 },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          if (url === "/alerts/alert-unver-1") {
+            return new Response(
+              JSON.stringify({
+                data: {
+                  id: "alert-unver-1",
+                  status: "RESOLVED",
+                  title: "Resolved alert",
+                },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          if (url === "/alerts/alert-unver-2") {
+            return new Response(
+              JSON.stringify({
+                data: {
+                  id: "alert-unver-2",
+                  status: "ACK",
+                  title: "Still unverified alert",
+                },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({}), { status: 200 });
+        },
+      );
+
+      const res = await resolveAlertsBatchApi(
+        ["alert-unver-1", "alert-unver-2"],
+        "Batch resolve with missing IDs",
+      );
+
+      // Reconciled: only alert-unver-1 verified as RESOLVED
+      expect(res.count).toBe(1);
+      expect(res.resolvedIds).toEqual(["alert-unver-1"]);
+
+      const ackMap = getLocalAcknowledgedMap();
+      expect(ackMap["alert-unver-1"]).toBeUndefined();
+      // Failed / unverified alert-unver-2 retains its actionable local ACK state
+      expect(ackMap["alert-unver-2"]?.by).toBe("Elena");
+    });
+
+    it("resolveAlertsBatchApi fallback should restore operational status for maintenance smart bins", async () => {
+      setFixtureMode(false);
+      const {
+        resolveAlertsBatchApi,
+        setLocalAcknowledged,
+        getLocalAcknowledgedMap,
+      } = await import("./alert.service");
+
+      const maintenanceAlert: AlertItem = {
+        id: "alert-maint-fb-1",
+        binId: "bin-maint-101",
+        isUnderMaintenance: true,
+        severity: "CRITICAL",
+        sourceType: "SMARTBIN",
+        source: "SmartBin Device",
+        subSource: "BIN-101",
+        title: "Sensor Failure",
+        description: "Requires maintenance",
+        timestamp: "10 mins ago",
+        createdAt: new Date().toISOString(),
+        status: "ACK",
+      };
+
+      setLocalAcknowledged("alert-maint-fb-1", "Marcus");
+
+      const fetchUrls: { url: string; method?: string; body?: string }[] = [];
+      vi.spyOn(apiModule, "authenticatedFetch").mockImplementation(
+        async (url: string, init?: RequestInit) => {
+          fetchUrls.push({
+            url,
+            method: init?.method,
+            body: init?.body ? String(init.body) : undefined,
+          });
+
+          // 1. Batch resolve endpoint fails (e.g. 400 Bad Request)
+          if (url.includes("/alerts/batch-resolve")) {
+            return new Response(
+              JSON.stringify({
+                message:
+                  "Maintenance alerts must be resolved individually via PATCH /alerts/:id/resolve",
+              }),
+              { status: 400, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          // 2. Individual resolve succeeds
+          if (url.includes("/alerts/alert-maint-fb-1/resolve")) {
+            return new Response(
+              JSON.stringify({
+                data: {
+                  id: "alert-maint-fb-1",
+                  status: "RESOLVED",
+                  binId: "bin-maint-101",
+                },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          // 3. Status PATCH restores bin operational status
+          if (url.includes("/bins/bin-maint-101/status")) {
+            return new Response(
+              JSON.stringify({
+                data: { id: "bin-maint-101", status: "AVAILABLE" },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          // 4. Fetch bin during toggleAlertMaintenanceApi
+          if (url.includes("/bins/bin-maint-101")) {
+            return new Response(
+              JSON.stringify({
+                data: { id: "bin-maint-101", fillLevelPct: 10 },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({}), { status: 200 });
+        },
+      );
+
+      const res = await resolveAlertsBatchApi(
+        ["alert-maint-fb-1"],
+        "Resolved maintenance incident",
+        [maintenanceAlert],
+      );
+
+      expect(res.count).toBe(1);
+      expect(res.resolvedIds).toEqual(["alert-maint-fb-1"]);
+
+      // Verify bin status update was sent
+      const binStatusPatch = fetchUrls.find((f) =>
+        f.url.includes("/bins/bin-maint-101/status"),
+      );
+      expect(binStatusPatch).toBeDefined();
+      expect(binStatusPatch?.method).toBe("PATCH");
+
+      const ackMap = getLocalAcknowledgedMap();
+      expect(ackMap["alert-maint-fb-1"]).toBeUndefined();
+    });
+
+    it("resolveAlertsBatchApi fallback reports alert as resolved and clears local ACK even when bin restoration fails", async () => {
+      setFixtureMode(false);
+      const {
+        resolveAlertsBatchApi,
+        setLocalAcknowledged,
+        getLocalAcknowledgedMap,
+        setLocalMaintenance,
+        getLocalMaintenanceMap,
+      } = await import("./alert.service");
+
+      const maintenanceAlert: AlertItem = {
+        id: "alert-maint-fb-fail",
+        binId: "bin-maint-102",
+        isUnderMaintenance: true,
+        severity: "CRITICAL",
+        sourceType: "SMARTBIN",
+        source: "SmartBin Device",
+        subSource: "BIN-102",
+        title: "Motor Stalled",
+        description: "Under maintenance",
+        timestamp: "5 mins ago",
+        createdAt: new Date().toISOString(),
+        status: "ACK",
+      };
+
+      setLocalAcknowledged("alert-maint-fb-fail", "Marcus");
+      setLocalMaintenance("alert-maint-fb-fail", true);
+
+      vi.spyOn(apiModule, "authenticatedFetch").mockImplementation(
+        async (url: string) => {
+          // 1. Batch resolve fails
+          if (url.includes("/alerts/batch-resolve")) {
+            return new Response(
+              JSON.stringify({ message: "Batch resolve rejected" }),
+              { status: 400, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          // 2. Individual resolve succeeds
+          if (url.includes("/alerts/alert-maint-fb-fail/resolve")) {
+            return new Response(
+              JSON.stringify({
+                data: {
+                  id: "alert-maint-fb-fail",
+                  status: "RESOLVED",
+                  binId: "bin-maint-102",
+                },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          // 3. Bin fetch
+          if (url === "/bins/bin-maint-102") {
+            return new Response(
+              JSON.stringify({
+                data: { id: "bin-maint-102", fillLevelPct: 20 },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          // 4. Bin status restoration fails with 500
+          if (url.includes("/bins/bin-maint-102/status")) {
+            return new Response(
+              JSON.stringify({ message: "Database connection failed" }),
+              { status: 500, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({}), { status: 200 });
+        },
+      );
+
+      const res = await resolveAlertsBatchApi(
+        ["alert-maint-fb-fail"],
+        "Attempt resolution",
+        [maintenanceAlert],
+      );
+
+      // Alert reported as resolved because individual /resolve succeeded
+      expect(res.count).toBe(1);
+      expect(res.resolvedIds).toEqual(["alert-maint-fb-fail"]);
+      expect(res.failedRestorationIds).toEqual(["alert-maint-fb-fail"]);
+
+      // Local ACK state cleared on verified server resolution
+      const ackMap = getLocalAcknowledgedMap();
+      expect(ackMap["alert-maint-fb-fail"]).toBeUndefined();
+
+      // Maintenance state preserved
+      const maintMap = getLocalMaintenanceMap();
+      expect(maintMap["alert-maint-fb-fail"]).toBe(true);
+    });
+
+    it("resolveAlertsBatchApi with 2xx response reports alert as resolved and clears local ACK even when bin restoration fails", async () => {
+      setFixtureMode(false);
+      const {
+        resolveAlertsBatchApi,
+        setLocalAcknowledged,
+        getLocalAcknowledgedMap,
+        setLocalMaintenance,
+        getLocalMaintenanceMap,
+      } = await import("./alert.service");
+
+      const maintenanceAlert: AlertItem = {
+        id: "alert-maint-2xx-fail",
+        binId: "bin-maint-202",
+        isUnderMaintenance: true,
+        severity: "CRITICAL",
+        sourceType: "SMARTBIN",
+        source: "SmartBin Device",
+        subSource: "BIN-202",
+        title: "Compressor Issue",
+        description: "Under maintenance",
+        timestamp: "5 mins ago",
+        createdAt: new Date().toISOString(),
+        status: "ACK",
+      };
+
+      setLocalAcknowledged("alert-maint-2xx-fail", "Marcus");
+      setLocalMaintenance("alert-maint-2xx-fail", true);
+
+      vi.spyOn(apiModule, "authenticatedFetch").mockImplementation(
+        async (url: string) => {
+          // 1. Batch resolve endpoint succeeds with 200
+          if (url.includes("/alerts/batch-resolve")) {
+            return new Response(
+              JSON.stringify({
+                data: {
+                  count: 1,
+                  resolvedIds: ["alert-maint-2xx-fail"],
+                },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          // 2. Bin fetch
+          if (url === "/bins/bin-maint-202") {
+            return new Response(
+              JSON.stringify({
+                data: { id: "bin-maint-202", fillLevelPct: 20 },
+              }),
+              { status: 200, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          // 3. Bin restoration PATCH fails with 500
+          if (url.includes("/bins/bin-maint-202/status")) {
+            return new Response(
+              JSON.stringify({ message: "Internal server error" }),
+              { status: 500, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(JSON.stringify({}), { status: 200 });
+        },
+      );
+
+      const res = await resolveAlertsBatchApi(
+        ["alert-maint-2xx-fail"],
+        "Resolve 2xx batch",
+        [maintenanceAlert],
+      );
+
+      // Alert confirmed resolved by batch endpoint
+      expect(res.count).toBe(1);
+      expect(res.resolvedIds).toEqual(["alert-maint-2xx-fail"]);
+      expect(res.failedRestorationIds).toEqual(["alert-maint-2xx-fail"]);
+
+      // Local ACK state cleared
+      const ackMap = getLocalAcknowledgedMap();
+      expect(ackMap["alert-maint-2xx-fail"]).toBeUndefined();
+
+      // Maintenance state preserved
+      const maintMap = getLocalMaintenanceMap();
+      expect(maintMap["alert-maint-2xx-fail"]).toBe(true);
+    });
+
     it("assignTechnicianApi should throw on non-2xx response", async () => {
       setFixtureMode(false);
       const { assignTechnicianApi } = await import("./alert.service");

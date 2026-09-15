@@ -21,9 +21,24 @@ import {
   Search,
   Building2,
   Shield,
+  Loader2,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { GatewayRecord } from "@/services/gateway.service";
 import { BinStatusEnum } from "@/services/bin.service";
+
+const GatewayLocationPreviewMap = dynamic(
+  () => import("@/components/map/GatewayLocationPreviewMap"),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[180px] w-full items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-100 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
+        <Loader2 className="h-4 w-4 animate-spin text-blue-500 mr-2" />
+        <span>Loading map preview...</span>
+      </div>
+    ),
+  },
+);
 
 interface GatewayDetailsDrawerProps {
   gateway: GatewayRecord | null;
@@ -34,6 +49,7 @@ interface GatewayDetailsDrawerProps {
   onDelete: (gateway: GatewayRecord) => void;
   onUnassignBin: (gatewayId: string, binId: string) => Promise<void>;
   canManage?: boolean | ((gateway: GatewayRecord | null) => boolean);
+  initialTab?: TabType;
 }
 
 type TabType = "overview" | "bins" | "specs";
@@ -99,6 +115,7 @@ export default function GatewayDetailsDrawer({
   onDelete,
   onUnassignBin,
   canManage: canManageProp = true,
+  initialTab = "overview",
 }: GatewayDetailsDrawerProps) {
   const canManage =
     typeof canManageProp === "function"
@@ -109,9 +126,29 @@ export default function GatewayDetailsDrawer({
   const [copiedEui, setCopiedEui] = useState(false);
   const [unassigningBinId, setUnassigningBinId] = useState<string | null>(null);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [activeTab, setActiveTab] = useState<TabType>("overview");
+  const [activeTab, setActiveTab] = useState<TabType>(initialTab);
   const [binSearchQuery, setBinSearchQuery] = useState("");
   const [isClosing, setIsClosing] = useState(false);
+  const [prevTrackKey, setPrevTrackKey] = useState(
+    `${gateway?.id}_${initialTab}`,
+  );
+
+  if (prevTrackKey !== `${gateway?.id}_${initialTab}`) {
+    setPrevTrackKey(`${gateway?.id}_${initialTab}`);
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }
+
+  const hasGps = Boolean(
+    gateway &&
+    gateway.latitude !== null &&
+    gateway.latitude !== undefined &&
+    gateway.longitude !== null &&
+    gateway.longitude !== undefined &&
+    !isNaN(Number(gateway.latitude)) &&
+    !isNaN(Number(gateway.longitude)),
+  );
 
   // Animated close handler
   const handleAnimatedClose = useCallback(() => {
@@ -487,6 +524,58 @@ export default function GatewayDetailsDrawer({
                 )}
               </div>
 
+              {/* Geospatial Deployment Map Preview Card */}
+              <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-3.5 space-y-2.5 dark:border-zinc-800/80 dark:bg-zinc-900/40">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-zinc-800 dark:text-zinc-200 font-semibold">
+                    <MapPin className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                    <span>Deployment Site & Map</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("specs")}
+                    className="text-[10px] font-semibold text-blue-600 hover:text-blue-700 dark:text-blue-400 cursor-pointer"
+                  >
+                    Hardware & Map &rarr;
+                  </button>
+                </div>
+
+                {hasGps ? (
+                  <GatewayLocationPreviewMap
+                    latitude={Number(gateway.latitude)}
+                    longitude={Number(gateway.longitude)}
+                    gatewayName={gateway.name}
+                    eui={gateway.eui}
+                    locationName={gateway.locationName}
+                    district={gateway.district}
+                    isOnline={gateway.isOnline}
+                    connectedBins={connectedBins}
+                    height="185px"
+                  />
+                ) : (
+                  <div className="rounded-xl border border-dashed border-zinc-200 bg-white/70 p-4 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-850 dark:text-zinc-400 space-y-1.5">
+                    <MapPin className="h-5 w-5 mx-auto text-zinc-400 opacity-60" />
+                    <p className="font-semibold text-zinc-700 dark:text-zinc-300">
+                      No GPS coordinates mapped for this gateway
+                    </p>
+                    <p className="text-[11px] text-zinc-400">
+                      Pin the deployment location on the map to monitor wireless
+                      telemetry coverage.
+                    </p>
+                    {canManage && (
+                      <button
+                        type="button"
+                        onClick={() => onEdit(gateway)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 border border-blue-200/60 dark:border-blue-800/60 px-2.5 py-1 text-[11px] font-semibold hover:bg-blue-100/70 transition-colors cursor-pointer mt-1"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        <span>Add GPS Location</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
               {/* Connected Bins Quick Preview */}
               <div className="rounded-2xl border border-zinc-200/80 bg-zinc-50/70 p-3.5 dark:border-zinc-800/80 dark:bg-zinc-900/40">
                 <div className="flex items-center justify-between mb-2.5">
@@ -802,28 +891,41 @@ export default function GatewayDetailsDrawer({
                     </span>
                   </div>
 
-                  {gateway.latitude !== null &&
-                  gateway.latitude !== undefined &&
-                  gateway.longitude !== null &&
-                  gateway.longitude !== undefined &&
-                  !isNaN(Number(gateway.latitude)) &&
-                  !isNaN(Number(gateway.longitude)) ? (
-                    <div className="flex items-center justify-between border-t border-zinc-200/70 pt-2.5 dark:border-zinc-800/70">
-                      <span className="text-zinc-500 dark:text-zinc-400 font-medium">
-                        GPS Coordinates
-                      </span>
-                      <a
-                        href={`https://www.google.com/maps?q=${gateway.latitude},${gateway.longitude}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 bg-blue-50/80 hover:bg-blue-100/80 dark:bg-blue-950/50 dark:hover:bg-blue-900/50 border border-blue-200/70 dark:border-blue-800/60 px-2.5 py-1 rounded-lg transition-colors shadow-2xs"
-                      >
-                        <span>
-                          {Number(gateway.latitude).toFixed(6)},{" "}
-                          {Number(gateway.longitude).toFixed(6)}
+                  {hasGps ? (
+                    <div className="space-y-2 border-t border-zinc-200/70 pt-2.5 dark:border-zinc-800/70">
+                      <div className="flex items-center justify-between">
+                        <span className="text-zinc-500 dark:text-zinc-400 font-medium">
+                          GPS Coordinates
                         </span>
-                        <ExternalLink className="h-3 w-3 shrink-0" />
-                      </a>
+                        <a
+                          href={`https://www.google.com/maps?q=${gateway.latitude},${gateway.longitude}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 font-mono text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 bg-blue-50/80 hover:bg-blue-100/80 dark:bg-blue-950/50 dark:hover:bg-blue-900/50 border border-blue-200/70 dark:border-blue-800/60 px-2.5 py-1 rounded-lg transition-colors shadow-2xs"
+                        >
+                          <span>
+                            {Number(gateway.latitude).toFixed(6)},{" "}
+                            {Number(gateway.longitude).toFixed(6)}
+                          </span>
+                          <ExternalLink className="h-3 w-3 shrink-0" />
+                        </a>
+                      </div>
+
+                      {/* Embedded Live Map */}
+                      <div className="pt-1">
+                        <GatewayLocationPreviewMap
+                          latitude={Number(gateway.latitude)}
+                          longitude={Number(gateway.longitude)}
+                          gatewayName={gateway.name}
+                          eui={gateway.eui}
+                          locationName={gateway.locationName}
+                          district={gateway.district}
+                          isOnline={gateway.isOnline}
+                          connectedBins={connectedBins}
+                          height="220px"
+                          zoom={15}
+                        />
+                      </div>
                     </div>
                   ) : (
                     <div className="border-t border-zinc-200/70 pt-2 text-zinc-400 text-[11px] italic dark:border-zinc-800/70">

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   X,
   User,
@@ -28,6 +28,42 @@ export default function ActivityLogDetailsDrawer({
   onClose,
 }: ActivityLogDetailsDrawerProps) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Close drawer on Escape key press
+  useEffect(() => {
+    if (!log) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [log, onClose]);
+
+  // Lock background scrolling while drawer is active
+  useEffect(() => {
+    if (!log) return;
+    const originalBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const mainScrollContainer = document.querySelector(
+      "main.overflow-y-auto",
+    ) as HTMLElement | null;
+    const originalMainOverflow = mainScrollContainer
+      ? mainScrollContainer.style.overflow
+      : "";
+    if (mainScrollContainer) {
+      mainScrollContainer.style.overflow = "hidden";
+    }
+
+    return () => {
+      document.body.style.overflow = originalBodyOverflow;
+      if (mainScrollContainer) {
+        mainScrollContainer.style.overflow = originalMainOverflow;
+      }
+    };
+  }, [log]);
 
   if (!log) return null;
 
@@ -68,10 +104,14 @@ export default function ActivityLogDetailsDrawer({
       <div
         className="fixed inset-0 z-40 bg-zinc-950/40 backdrop-blur-xs transition-opacity animate-in fade-in"
         onClick={onClose}
+        onWheel={(e) => e.stopPropagation()}
       />
 
       {/* Drawer Container */}
-      <div className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col bg-white dark:bg-zinc-950 shadow-2xl border-l border-slate-200 dark:border-zinc-800 animate-in slide-in-from-right duration-200">
+      <div
+        className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col bg-white dark:bg-zinc-950 shadow-2xl border-l border-slate-200 dark:border-zinc-800 animate-in slide-in-from-right duration-200"
+        onWheel={(e) => e.stopPropagation()}
+      >
         {/* Drawer Header */}
         <div className="flex items-center justify-between border-b border-slate-200 dark:border-zinc-800 px-6 py-4">
           <div className="flex items-center gap-3">
@@ -107,7 +147,7 @@ export default function ActivityLogDetailsDrawer({
         </div>
 
         {/* Drawer Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-5 space-y-6">
           {/* Status & Action Highlight Banner */}
           <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-200 dark:border-zinc-800">
             <div>

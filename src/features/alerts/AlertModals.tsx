@@ -155,7 +155,7 @@ export function CreateIncidentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
       <div
         className="fixed inset-0 bg-zinc-950/50 backdrop-blur-xs transition-opacity"
         onClick={handleClose}
@@ -420,7 +420,7 @@ export function ResolveAlertModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
       <div
         className="fixed inset-0 bg-zinc-950/50 backdrop-blur-xs transition-opacity"
         onClick={handleClose}

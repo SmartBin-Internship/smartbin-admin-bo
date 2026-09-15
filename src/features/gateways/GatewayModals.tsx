@@ -13,7 +13,6 @@ import {
   MapPin,
   Sparkles,
   Shield,
-  Lock,
   Edit3,
   Loader2,
 } from "lucide-react";
@@ -24,12 +23,27 @@ import {
 } from "@/services/gateway.service";
 import { SmartBinRecord } from "@/services/bin.service";
 import type { PinnedLocationDetails } from "@/components/map/LocationPickerMap";
-import {
-  PHNOM_PENH_DISTRICTS,
-  isMatchingDistrict,
-  matchKnownDistrict,
-} from "@/utils/district.utils";
+import { DistrictSelectDropdown } from "@/components/forms/DistrictSelectDropdown";
+import { isMatchingDistrict, matchKnownDistrict } from "@/utils/district.utils";
 import { getStoredUser, isSubAdminRole } from "@/services/auth.service";
+
+// Canonical Phnom Penh district coordinates for centering map on selection
+const DISTRICT_COORDS: Record<string, [number, number]> = {
+  "Daun Penh": [11.5722, 104.9238],
+  "Chamkar Mon": [11.5435, 104.9281],
+  "Toul Kork": [11.5768, 104.8966],
+  "7 Makara": [11.5621, 104.9155],
+  "Sen Sok": [11.5898, 104.8687],
+  Meanchey: [11.5284, 104.9123],
+  "Chroy Changvar": [11.6025, 104.9351],
+  "Boeung Keng Kang": [11.5512, 104.9211],
+  "Por Senchey": [11.5482, 104.8354],
+  Dangkao: [11.4851, 104.8652],
+  "Russey Keo": [11.6152, 104.9085],
+  "Chbar Ampov": [11.5289, 104.9542],
+  "Prek Pnov": [11.6582, 104.8465],
+  Kamboul: [11.5268, 104.7654],
+};
 
 const LocationPickerMap = dynamic(
   () => import("@/components/map/LocationPickerMap"),
@@ -149,12 +163,6 @@ function GatewayFormModalContent({
       "";
 
   const [district, setDistrict] = useState<string>(initialDistrictVal);
-  const [isCustomDistrict, setIsCustomDistrict] = useState<boolean>(
-    Boolean(
-      initialDistrictVal &&
-      !(PHNOM_PENH_DISTRICTS as readonly string[]).includes(initialDistrictVal),
-    ),
-  );
 
   // Structured placement states
   const [zone, setZone] = useState(initialParsed.zone);
@@ -214,7 +222,18 @@ function GatewayFormModalContent({
 
   const locationName = isManualLocation ? customLocation : composedLocation;
 
-  // Apply reverse-geocoded location data to inputs
+  // Center map on selected district coordinates
+  const mapDefaultCenter: [number, number] = useMemo(() => {
+    if (district && DISTRICT_COORDS[district]) {
+      return DISTRICT_COORDS[district];
+    }
+    if (userDistrict && DISTRICT_COORDS[userDistrict]) {
+      return DISTRICT_COORDS[userDistrict];
+    }
+    return [11.5564, 104.9282];
+  }, [district, userDistrict]);
+
+  // Apply reverse-geocoded location data to inputs (Autofill block page fields)
   const handleApplyPinnedAddress = (details: PinnedLocationDetails) => {
     if (isOutOfJurisdiction) return;
     if (details.district) {
@@ -226,7 +245,18 @@ function GatewayFormModalContent({
     } else if (details.city) {
       setZone(details.city);
     }
-    if (details.landmarkName) {
+
+    // Autofill Building / Block / Hall
+    const bldCandidate =
+      details.building ||
+      (details.landmarkName && details.landmarkName !== details.street
+        ? details.landmarkName
+        : "");
+    if (bldCandidate) {
+      setBuilding(bldCandidate);
+    }
+
+    if (details.landmarkName && details.landmarkName !== bldCandidate) {
       setLandmark(details.landmarkName);
     } else if (details.street) {
       setLandmark(details.street);
@@ -460,14 +490,8 @@ function GatewayFormModalContent({
                         const m = matchKnownDistrict(pinnedDetails.district);
                         if (m) {
                           setDistrict(m);
-                          setIsCustomDistrict(
-                            !(
-                              PHNOM_PENH_DISTRICTS as readonly string[]
-                            ).includes(m),
-                          );
                         } else if (pinnedDetails.district) {
                           setDistrict(pinnedDetails.district);
-                          setIsCustomDistrict(true);
                         }
                       }}
                       className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 transition-colors cursor-pointer"
@@ -479,83 +503,15 @@ function GatewayFormModalContent({
                   )}
               </div>
 
-              {isSubAdmin ? (
-                <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-zinc-100/80 px-3 py-2 text-xs font-semibold text-zinc-700 dark:border-zinc-800 dark:bg-zinc-800/80 dark:text-zinc-300 shadow-2xs">
-                  <Lock className="h-3.5 w-3.5 text-zinc-400" />
-                  <span>{userDistrict}</span>
-                  <span className="text-[10px] font-normal text-zinc-500 dark:text-zinc-400">
-                    (Sub-Admin Assigned Jurisdiction)
-                  </span>
-                </div>
-              ) : isCustomDistrict ? (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={district}
-                    onChange={(e) => setDistrict(e.target.value)}
-                    placeholder="Enter Khan or District name..."
-                    className="h-9 w-full rounded-xl border border-blue-500 bg-white px-3 text-xs font-semibold text-zinc-900 outline-none focus:border-blue-600 dark:border-blue-600 dark:bg-zinc-900 dark:text-zinc-100 shadow-2xs"
-                    autoFocus
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsCustomDistrict(false);
-                      if (
-                        !(PHNOM_PENH_DISTRICTS as readonly string[]).includes(
-                          district,
-                        )
-                      ) {
-                        setDistrict("");
-                      }
-                    }}
-                    className="h-9 rounded-xl border border-zinc-200 bg-white px-3 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 whitespace-nowrap shadow-2xs cursor-pointer"
-                  >
-                    14 Khans List
-                  </button>
-                </div>
-              ) : (
-                <select
-                  value={
-                    district &&
-                    (PHNOM_PENH_DISTRICTS as readonly string[]).includes(
-                      district,
-                    )
-                      ? district
-                      : district
-                        ? "__custom__"
-                        : ""
-                  }
-                  onChange={(e) => {
-                    if (e.target.value === "__custom__") {
-                      setIsCustomDistrict(true);
-                    } else {
-                      setDistrict(e.target.value);
-                    }
-                  }}
-                  className="h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs font-semibold text-zinc-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 dark:border-zinc-700/80 dark:bg-zinc-800/90 dark:text-zinc-100 shadow-2xs cursor-pointer"
-                >
-                  <option value="">
-                    Select District Jurisdiction (Phnom Penh)...
-                  </option>
-                  {PHNOM_PENH_DISTRICTS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                  {district &&
-                    !(PHNOM_PENH_DISTRICTS as readonly string[]).includes(
-                      district,
-                    ) && (
-                      <option value="__custom__">
-                        {district} (Custom / Other)
-                      </option>
-                    )}
-                  <option value="__custom__">
-                    + Other / Custom District...
-                  </option>
-                </select>
-              )}
+              <DistrictSelectDropdown
+                value={district}
+                onChange={(val) => {
+                  setDistrict(val);
+                }}
+                isSubAdmin={isSubAdmin}
+                subAdminDistrict={userDistrict}
+              />
+
               <p className="text-[10px] text-zinc-400 dark:text-zinc-500">
                 Required for Sub-Admin district routing, alert filtering, and
                 telemetry counts.
@@ -612,6 +568,28 @@ function GatewayFormModalContent({
                       <p className="text-xs font-semibold truncate">
                         {pinnedDetails.fullAddress}
                       </p>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-1 text-[10px] text-emerald-700 dark:text-emerald-300">
+                        {pinnedDetails.district && (
+                          <span className="bg-emerald-100/70 dark:bg-emerald-900/40 px-1.5 py-0.5 rounded font-medium">
+                            District: {pinnedDetails.district}
+                          </span>
+                        )}
+                        {(pinnedDetails.building ||
+                          (pinnedDetails.landmarkName &&
+                            pinnedDetails.landmarkName !==
+                              pinnedDetails.street)) && (
+                          <span className="bg-emerald-100/70 dark:bg-emerald-900/40 px-1.5 py-0.5 rounded font-medium">
+                            Block/Building:{" "}
+                            {pinnedDetails.building ||
+                              pinnedDetails.landmarkName}
+                          </span>
+                        )}
+                        {pinnedDetails.street && (
+                          <span className="bg-emerald-100/70 dark:bg-emerald-900/40 px-1.5 py-0.5 rounded font-medium">
+                            Street: {pinnedDetails.street}
+                          </span>
+                        )}
+                      </div>
                       {isOutOfJurisdiction && (
                         <p className="text-[10px] font-semibold text-rose-600 dark:text-rose-400">
                           Pinned location is outside your assigned district (
@@ -700,9 +678,39 @@ function GatewayFormModalContent({
 
                     {/* Building / Block / Hall */}
                     <div>
-                      <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
-                        Building / Block / Hall
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="block text-[10px] font-semibold text-zinc-600 dark:text-zinc-400">
+                          Building / Block / Hall
+                        </label>
+                        {(pinnedDetails?.building ||
+                          (pinnedDetails?.landmarkName &&
+                            pinnedDetails.landmarkName !==
+                              pinnedDetails.street)) &&
+                          building !==
+                            (pinnedDetails.building ||
+                              pinnedDetails.landmarkName) &&
+                          !isOutOfJurisdiction && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBuilding(
+                                  pinnedDetails.building ||
+                                    pinnedDetails.landmarkName ||
+                                    "",
+                                )
+                              }
+                              className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 truncate max-w-[160px] transition-colors cursor-pointer"
+                              title="Click to fill building or block from map pin"
+                            >
+                              <Sparkles className="h-2.5 w-2.5 shrink-0" />
+                              <span className="truncate">
+                                Use:{" "}
+                                {pinnedDetails.building ||
+                                  pinnedDetails.landmarkName}
+                              </span>
+                            </button>
+                          )}
+                      </div>
                       <input
                         type="text"
                         placeholder="e.g. Building A, Science Wing"
@@ -839,6 +847,7 @@ function GatewayFormModalContent({
                 <LocationPickerMap
                   latitude={latitude ? parseFloat(latitude) : undefined}
                   longitude={longitude ? parseFloat(longitude) : undefined}
+                  defaultCenter={mapDefaultCenter}
                   restrictedDistrict={isSubAdmin ? userDistrict : undefined}
                   onChange={(details) => {
                     setPinnedDetails(details);
@@ -868,6 +877,18 @@ function GatewayFormModalContent({
                     } else if (!zone.trim() && details.city) {
                       setZone(details.city);
                     }
+
+                    // Autofill building / block if field is currently empty
+                    const bldCandidate =
+                      details.building ||
+                      (details.landmarkName &&
+                      details.landmarkName !== details.street
+                        ? details.landmarkName
+                        : "");
+                    if (!building.trim() && bldCandidate) {
+                      setBuilding(bldCandidate);
+                    }
+
                     if (
                       !landmark.trim() &&
                       (details.landmarkName || details.street)

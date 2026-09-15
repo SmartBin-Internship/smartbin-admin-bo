@@ -201,6 +201,7 @@ interface AlertFilterBarProps {
   // Batch selections
   selectedCount?: number;
   onBatchAcknowledge?: () => void;
+  onBatchResolve?: () => void;
   onClearSelection?: () => void;
   canManage?: boolean;
 }
@@ -220,6 +221,7 @@ export default function AlertFilterBar({
   onResetFilters,
   selectedCount = 0,
   onBatchAcknowledge,
+  onBatchResolve,
   onClearSelection,
   canManage = true,
 }: AlertFilterBarProps) {
@@ -406,8 +408,19 @@ export default function AlertFilterBar({
                 onClick={onBatchAcknowledge}
                 className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
+                <Check className="w-3.5 h-3.5" />
                 <span>Acknowledge All</span>
+              </button>
+            )}
+
+            {canManage && onBatchResolve && (
+              <button
+                type="button"
+                onClick={onBatchResolve}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer shadow-xs"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Resolve Selected</span>
               </button>
             )}
 

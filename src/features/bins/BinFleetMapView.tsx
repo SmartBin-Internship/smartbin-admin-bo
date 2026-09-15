@@ -81,7 +81,16 @@ function MapBoundsController({
         }, 1300);
         return () => {
           if (timerId) clearTimeout(timerId);
-          if (typeof map.stop === "function") map.stop();
+          try {
+            if (
+              typeof map.stop === "function" &&
+              (map as unknown as { _mapPane?: unknown })._mapPane
+            ) {
+              map.stop();
+            }
+          } catch {
+            // Guard against calling stop when map has already been destroyed/unmounted
+          }
         };
       }
     }

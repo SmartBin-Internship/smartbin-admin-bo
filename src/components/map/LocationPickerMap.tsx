@@ -99,7 +99,9 @@ export interface PinnedLocationDetails {
   longitude: number;
   fullAddress?: string;
   district?: string;
+  suburb?: string;
   street?: string;
+  building?: string;
   landmarkName?: string;
   city?: string;
 }
@@ -140,16 +142,29 @@ async function reverseGeocodeCoords(
       addr.suburb ||
       addr.town ||
       addr.borough ||
-      addr.neighbourhood ||
       addr.county ||
       "";
+    const suburb = addr.quarter || addr.suburb || addr.neighbourhood || "";
     const street =
       addr.road || addr.pedestrian || addr.footway || addr.residential || "";
-    const landmarkName =
-      (data.name && data.name !== addr.road ? data.name : "") ||
+
+    // Candidate for building / block / hall / place name
+    const buildingCandidate =
       addr.building ||
+      (data.name && data.name !== street && data.name !== district
+        ? data.name
+        : "") ||
+      addr.amenity ||
+      addr.office ||
+      addr.commercial ||
+      (addr.house_number ? `No. ${addr.house_number}` : "") ||
+      "";
+
+    const landmarkName =
+      (data.name && data.name !== street ? data.name : "") ||
       addr.amenity ||
       addr.tourism ||
+      buildingCandidate ||
       "";
     const city = addr.city || addr.state || "";
 
@@ -158,7 +173,9 @@ async function reverseGeocodeCoords(
       longitude: lon,
       fullAddress,
       district,
+      suburb,
       street,
+      building: buildingCandidate,
       landmarkName,
       city,
     };
@@ -186,8 +203,15 @@ function MapViewController({
       // Guard against race conditions during fast unmount
     }
     return () => {
-      if (typeof map.stop === "function") {
-        map.stop();
+      try {
+        if (
+          typeof map.stop === "function" &&
+          (map as unknown as { _mapPane?: unknown })._mapPane
+        ) {
+          map.stop();
+        }
+      } catch {
+        // Guard against calling stop when map has already been destroyed/unmounted
       }
     };
   }, [center, zoom, map]);
@@ -541,11 +565,17 @@ export default function LocationPickerMap({
                   {restrictedDistrict}). Address cannot be filled.
                 </p>
               ) : activePinnedDetails?.district ? (
-                <div className="flex items-center gap-2 text-[10px] text-emerald-700 dark:text-emerald-300 mt-0.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-emerald-700 dark:text-emerald-300 mt-0.5">
                   <span>
                     <strong>Zone/District:</strong>{" "}
                     {activePinnedDetails.district}
                   </span>
+                  {activePinnedDetails.building && (
+                    <span>
+                      • <strong>Building/Block:</strong>{" "}
+                      {activePinnedDetails.building}
+                    </span>
+                  )}
                   {activePinnedDetails.street && (
                     <span>
                       • <strong>Street:</strong> {activePinnedDetails.street}

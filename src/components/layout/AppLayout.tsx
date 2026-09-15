@@ -83,7 +83,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   // Always render login page immediately without layout
   if (isLoginPage) {
     return (
-      <main className="min-h-screen w-full bg-white dark:bg-black">
+      <main className="min-h-screen w-full bg-white dark:bg-black overflow-y-auto">
         {children}
       </main>
     );
@@ -119,7 +119,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // Render main layout once authorized
   return (
-    <div className="flex h-screen w-screen overflow-hidden">
+    <div className="flex h-screen w-full overflow-hidden">
       {/* Sidebar Panel */}
       <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
 
