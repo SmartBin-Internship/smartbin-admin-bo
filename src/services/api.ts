@@ -6,6 +6,7 @@ import {
 } from "./auth.service";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3000";
+export const API_VERSION = process.env.NEXT_PUBLIC_API_VERSION ?? "1.0";
 
 export function getApiUrl(path: string): string {
   return `${API_BASE_URL.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
@@ -49,7 +50,10 @@ async function refreshAccessToken(): Promise<string | null> {
   try {
     const response = await fetch(getApiUrl("/auth/refresh"), {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-version": API_VERSION,
+      },
       body: JSON.stringify({ refreshToken }),
     });
 
@@ -76,10 +80,26 @@ export async function authenticatedFetch(
   const isFormData =
     typeof FormData !== "undefined" && options.body instanceof FormData;
 
+  const customHeaders: Record<string, string> = {};
+  if (options.headers) {
+    if (options.headers instanceof Headers) {
+      options.headers.forEach((value, key) => {
+        customHeaders[key] = value;
+      });
+    } else if (Array.isArray(options.headers)) {
+      options.headers.forEach(([key, value]) => {
+        customHeaders[key] = value;
+      });
+    } else {
+      Object.assign(customHeaders, options.headers);
+    }
+  }
+
   const headers: Record<string, string> = {
     ...(!isFormData ? { "Content-Type": "application/json" } : {}),
+    "x-api-version": API_VERSION,
     ...(getAuthHeaders() as Record<string, string>),
-    ...((options.headers as Record<string, string>) || {}),
+    ...customHeaders,
   };
 
   const response = await fetch(getApiUrl(path), {

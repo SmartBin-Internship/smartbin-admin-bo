@@ -44,6 +44,7 @@ export async function login(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      "x-api-version": process.env.NEXT_PUBLIC_API_VERSION ?? "1.0",
     },
     body: JSON.stringify(credentials),
   });
@@ -144,10 +145,26 @@ export function isDistrictScoped(role?: string): boolean {
 }
 
 /**
+ * Maintenance restriction check: non-super-admin users are barred from platform during maintenance mode
+ */
+export function isMaintenanceRestricted(
+  role?: string,
+  isMaintenanceMode?: boolean,
+): boolean {
+  if (!isMaintenanceMode) return false;
+  return !isSuperAdminRole(role);
+}
+
+/**
  * Per-route authorization check
  */
-export function canAccessRoute(pathname: string, role?: string): boolean {
+export function canAccessRoute(
+  pathname: string,
+  role?: string,
+  isMaintenanceMode?: boolean,
+): boolean {
   if (!hasPortalAccess(role)) return false;
+  if (isMaintenanceRestricted(role, isMaintenanceMode)) return false;
 
   return true;
 }
