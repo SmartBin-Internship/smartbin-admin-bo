@@ -101,9 +101,9 @@ export default function ProductPreview({ product }: ProductPreviewProps) {
       )}
 
       <div className="mt-4 flex flex-wrap gap-2 text-sm text-slate-500 dark:text-slate-400">
-        {product.category && (
+        {product.capacity && (
           <span className="rounded-lg bg-slate-100 px-3 py-1.5 dark:bg-slate-800">
-            {product.category}
+            {product.capacity}
           </span>
         )}
 

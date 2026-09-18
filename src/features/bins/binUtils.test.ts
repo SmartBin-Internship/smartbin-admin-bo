@@ -110,6 +110,15 @@ describe("binUtils Unit Tests", () => {
       expect(deriveOperationalStatus(noStatusBin)).toBe(BinStatusEnum.OFFLINE);
     });
 
+    it("returns the raw status when fill level is missing", () => {
+      const bin = {
+        id: "7",
+        name: "BIN-007",
+        status: { status: BinStatusEnum.WARNING, fillLevelPct: null },
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(bin)).toBe(BinStatusEnum.WARNING);
+    });
+
     it("promotes AVAILABLE to FULL when fill exceeds critical threshold", () => {
       const bin = {
         id: "4",
@@ -130,6 +139,22 @@ describe("binUtils Unit Tests", () => {
         status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 83 },
       } as unknown as SmartBinRecord;
       expect(deriveOperationalStatus(bin)).toBe(BinStatusEnum.WARNING);
+    });
+
+    it("uses default thresholds when not provided", () => {
+      const fullBin = {
+        id: "8",
+        name: "BIN-008",
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 92 },
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(fullBin)).toBe(BinStatusEnum.FULL);
+
+      const warningBin = {
+        id: "9",
+        name: "BIN-009",
+        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 82 },
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(warningBin)).toBe(BinStatusEnum.WARNING);
     });
 
     it("returns AVAILABLE when fill level is normal", () => {

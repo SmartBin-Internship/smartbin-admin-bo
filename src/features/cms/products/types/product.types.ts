@@ -1,6 +1,5 @@
 export type ProductStatus = "draft" | "published" | "unpublished";
-export type ProductCategory =
-  "Smart Bins" | "Waste Analytics" | "Collections" | "Sensors";
+export type ProductCapacity = "5L" | "10L" | "20L" | "50L";
 
 export interface ProductSpecification {
   id: string;
@@ -10,7 +9,7 @@ export interface ProductSpecification {
 export interface CmsProduct {
   id: string;
   name: string;
-  category: ProductCategory;
+  capacity: ProductCapacity;
   tagline: string;
   description: string;
   price: string;
@@ -23,4 +22,10 @@ export interface CmsProduct {
   applications: string[];
   status: ProductStatus;
   updatedAt: string;
+  /**
+   * Optimistic-concurrency token from the backend. Every PATCH sends the
+   * version it loaded; the backend rejects the write with 409 (surfaced as
+   * `CmsConflictError`) if another admin has since changed the record.
+   */
+  version: number;
 }

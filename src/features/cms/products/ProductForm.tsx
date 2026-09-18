@@ -6,30 +6,20 @@ import Image from "next/image";
 
 import ProductPreview from "./ProductPreview";
 
-import { mockProducts, productCategories } from "./data/mockProducts";
+import { productCapacities } from "./data/mockProducts";
 import {
-  getProductItems,
-  MEDIA_REFERENCE_REMOVED_EVENT,
-  upsertProduct,
-} from "./data/productStore";
-import {
-  MISSING_MEDIA_REFERENCES_ERROR,
-  PRODUCT_REQUIRED_FIELDS_ERROR,
-  getMissingMediaReferences,
-  isProductComplete,
-} from "./validation";
+  createProductApi,
+  getProductApi,
+  updateProductApi,
+} from "@/services/cms.service";
+import { PRODUCT_REQUIRED_FIELDS_ERROR, isProductComplete } from "./validation";
 import DeleteConfirmDialog from "../shared/DeleteConfirmDialog";
 import MediaPicker from "../media/components/MediaPicker";
-import {
-  createMediaReference,
-  resolveMediaReference,
-  syncProductMediaUsage,
-} from "../media/data/mediaStore";
 import type { MediaItem } from "../media/types/media.types";
 
 import type {
   CmsProduct,
-  ProductCategory,
+  ProductCapacity,
   ProductSpecification,
   ProductStatus,
 } from "./types/product.types";
@@ -45,7 +35,7 @@ const emptyProduct: CmsProduct = {
 
   name: "",
 
-  category: "Smart Bins",
+  capacity: "50L",
 
   tagline: "",
 
@@ -70,6 +60,9 @@ const emptyProduct: CmsProduct = {
   status: "draft",
 
   updatedAt: "",
+
+  // A create carries no version; an edit replaces this with the loaded one.
+  version: 0,
 };
 
 function textToArray(value: string): string[] {
@@ -82,16 +75,7 @@ function textToArray(value: string): string[] {
 export default function ProductForm({ mode, productId }: ProductFormProps) {
   const router = useRouter();
 
-  const existingProduct =
-    mode === "edit"
-      ? mockProducts.find((product) => product.id === productId)
-      : undefined;
-
-  const [form, setForm] = useState<CmsProduct>(
-    existingProduct ?? {
-      ...emptyProduct,
-    },
-  );
+  const [form, setForm] = useState<CmsProduct>({ ...emptyProduct });
 
   const [pendingStatus, setPendingStatus] = useState<ProductStatus | null>(
     null,
@@ -99,131 +83,49 @@ export default function ProductForm({ mode, productId }: ProductFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [isHydrated, setIsHydrated] = useState(mode === "create");
   const [isMissingProduct, setIsMissingProduct] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  /** Synchronous in-flight flag — see `handleSave` for why the state isn't enough. */
+  const isSavingRef = useRef(false);
   const [isMediaPickerOpen, setIsMediaPickerOpen] = useState(false);
 
-  const [featuresText, setFeaturesText] = useState(
-    existingProduct?.features.join("\n") ?? "",
-  );
-
-  const [benefitsText, setBenefitsText] = useState(
-    existingProduct?.benefits.join("\n") ?? "",
-  );
-
-  const [applicationsText, setApplicationsText] = useState(
-    existingProduct?.applications.join("\n") ?? "",
-  );
-  const persistedImagesRef = useRef<string[]>(existingProduct?.images ?? []);
-  const currentImagesRef = useRef(form.images);
+  const [featuresText, setFeaturesText] = useState("");
+  const [benefitsText, setBenefitsText] = useState("");
+  const [applicationsText, setApplicationsText] = useState("");
 
   useEffect(() => {
-    currentImagesRef.current = form.images;
-  }, [form.images]);
+    if (mode === "create" || !productId) return;
 
-  useEffect(() => {
-    if (mode === "create") return;
-
-    const hydrate = window.setTimeout(() => {
-      const storedProduct = getProductItems().find(
-        (product) => product.id === productId,
-      );
-
-      if (storedProduct) {
-        setForm(storedProduct);
-        persistedImagesRef.current = storedProduct.images;
-        setFeaturesText(storedProduct.features.join("\n"));
-        setBenefitsText(storedProduct.benefits.join("\n"));
-        setApplicationsText(storedProduct.applications.join("\n"));
+    let cancelled = false;
+    getProductApi(productId)
+      .then((product) => {
+        if (cancelled) return;
+        setForm(product);
+        setFeaturesText(product.features.join("\n"));
+        setBenefitsText(product.benefits.join("\n"));
+        setApplicationsText(product.applications.join("\n"));
         setIsMissingProduct(false);
-      } else {
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
         setForm({ ...emptyProduct });
-        setFeaturesText("");
-        setBenefitsText("");
-        setApplicationsText("");
         setIsMissingProduct(true);
         setError(
-          "This product could not be found. It may have been deleted in another tab.",
+          err instanceof Error
+            ? err.message
+            : "This product could not be found.",
         );
-      }
-
-      setIsHydrated(true);
-    }, 0);
-
-    return () => window.clearTimeout(hydrate);
-  }, [mode, productId]);
-
-  useEffect(() => {
-    if (mode !== "edit" || !productId) return;
-
-    const removeMediaReference = (mediaId: string, mediaUrl?: string) => {
-      const reference = createMediaReference(mediaId);
-      setForm((current) =>
-        current.images.some(
-          (image) => image === reference || image === mediaUrl,
-        )
-          ? {
-              ...current,
-              images: current.images.filter(
-                (image) => image !== reference && image !== mediaUrl,
-              ),
-            }
-          : current,
-      );
-    };
-
-    const handleReferenceRemoved = (event: Event) => {
-      const detail = (
-        event as CustomEvent<{ mediaId?: string; mediaUrl?: string }>
-      ).detail;
-      if (detail?.mediaId)
-        removeMediaReference(detail.mediaId, detail.mediaUrl);
-    };
-
-    const handleProductsStorageChange = (event: StorageEvent) => {
-      if (event.key !== "smartbin-cms-products") return;
-      const latestProduct = getProductItems().find(
-        (product) => product.id === productId,
-      );
-      if (!latestProduct) return;
-
-      const hasUnsavedImageChanges =
-        currentImagesRef.current.length !== persistedImagesRef.current.length ||
-        currentImagesRef.current.some(
-          (image, index) => image !== persistedImagesRef.current[index],
-        );
-
-      setForm((current) => ({
-        ...current,
-        images: hasUnsavedImageChanges ? current.images : latestProduct.images,
-        status: latestProduct.status,
-        updatedAt: latestProduct.updatedAt,
-      }));
-    };
-
-    window.addEventListener(
-      MEDIA_REFERENCE_REMOVED_EVENT,
-      handleReferenceRemoved,
-    );
-    window.addEventListener("storage", handleProductsStorageChange);
+      })
+      .finally(() => {
+        if (!cancelled) setIsHydrated(true);
+      });
 
     return () => {
-      window.removeEventListener(
-        MEDIA_REFERENCE_REMOVED_EVENT,
-        handleReferenceRemoved,
-      );
-      window.removeEventListener("storage", handleProductsStorageChange);
+      cancelled = true;
     };
   }, [mode, productId]);
 
   const handleMediaSelect = (media: MediaItem) => {
-    const mediaReference = createMediaReference(media.id);
-    const alreadyAttached = form.images.some(
-      (image) =>
-        image === mediaReference ||
-        image === media.url ||
-        resolveMediaReference(image) === media.url,
-    );
-
-    if (alreadyAttached) {
+    if (form.images.includes(media.url)) {
       setError("This image is already attached to the product.");
       setIsMediaPickerOpen(false);
       return;
@@ -231,7 +133,7 @@ export default function ProductForm({ mode, productId }: ProductFormProps) {
 
     setForm((current) => ({
       ...current,
-      images: [...current.images, mediaReference].slice(0, 5),
+      images: [...current.images, media.url].slice(0, 5),
     }));
     setError(null);
     setIsMediaPickerOpen(false);
@@ -342,74 +244,59 @@ export default function ProductForm({ mode, productId }: ProductFormProps) {
     );
   }
 
-  /*
-   * MOCK SAVE
+  /**
+   * Persist the product through `/cms/products`.
    *
-   * Later this is where you will call
-   * cms.service.ts / backend APIs.
+   * `isSavingRef` — not the `isSaving` state the button's `disabled` reads —
+   * is what stops a double click. `setIsSaving(true)` only schedules a render,
+   * so two clicks landing in the same React batch would both fall through to
+   * `createProductApi` and create two products: the POST carries no
+   * idempotency key, so the backend cannot recognise the second as a repeat.
+   * A ref is written synchronously, which closes that window. It is cleared
+   * again on failure so the admin can retry, but deliberately *not* on
+   * success — the screen is navigating away, and re-enabling the button
+   * before it does would reopen the same gap.
    */
   const handleSave = async (status: ProductStatus) => {
+    if (isSavingRef.current) return;
+
     if (isMissingProduct) {
-      setError(
-        "This product could not be found. It may have been deleted in another tab.",
-      );
+      setError("This product could not be found.");
       return;
     }
 
-    if (getMissingMediaReferences(previewProduct.images).length > 0) {
-      setError(MISSING_MEDIA_REFERENCES_ERROR);
-      return;
-    }
+    const nextStatus: ProductStatus = mode === "create" ? "draft" : status;
 
-    if (status === "published" && !isProductComplete(previewProduct)) {
+    if (nextStatus === "published" && !isProductComplete(previewProduct)) {
       setError(PRODUCT_REQUIRED_FIELDS_ERROR);
       return;
     }
 
     setError(null);
+    isSavingRef.current = true;
+    setIsSaving(true);
 
     const productToSave: CmsProduct = {
       ...previewProduct,
-
-      status,
-
-      updatedAt: new Date().toISOString().split("T")[0],
+      status: nextStatus,
     };
 
-    const savedProductId = productToSave.id || `PRODUCT-${Date.now()}`;
-    if (!form.id) {
-      setForm((current) => ({ ...current, id: savedProductId }));
-    }
-
-    const saved = await upsertProduct({
-      ...productToSave,
-      status: mode === "create" ? "draft" : status,
-      id: savedProductId,
-    });
-
-    if (!saved) {
+    try {
+      if (mode === "create") {
+        await createProductApi(productToSave);
+      } else {
+        await updateProductApi(form.id, productToSave);
+      }
+      router.push("/cms/products");
+    } catch (err: unknown) {
       setError(
-        "We could not save that change because browser storage is unavailable.",
+        err instanceof Error
+          ? err.message
+          : "We could not save the product. Please try again.",
       );
-      return;
+      isSavingRef.current = false;
+      setIsSaving(false);
     }
-
-    const mediaSynced = await syncProductMediaUsage(
-      savedProductId,
-      productToSave.name,
-      productToSave.images,
-    );
-
-    if (!mediaSynced) {
-      setError(
-        "We saved the product, but media usage sync failed. Please try again before leaving this page.",
-      );
-      return;
-    }
-
-    persistedImagesRef.current = productToSave.images;
-
-    router.push("/cms/products");
   };
 
   return (
@@ -444,30 +331,30 @@ export default function ProductForm({ mode, productId }: ProductFormProps) {
           />
         </div>
 
-        {/* Category */}
+        {/* Capacity */}
         <div>
           <label
-            htmlFor="product-category"
+            htmlFor="product-capacity"
             className="mb-2 block text-sm font-medium"
           >
-            Category
+            Capacity
           </label>
 
           <select
-            id="product-category"
-            value={form.category}
+            id="product-capacity"
+            value={form.capacity}
             onChange={(event) =>
               setForm((current) => ({
                 ...current,
 
-                category: event.target.value as ProductCategory,
+                capacity: event.target.value as ProductCapacity,
               }))
             }
             className="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-cyan-400 dark:focus:ring-cyan-400/15"
           >
-            {productCategories.map((category) => (
-              <option key={category} value={category}>
-                {category}
+            {productCapacities.map((capacity) => (
+              <option key={capacity} value={capacity}>
+                {capacity}
               </option>
             ))}
           </select>
@@ -625,7 +512,7 @@ export default function ProductForm({ mode, productId }: ProductFormProps) {
           {form.images.length > 0 && (
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
               {form.images.map((image, index) => {
-                const imageUrl = resolveMediaReference(image);
+                const imageUrl = image;
 
                 return (
                   <div
@@ -852,10 +739,14 @@ export default function ProductForm({ mode, productId }: ProductFormProps) {
           <button
             type="button"
             onClick={() => void handleSave("draft")}
-            disabled={isMissingProduct}
+            disabled={isMissingProduct || isSaving}
             className="rounded-lg border border-cyan-200 bg-cyan-50 px-4 py-2.5 text-sm font-medium text-cyan-700 transition hover:bg-cyan-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-cyan-900/50 dark:bg-cyan-950/30 dark:text-cyan-300 dark:hover:bg-cyan-950/50 dark:disabled:opacity-40"
           >
-            Save Draft
+            {isSaving
+              ? "Saving…"
+              : mode === "create"
+                ? "Create Product"
+                : "Save"}
           </button>
 
           {mode === "edit" && (
@@ -863,9 +754,7 @@ export default function ProductForm({ mode, productId }: ProductFormProps) {
               type="button"
               onClick={() => {
                 if (isMissingProduct) {
-                  setError(
-                    "This product could not be found. It may have been deleted in another tab.",
-                  );
+                  setError("This product could not be found.");
                   return;
                 }
 
@@ -880,7 +769,7 @@ export default function ProductForm({ mode, productId }: ProductFormProps) {
                 );
               }}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
-              disabled={isMissingProduct}
+              disabled={isMissingProduct || isSaving}
             >
               {form.status === "published" ? "Unpublish" : "Publish"}
             </button>

@@ -1,22 +1,22 @@
-import type { ProductCategory, ProductStatus } from "../types/product.types";
+import type { ProductCapacity, ProductStatus } from "../types/product.types";
 
 interface ProductFiltersProps {
   search: string;
-  category: ProductCategory | "all";
+  capacity: ProductCapacity | "all";
   status: ProductStatus | "all";
-  categories: ProductCategory[];
+  capacities: ProductCapacity[];
   onSearchChange: (value: string) => void;
-  onCategoryChange: (value: ProductCategory | "all") => void;
+  onCapacityChange: (value: ProductCapacity | "all") => void;
   onStatusChange: (value: ProductStatus | "all") => void;
 }
 
 export default function ProductFilters({
   search,
-  category,
+  capacity,
   status,
-  categories,
+  capacities,
   onSearchChange,
-  onCategoryChange,
+  onCapacityChange,
   onStatusChange,
 }: ProductFiltersProps) {
   return (
@@ -37,23 +37,23 @@ export default function ProductFilters({
         />
       </div>
 
-      {/* Category */}
+      {/* Capacity */}
       <div>
-        <label htmlFor="product-category-filter" className="sr-only">
-          Filter by category
+        <label htmlFor="product-capacity-filter" className="sr-only">
+          Filter by capacity
         </label>
 
         <select
-          id="product-category-filter"
-          value={category}
+          id="product-capacity-filter"
+          value={capacity}
           onChange={(event) =>
-            onCategoryChange(event.target.value as ProductCategory | "all")
+            onCapacityChange(event.target.value as ProductCapacity | "all")
           }
           className="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:focus:border-cyan-400 dark:focus:ring-cyan-400/15"
         >
-          <option value="all">All Categories</option>
+          <option value="all">All Capacities</option>
 
-          {categories.map((item) => (
+          {capacities.map((item) => (
             <option key={item} value={item}>
               {item}
             </option>

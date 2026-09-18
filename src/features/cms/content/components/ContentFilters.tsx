@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Search } from "lucide-react";
 import type { ContentStatus, PublishPage } from "../types/content.type";
 
 interface FilterOption {
@@ -283,18 +283,22 @@ export default function ContentFilters({
   onStatusChange,
 }: ContentFiltersProps) {
   return (
-    <div className="grid gap-3 rounded-[1.5rem] border border-slate-200 bg-white/90 p-4 shadow-sm md:grid-cols-[minmax(0,1fr)_220px_180px] dark:border-slate-800 dark:bg-slate-900/70">
-      <div>
+    <div className="grid gap-3 rounded-[1.5rem] border border-slate-200 bg-white/90 p-4 shadow-sm sm:grid-cols-2 md:grid-cols-[minmax(0,1fr)_200px_180px] dark:border-slate-800 dark:bg-slate-900/70">
+      <div className="relative sm:col-span-2 md:col-span-1">
         <label htmlFor="content-search" className="sr-only">
           Search content
         </label>
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
+        />
         <input
           id="content-search"
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder="Search by title or section"
-          className="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-cyan-400 dark:focus:ring-cyan-400/15"
+          className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-cyan-400 dark:focus:ring-cyan-400/15"
         />
       </div>
       <ContentFilterSelect
@@ -306,9 +310,8 @@ export default function ContentFilters({
           { value: "all", label: "All Pages" },
           { value: "home", label: "Home" },
           { value: "about", label: "About" },
-          { value: "products", label: "Products" },
-          { value: "livemap", label: "Live Map" },
           { value: "contact", label: "Contact" },
+          { value: "products", label: "Products" },
         ]}
       />
       <ContentFilterSelect

@@ -11,6 +11,21 @@ export function getApiUrl(path: string): string {
   return `${API_BASE_URL.replace(/\/$/, "")}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+/**
+ * What a follow-up read could establish about a record after a write whose
+ * response never arrived.
+ *
+ * A DELETE the backend refused and a DELETE it committed but whose response
+ * was lost (dropped connection, timed-out proxy) fail identically at the
+ * fetch boundary, yet they leave the backend in opposite states. A screen
+ * that stripped references before deleting has to tell them apart before it
+ * compensates: putting the references back is only correct for `present`. On
+ * `deleted` the stripped state is already the right one, and on `unknown`
+ * restoring risks pointing live content at something that is gone — the
+ * worse of the two outcomes — so only `present` earns a rollback.
+ */
+export type RecordPresence = "present" | "deleted" | "unknown";
+
 export function getAuthHeaders(): HeadersInit {
   if (typeof window === "undefined") return {};
   const token =

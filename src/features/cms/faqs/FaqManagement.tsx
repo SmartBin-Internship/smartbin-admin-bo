@@ -16,12 +16,21 @@ import {
 } from "lucide-react";
 
 import DeleteConfirmDialog from "../shared/DeleteConfirmDialog";
+import LegacyCmsDataBanner from "../shared/LegacyCmsDataBanner";
 import FaqEmptyState from "./components/FaqEmptyState";
 import FaqFilters from "./components/FaqFilters";
 import FaqFormModal from "./components/FaqFormModal";
 import FaqStatusBadge from "./components/FaqStatusBadge";
-import { getFaqItems, updateFaqItems } from "./data/faqStore";
-import { mockFaqs } from "./data/mockFaqs";
+import {
+  createFaqItem,
+  deleteFaqItem,
+  getFaqItems,
+  moveFaqItem,
+  setFaqItemStatus,
+  updateFaqItem,
+  type FaqMutationResult,
+} from "./data/faqStore";
+import { formatCmsUpdatedAt } from "@/services/cms.service";
 import type {
   CmsFaq,
   FaqCategory,
@@ -36,9 +45,14 @@ const emptyFormValues: FaqFormValues = {
   order: "1",
 };
 
+/** Render a backend ISO `updatedAt` as a short local date. */
 function formatDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
+  const isoDate = formatCmsUpdatedAt(value);
+  if (!isoDate) return "";
+
+  const [year, month, day] = isoDate.split("-").map(Number);
   const parsed = new Date(year, month - 1, day);
+  if (Number.isNaN(parsed.getTime())) return "";
 
   return new Intl.DateTimeFormat("en-US", {
     year: "numeric",
@@ -47,32 +61,8 @@ function formatDate(value: string) {
   }).format(parsed);
 }
 
-function createFaqId() {
-  return `faq-${Math.random().toString(36).slice(2, 9)}`;
-}
-
 function getNextOrder(faqs: CmsFaq[]) {
   return faqs.length ? Math.max(...faqs.map((item) => item.order)) + 1 : 1;
-}
-
-function insertFaqAtOrder(
-  faqs: CmsFaq[],
-  faq: CmsFaq,
-  requestedOrder: number,
-): CmsFaq[] {
-  const remaining = faqs
-    .filter((item) => item.id !== faq.id)
-    .sort((a, b) => a.order - b.order);
-  const insertIndex = Math.min(
-    Math.max(requestedOrder - 1, 0),
-    remaining.length,
-  );
-  remaining.splice(insertIndex, 0, faq);
-
-  return remaining.map((item, index) => ({
-    ...item,
-    order: index + 1,
-  }));
 }
 
 function shortenAnswer(answer: string) {
@@ -80,7 +70,7 @@ function shortenAnswer(answer: string) {
 }
 
 export default function FaqManagement() {
-  const [faqs, setFaqs] = useState<CmsFaq[]>(mockFaqs);
+  const [faqs, setFaqs] = useState<CmsFaq[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<FaqCategory | "all">("all");
@@ -96,6 +86,15 @@ export default function FaqManagement() {
   const [formError, setFormError] = useState<string | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [draggedFaqId, setDraggedFaqId] = useState<string | null>(null);
+  /*
+   * Every write goes through the backend, so a slow network leaves a window in
+   * which a second click fires the same request again — a duplicate FAQ from a
+   * double-clicked Save, or two reorders racing each other. `isMutatingRef`
+   * closes it synchronously; `isMutating` only disables the buttons on the
+   * next render, which is one render too late to be the guard.
+   */
+  const isMutatingRef = useRef(false);
+  const [isMutating, setIsMutating] = useState(false);
   const previewDialogRef = useRef<HTMLDivElement>(null);
   const previewCloseButtonRef = useRef<HTMLButtonElement>(null);
   const previouslyFocusedPreviewElementRef = useRef<HTMLElement | null>(null);
@@ -155,24 +154,47 @@ export default function FaqManagement() {
   }, [activeFaq]);
 
   useEffect(() => {
+    let cancelled = false;
+
     const hydrate = window.setTimeout(() => {
-      setFaqs(getFaqItems());
-      setIsHydrated(true);
+      getFaqItems()
+        .then((items) => {
+          if (cancelled) return;
+          setFaqs(items);
+          setError(null);
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          setError(
+            err instanceof Error
+              ? err.message
+              : "We could not load the FAQs. Please refresh and try again.",
+          );
+        })
+        .finally(() => {
+          if (!cancelled) setIsHydrated(true);
+        });
     }, 0);
-    return () => window.clearTimeout(hydrate);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(hydrate);
+    };
   }, []);
 
-  useEffect(() => {
-    if (!isHydrated) return;
-
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key !== "smartbin-cms-faqs") return;
-      setFaqs(getFaqItems());
-    };
-
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [isHydrated]);
+  /** Re-read the list from the backend, leaving the current one alone on failure. */
+  const refreshFaqs = async () => {
+    try {
+      setFaqs(await getFaqItems());
+      setError(null);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "We could not reload the FAQs. Please refresh and try again.",
+      );
+    }
+  };
 
   const filteredFaqs = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -199,6 +221,13 @@ export default function FaqManagement() {
   const hasActiveFilters =
     search.trim() !== "" || category !== "all" || status !== "all";
 
+  /*
+   * Reordering renumbers the whole list, so it only makes sense against the
+   * unfiltered one — and never while another write is still in flight, which
+   * would race it for the same `order` values.
+   */
+  const reorderLocked = hasActiveFilters || isMutating;
+
   const openCreate = () => {
     setEditingFaq(null);
     setFormError(null);
@@ -217,183 +246,105 @@ export default function FaqManagement() {
     setFormError(null);
   };
 
+  /**
+   * Run one FAQ write at a time, and adopt the list the backend reports
+   * afterwards — on success and failure alike, so the screen never keeps
+   * showing an order or a status that never landed.
+   */
+  const runMutation = async (
+    mutate: () => Promise<FaqMutationResult>,
+  ): Promise<FaqMutationResult | null> => {
+    // `null` means the click was swallowed because another write is still in
+    // flight — distinct from a write that ran and failed.
+    if (isMutatingRef.current) return null;
+
+    isMutatingRef.current = true;
+    setIsMutating(true);
+
+    try {
+      const result = await mutate();
+      // `null` means the store had nothing newer to report — keep what is on
+      // screen rather than replacing it with an empty table.
+      if (result.faqs) setFaqs(result.faqs);
+      setError(result.ok ? null : (result.error ?? null));
+      return result;
+    } finally {
+      isMutatingRef.current = false;
+      setIsMutating(false);
+    }
+  };
+
   const handleSubmit = async (values: FaqFormValues) => {
     const order = Number(values.order);
-    if (editingFaq) {
-      let missingFaq = false;
-      const next = await updateFaqItems((latestFaqs) => {
-        const latestFaq = latestFaqs.find((faq) => faq.id === editingFaq.id);
-        if (!latestFaq) {
-          missingFaq = true;
-          return latestFaqs;
-        }
+    const faqValues = {
+      question: values.question.trim(),
+      answer: values.answer.trim(),
+      category: values.category as FaqCategory,
+      order,
+    };
 
-        const updatedFaq = {
-          ...latestFaq,
-          question: values.question.trim(),
-          answer: values.answer.trim(),
-          category: values.category as FaqCategory,
-          order,
-          updatedAt: new Date().toISOString().slice(0, 10),
-        };
-        return insertFaqAtOrder(latestFaqs, updatedFaq, order);
-      });
-      if (next) {
-        setFaqs(next);
-        if (missingFaq) {
-          setError(
-            "That FAQ no longer exists, so the edit could not be saved.",
-          );
-          setFormError(
-            "That FAQ no longer exists, so the edit could not be saved.",
-          );
-          return;
-        }
-
-        setError(null);
-        setFormError(null);
-        closeForm();
-      } else {
-        setFormError(
-          "We could not save that change because browser storage is unavailable.",
-        );
-      }
-      return;
-    }
-
-    const next = await updateFaqItems((latestFaqs) =>
-      insertFaqAtOrder(
-        latestFaqs,
-        {
-          id: createFaqId(),
-          order,
-          question: values.question.trim(),
-          answer: values.answer.trim(),
-          category: values.category as FaqCategory,
-          status: "draft",
-          updatedAt: new Date().toISOString().slice(0, 10),
-        },
-        order,
-      ),
+    // `editingFaq` is the row as it stood when the form was opened, so its
+    // `version` is the precondition this save has to hold: if someone saved
+    // this FAQ in between, the backend rejects rather than writing the whole
+    // question/answer/category triple over their edit. It deliberately is not
+    // re-read from `faqs` — that list resyncs after a failed save, and a retry
+    // carrying the newer version would push this form's stale text through.
+    const result = await runMutation(() =>
+      editingFaq
+        ? updateFaqItem(editingFaq.id, faqValues, editingFaq.version)
+        : createFaqItem(faqValues),
     );
-    if (next) {
-      setFaqs(next);
-      setError(null);
+
+    if (!result) return;
+
+    if (result.ok) {
       setFormError(null);
       closeForm();
     } else {
-      setFormError(
-        "We could not save that change because browser storage is unavailable.",
-      );
+      setFormError(result.error ?? "We could not save that change.");
     }
   };
 
   const handleDelete = async () => {
     if (!deletingFaq) return;
-    const next = await updateFaqItems((latestFaqs) =>
-      latestFaqs.filter((faq) => faq.id !== deletingFaq.id),
+
+    const result = await runMutation(() =>
+      deleteFaqItem(deletingFaq.id, deletingFaq.version),
     );
-    if (next) {
-      setFaqs(next);
-      setError(null);
-      setDeletingFaq(null);
-    } else {
-      setError(
-        "We could not save that change because browser storage is unavailable.",
-      );
-    }
+    if (result?.ok) setDeletingFaq(null);
   };
 
   const handleStatusChange = async () => {
     if (!pendingStatus) return;
-    const next = await updateFaqItems((latestFaqs) =>
-      latestFaqs.map((faq) =>
-        faq.id === pendingStatus.faq.id
-          ? {
-              ...faq,
-              status: pendingStatus.status,
-              updatedAt: new Date().toISOString().slice(0, 10),
-            }
-          : faq,
+
+    const result = await runMutation(() =>
+      setFaqItemStatus(
+        pendingStatus.faq.id,
+        pendingStatus.status,
+        pendingStatus.faq.version,
       ),
     );
-    if (next) {
-      setFaqs(next);
-      setError(null);
-      setPendingStatus(null);
-    } else {
-      setError(
-        "We could not save that change because browser storage is unavailable.",
-      );
-    }
+    if (result?.ok) setPendingStatus(null);
   };
 
   const reorderFaq = async (targetId: string) => {
-    if (!draggedFaqId || draggedFaqId === targetId) return;
-
-    const next = await updateFaqItems((latestFaqs) => {
-      const ordered = [...latestFaqs].sort((a, b) => a.order - b.order);
-      const draggedIndex = ordered.findIndex(
-        (item) => item.id === draggedFaqId,
-      );
-      const targetIndex = ordered.findIndex((item) => item.id === targetId);
-      if (draggedIndex < 0 || targetIndex < 0) return latestFaqs;
-
-      const [draggedFaq] = ordered.splice(draggedIndex, 1);
-      ordered.splice(targetIndex, 0, draggedFaq);
-      const now = new Date().toISOString().slice(0, 10);
-      return ordered.map((item, index) => ({
-        ...item,
-        order: index + 1,
-        updatedAt: item.id === draggedFaqId ? now : item.updatedAt,
-      }));
-    });
-
-    if (next) {
-      setFaqs(next);
-      setError(null);
-    } else {
-      setError(
-        "We could not save that change because browser storage is unavailable.",
-      );
-    }
+    const movingId = draggedFaqId;
     setDraggedFaqId(null);
+    if (!movingId || movingId === targetId) return;
+
+    await runMutation(() => moveFaqItem(movingId, targetId));
   };
 
   const moveFaq = async (faqId: string, direction: -1 | 1) => {
-    const next = await updateFaqItems((latestFaqs) => {
-      const ordered = [...latestFaqs].sort((a, b) => a.order - b.order);
-      const currentIndex = ordered.findIndex((faq) => faq.id === faqId);
-      const targetIndex = currentIndex + direction;
+    const ordered = [...faqs].sort((a, b) => a.order - b.order);
+    const currentIndex = ordered.findIndex((faq) => faq.id === faqId);
+    const targetIndex = currentIndex + direction;
 
-      if (
-        currentIndex < 0 ||
-        targetIndex < 0 ||
-        targetIndex >= ordered.length
-      ) {
-        return latestFaqs;
-      }
-
-      [ordered[currentIndex], ordered[targetIndex]] = [
-        ordered[targetIndex],
-        ordered[currentIndex],
-      ];
-      const now = new Date().toISOString().slice(0, 10);
-      return ordered.map((item, index) => ({
-        ...item,
-        order: index + 1,
-        updatedAt: item.id === faqId ? now : item.updatedAt,
-      }));
-    });
-
-    if (next) {
-      setFaqs(next);
-      setError(null);
-    } else {
-      setError(
-        "We could not save that change because browser storage is unavailable.",
-      );
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= ordered.length) {
+      return;
     }
+
+    await runMutation(() => moveFaqItem(faqId, ordered[targetIndex].id));
   };
 
   const formInitialValues: FaqFormValues = editingFaq
@@ -456,6 +407,18 @@ export default function FaqManagement() {
           </div>
         )}
 
+        {/*
+          FAQs saved by the released build, which kept them in this browser's
+          localStorage rather than on the backend this screen now reads — see
+          `shared/legacyCmsMigration.ts`.
+        */}
+        <LegacyCmsDataBanner
+          kind="faqs"
+          ready={isHydrated}
+          backendItems={faqs}
+          onImported={refreshFaqs}
+        />
+
         <div className="flex items-center justify-between text-sm text-slate-500 dark:text-slate-400">
           <p className="text-slate-600 dark:text-slate-300">
             Showing {filteredFaqs.length} of {faqs.length} FAQs
@@ -508,14 +471,12 @@ export default function FaqManagement() {
                       <tr
                         key={faq.id}
                         onDragOver={
-                          hasActiveFilters
+                          reorderLocked
                             ? undefined
                             : (event) => event.preventDefault()
                         }
                         onDrop={
-                          hasActiveFilters
-                            ? undefined
-                            : () => reorderFaq(faq.id)
+                          reorderLocked ? undefined : () => reorderFaq(faq.id)
                         }
                         className={`align-top hover:bg-slate-50/70 dark:hover:bg-zinc-900/40 ${draggedFaqId === faq.id ? "opacity-40" : ""}`}
                       >
@@ -523,8 +484,8 @@ export default function FaqManagement() {
                           <div className="flex items-center gap-1">
                             <button
                               type="button"
-                              draggable={!hasActiveFilters}
-                              disabled={hasActiveFilters}
+                              draggable={!reorderLocked}
+                              disabled={reorderLocked}
                               onDragStart={(event) => {
                                 event.dataTransfer.effectAllowed = "move";
                                 setDraggedFaqId(faq.id);
@@ -543,7 +504,7 @@ export default function FaqManagement() {
                               <button
                                 type="button"
                                 onClick={() => moveFaq(faq.id, -1)}
-                                disabled={hasActiveFilters || faq.order === 1}
+                                disabled={reorderLocked || faq.order === 1}
                                 className="inline-flex h-5 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-emerald-400"
                                 aria-label={`Move FAQ up: ${faq.question}`}
                               >
@@ -553,7 +514,7 @@ export default function FaqManagement() {
                                 type="button"
                                 onClick={() => moveFaq(faq.id, 1)}
                                 disabled={
-                                  hasActiveFilters || faq.order === faqs.length
+                                  reorderLocked || faq.order === faqs.length
                                 }
                                 className="inline-flex h-5 w-8 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-emerald-400"
                                 aria-label={`Move FAQ down: ${faq.question}`}
@@ -648,21 +609,19 @@ export default function FaqManagement() {
                 <article
                   key={faq.id}
                   onDragOver={
-                    hasActiveFilters
+                    reorderLocked
                       ? undefined
                       : (event) => event.preventDefault()
                   }
-                  onDrop={
-                    hasActiveFilters ? undefined : () => reorderFaq(faq.id)
-                  }
+                  onDrop={reorderLocked ? undefined : () => reorderFaq(faq.id)}
                   className={`rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 ${draggedFaqId === faq.id ? "opacity-40" : ""}`}
                 >
                   <div className="flex items-start gap-3">
                     <div className="flex shrink-0 items-center gap-1">
                       <button
                         type="button"
-                        draggable={!hasActiveFilters}
-                        disabled={hasActiveFilters}
+                        draggable={!reorderLocked}
+                        disabled={reorderLocked}
                         onDragStart={(event) => {
                           event.dataTransfer.effectAllowed = "move";
                           setDraggedFaqId(faq.id);
@@ -709,7 +668,7 @@ export default function FaqManagement() {
                       <button
                         type="button"
                         onClick={() => moveFaq(faq.id, -1)}
-                        disabled={hasActiveFilters || faq.order === 1}
+                        disabled={reorderLocked || faq.order === 1}
                         className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-emerald-400"
                         aria-label={`Move FAQ up: ${faq.question}`}
                       >
@@ -718,7 +677,7 @@ export default function FaqManagement() {
                       <button
                         type="button"
                         onClick={() => moveFaq(faq.id, 1)}
-                        disabled={hasActiveFilters || faq.order === faqs.length}
+                        disabled={reorderLocked || faq.order === faqs.length}
                         className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-emerald-400"
                         aria-label={`Move FAQ down: ${faq.question}`}
                       >

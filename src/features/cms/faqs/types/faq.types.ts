@@ -11,6 +11,12 @@ export interface CmsFaq {
   category: FaqCategory;
   status: FaqStatus;
   updatedAt: string;
+  /**
+   * Optimistic-concurrency token. Every FAQ write sends the version its screen
+   * loaded the record at, and the backend rejects it with a 409 if the row has
+   * moved on — see `updateFaqApi`.
+   */
+  version: number;
 }
 
 export interface FaqFormValues {

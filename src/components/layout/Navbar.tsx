@@ -198,8 +198,6 @@ const SEARCHABLE_ITEMS: SearchItem[] = [
       "content",
       "homepage",
       "public website",
-      "news",
-      "announcement",
       "article",
     ],
   },

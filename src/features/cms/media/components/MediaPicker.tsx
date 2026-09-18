@@ -4,21 +4,27 @@ import Image from "next/image";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, Search, X } from "lucide-react";
-import { getMediaItems } from "../data/mediaStore";
+import { hydrateMediaCache } from "../data/mediaStore";
 import type { MediaItem } from "../types/media.types";
 
 export interface MediaPickerProps {
   open: boolean;
   selectedId?: string;
+  /** Allow choosing several images in one go. */
+  multiple?: boolean;
   onClose: () => void;
   onSelect: (media: MediaItem) => void;
+  /** Called instead of onSelect when `multiple` is set. */
+  onSelectMany?: (media: MediaItem[]) => void;
 }
 
 export default function MediaPicker({
   open,
   selectedId,
+  multiple = false,
   onClose,
   onSelect,
+  onSelectMany,
 }: MediaPickerProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -29,12 +35,75 @@ export default function MediaPicker({
   const [selectedOverride, setSelectedOverride] = useState<MediaItem | null>(
     null,
   );
-  const media = useMemo(() => (open ? getMediaItems() : []), [open]);
+  const [selectedMany, setSelectedMany] = useState<MediaItem[]>([]);
+  const [media, setMedia] = useState<MediaItem[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      setIsLoading(true);
+      setLoadError(null);
+      hydrateMediaCache()
+        .then((items) => {
+          if (!cancelled) setMedia(items);
+        })
+        .catch((error: unknown) => {
+          if (!cancelled) {
+            setLoadError(
+              error instanceof Error
+                ? error.message
+                : "Could not load the media library.",
+            );
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoading(false);
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open]);
+
   const selected =
     selectedOverride ?? media.find((item) => item.id === selectedId) ?? null;
 
+  const isChosen = (item: MediaItem) =>
+    multiple
+      ? selectedMany.some((entry) => entry.id === item.id)
+      : selected?.id === item.id;
+
+  const toggleItem = (item: MediaItem) => {
+    if (!multiple) {
+      setSelectedOverride(item);
+      return;
+    }
+    setSelectedMany((current) =>
+      current.some((entry) => entry.id === item.id)
+        ? current.filter((entry) => entry.id !== item.id)
+        : [...current, item],
+    );
+  };
+
+  const confirmSelection = () => {
+    if (multiple) {
+      if (selectedMany.length === 0) return;
+      resetPickerState();
+      (onSelectMany ?? ((items) => items.forEach(onSelect)))(selectedMany);
+      return;
+    }
+    if (!selected) return;
+    resetPickerState();
+    onSelect(selected);
+  };
+
   const resetPickerState = () => {
     setSelectedOverride(null);
+    setSelectedMany([]);
     setSearch("");
   };
 
@@ -116,10 +185,12 @@ export default function MediaPicker({
               id={titleId}
               className="text-lg font-semibold text-slate-900 dark:text-white"
             >
-              Select image
+              {multiple ? "Select images" : "Select image"}
             </h2>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Choose an image from the shared Media Library.
+              {multiple
+                ? "Click each image you want to add from the shared Media Library."
+                : "Choose an image from the shared Media Library."}
             </p>
           </div>
           <button
@@ -145,9 +216,17 @@ export default function MediaPicker({
                 className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
               />
             </label>
-            {filteredMedia.length === 0 ? (
+            {isLoading ? (
               <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700">
-                No images found.
+                Loading media library…
+              </p>
+            ) : loadError ? (
+              <p className="rounded-xl border border-dashed border-rose-300 p-8 text-center text-sm text-rose-600 dark:border-rose-800 dark:text-rose-300">
+                {loadError}
+              </p>
+            ) : filteredMedia.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 dark:border-slate-700">
+                No images found. Upload some on the Media Library page first.
               </p>
             ) : (
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -155,8 +234,8 @@ export default function MediaPicker({
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setSelectedOverride(item)}
-                    className={`group relative overflow-hidden rounded-xl border text-left ${selected?.id === item.id ? "border-cyan-500 ring-2 ring-cyan-500/20" : "border-slate-200 dark:border-slate-800"}`}
+                    onClick={() => toggleItem(item)}
+                    className={`group relative overflow-hidden rounded-xl border text-left ${isChosen(item) ? "border-cyan-500 ring-2 ring-cyan-500/20" : "border-slate-200 dark:border-slate-800"}`}
                   >
                     <div className="relative aspect-[4/3] bg-slate-100 dark:bg-slate-900">
                       <Image
@@ -170,7 +249,7 @@ export default function MediaPicker({
                     <div className="truncate px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300">
                       {item.name}
                     </div>
-                    {selected?.id === item.id && (
+                    {isChosen(item) && (
                       <span className="absolute right-2 top-2 rounded-full bg-cyan-600 p-1 text-white">
                         <Check className="h-3 w-3" />
                       </span>
@@ -183,9 +262,38 @@ export default function MediaPicker({
 
           <aside className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70">
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Selected image
+              {multiple ? "Selected images" : "Selected image"}
             </p>
-            {selected ? (
+            {multiple ? (
+              selectedMany.length > 0 ? (
+                <>
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    {selectedMany.map((item) => (
+                      <div
+                        key={item.id}
+                        className="relative aspect-square overflow-hidden rounded-lg bg-slate-200 dark:bg-slate-950"
+                      >
+                        <Image
+                          src={item.url}
+                          alt={item.name}
+                          fill
+                          unoptimized
+                          className="object-cover"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">
+                    {selectedMany.length} image
+                    {selectedMany.length === 1 ? "" : "s"} selected
+                  </p>
+                </>
+              ) : (
+                <div className="flex min-h-40 items-center justify-center text-center text-sm text-slate-500 dark:text-slate-400">
+                  Click images to add them.
+                </div>
+              )
+            ) : selected ? (
               <>
                 <div className="relative mt-3 aspect-square overflow-hidden rounded-xl bg-slate-200 dark:bg-slate-950">
                   <Image
@@ -222,15 +330,13 @@ export default function MediaPicker({
           </button>
           <button
             type="button"
-            disabled={!selected}
-            onClick={() => {
-              if (!selected) return;
-              resetPickerState();
-              onSelect(selected);
-            }}
+            disabled={multiple ? selectedMany.length === 0 : !selected}
+            onClick={confirmSelection}
             className="rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-700 disabled:cursor-not-allowed disabled:bg-cyan-300"
           >
-            Select Image
+            {multiple
+              ? `Add ${selectedMany.length || ""} image${selectedMany.length === 1 ? "" : "s"}`.trim()
+              : "Select Image"}
           </button>
         </div>
       </div>

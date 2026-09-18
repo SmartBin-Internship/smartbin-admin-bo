@@ -10,6 +10,9 @@ interface DeleteConfirmDialogProps {
   onConfirm: () => void;
   description?: string;
   confirmLabel?: string;
+  /** Disables both buttons while a confirm is in flight, so a second click
+   * can't fire a duplicate delete before the first one resolves. */
+  isConfirming?: boolean;
 }
 
 export default function DeleteConfirmDialog({
@@ -19,17 +22,23 @@ export default function DeleteConfirmDialog({
   onConfirm,
   description = "This action cannot be undone.",
   confirmLabel = "Delete",
+  isConfirming = false,
 }: DeleteConfirmDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const onCancelRef = useRef(onCancel);
+  const isConfirmingRef = useRef(isConfirming);
   const titleId = useId();
   const descriptionId = useId();
 
   useEffect(() => {
     onCancelRef.current = onCancel;
   }, [onCancel]);
+
+  useEffect(() => {
+    isConfirmingRef.current = isConfirming;
+  }, [isConfirming]);
 
   useEffect(() => {
     if (!open) return;
@@ -43,7 +52,7 @@ export default function DeleteConfirmDialog({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onCancelRef.current();
+        if (!isConfirmingRef.current) onCancelRef.current();
         return;
       }
 
@@ -107,17 +116,19 @@ export default function DeleteConfirmDialog({
           <button
             type="button"
             ref={cancelButtonRef}
-            className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus:ring-offset-zinc-950"
+            disabled={isConfirming}
+            className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 dark:focus:ring-offset-zinc-950"
             onClick={onCancel}
           >
             Cancel
           </button>
           <button
             type="button"
-            className="inline-flex items-center justify-center rounded-md border border-transparent bg-red-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 dark:focus:ring-offset-zinc-950"
+            disabled={isConfirming}
+            className="inline-flex items-center justify-center rounded-md border border-transparent bg-red-600 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 dark:focus:ring-offset-zinc-950"
             onClick={onConfirm}
           >
-            {confirmLabel}
+            {isConfirming ? "Deleting…" : confirmLabel}
           </button>
         </div>
       </div>

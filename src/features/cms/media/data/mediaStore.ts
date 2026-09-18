@@ -1,3 +1,4 @@
+import { listMediaItemsApi } from "@/services/media.service";
 import { mockMedia } from "./mockMedia";
 import type { MediaItem, MediaUsage } from "../types/media.types";
 
@@ -21,6 +22,32 @@ export function resolveMediaReference(reference: string) {
   const mediaId = getMediaIdFromReference(reference);
   if (!mediaId) return reference;
   return getMediaItems().find((item) => item.id === mediaId)?.url ?? null;
+}
+
+/**
+ * Fetch the backend media library and mirror it into this local cache
+ * (keeping any usage data already recorded there). `resolveMediaReference`
+ * and `getMediaItems` only ever read this browser-local cache, not the
+ * backend, so a fresh session that loads content referencing `media:<id>`
+ * without first opening the Media Picker would otherwise resolve against an
+ * empty cache — call this alongside any content/product fetch that may
+ * surface persisted media references.
+ *
+ * The backend list is treated as authoritative: cached items absent from it
+ * (deleted by another admin, or another tab/session) are dropped rather than
+ * retained, so a stale cache can't make `resolveMediaReference` validate a
+ * `media:<id>` reference that no longer exists.
+ */
+export async function hydrateMediaCache(): Promise<MediaItem[]> {
+  const items = await listMediaItemsApi();
+  await updateMediaItems((cached) => {
+    const cachedById = new Map(cached.map((item) => [item.id, item]));
+    return items.map((item) => ({
+      ...item,
+      usedBy: cachedById.get(item.id)?.usedBy ?? item.usedBy,
+    }));
+  });
+  return items;
 }
 
 export async function syncProductMediaUsage(

@@ -3,13 +3,8 @@ import { Download, Eye, Pencil, Trash2, Upload } from "lucide-react";
 
 import CmsEmptyState from "../../shared/CmsEmptyState";
 import CmsStatusBadge from "../../shared/CmsStatusBadge";
-import type { CmsContent, ContentStatus } from "../types/content.type";
-
-function contentTypeLabel(type: CmsContent["type"]) {
-  if (type === "news") return "News";
-  if (type === "announcement") return "Announcement";
-  return "Page Content";
-}
+import type { ContentStatus, CmsContent } from "../types/content.type";
+import { formatCmsUpdatedAt } from "@/services/cms.service";
 
 interface ContentTableProps {
   contents: CmsContent[];
@@ -55,7 +50,6 @@ export default function ContentTable({
                   {content.title}
                 </h3>
                 <p className="mt-1 truncate text-xs capitalize text-gray-500 dark:text-zinc-400">
-                  {contentTypeLabel(content.type)} /{" "}
                   {content.page.replaceAll("-", " ")} / {content.section}
                 </p>
               </div>
@@ -65,7 +59,7 @@ export default function ContentTable({
               {content.heading || content.body}
             </p>
             <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-zinc-800 dark:text-zinc-500">
-              <span>Updated {content.updatedAt}</span>
+              <span>Updated {formatCmsUpdatedAt(content.updatedAt)}</span>
               <div className="flex items-center gap-2">
                 <Link
                   href={`/cms/content/${content.id}/edit`}
@@ -115,7 +109,6 @@ export default function ContentTable({
             <tr>
               {[
                 "Content",
-                "Type",
                 "Page",
                 "Section",
                 "Status",
@@ -145,11 +138,6 @@ export default function ContentTable({
                     {content.heading || content.body}
                   </p>
                 </td>
-                <td className="px-4 py-4">
-                  <span className="rounded-full bg-cyan-50 px-2.5 py-1 text-xs font-semibold text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300">
-                    {contentTypeLabel(content.type)}
-                  </span>
-                </td>
                 <td className="px-4 py-4 capitalize text-gray-700 dark:text-zinc-300">
                   {content.page.replaceAll("-", " ")}
                 </td>
@@ -160,7 +148,7 @@ export default function ContentTable({
                   <CmsStatusBadge status={content.status} />
                 </td>
                 <td className="px-4 py-4 text-gray-500 dark:text-zinc-400">
-                  {content.updatedAt}
+                  {formatCmsUpdatedAt(content.updatedAt)}
                 </td>
                 <td className="w-[1%] whitespace-nowrap px-6 py-4">
                   <div className="flex justify-end gap-1">

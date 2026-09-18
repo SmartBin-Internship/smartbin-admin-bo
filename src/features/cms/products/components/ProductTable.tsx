@@ -4,6 +4,7 @@ import { Download, Eye, Pencil, Trash2, Upload } from "lucide-react";
 
 import type { CmsProduct, ProductStatus } from "../types/product.types";
 import { resolveMediaReference } from "../../media/data/mediaStore";
+import { formatCmsUpdatedAt } from "@/services/cms.service";
 
 interface ProductTableProps {
   products: CmsProduct[];
@@ -88,7 +89,7 @@ export default function ProductTable({
                     </span>
                   </div>
                   <p className="mt-1 truncate text-xs text-gray-500 dark:text-zinc-400">
-                    {product.category}
+                    {product.capacity}
                   </p>
                 </div>
               </div>
@@ -98,7 +99,7 @@ export default function ProductTable({
               </p>
 
               <div className="mt-4 flex items-center justify-between border-t border-gray-100 pt-3 text-xs text-gray-500 dark:border-zinc-800 dark:text-zinc-500">
-                <span>Updated {product.updatedAt}</span>
+                <span>Updated {formatCmsUpdatedAt(product.updatedAt)}</span>
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
@@ -164,7 +165,7 @@ export default function ProductTable({
                 Product
               </th>
               <th className="px-4 py-3 text-gray-600 dark:text-zinc-300">
-                Category
+                Capacity
               </th>
               <th className="px-4 py-3 text-gray-600 dark:text-zinc-300">
                 Status
@@ -220,7 +221,7 @@ export default function ProductTable({
                   </td>
 
                   <td className="px-4 py-4 text-gray-700 dark:text-zinc-300">
-                    {product.category}
+                    {product.capacity}
                   </td>
 
                   <td className="px-4 py-4">
@@ -233,7 +234,7 @@ export default function ProductTable({
                   </td>
 
                   <td className="px-4 py-4 text-gray-500 dark:text-zinc-400">
-                    {product.updatedAt}
+                    {formatCmsUpdatedAt(product.updatedAt)}
                   </td>
 
                   <td className="w-[1%] whitespace-nowrap px-6 py-4">

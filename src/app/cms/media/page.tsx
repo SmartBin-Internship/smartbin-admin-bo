@@ -15,82 +15,92 @@ import { Globe, Images, LoaderCircle, Search, Upload, X } from "lucide-react";
 
 import DeleteConfirmDialog from "@/features/cms/shared/DeleteConfirmDialog";
 import MediaCard from "@/features/cms/media/components/MediaCard";
+import type {
+  MediaItem,
+  MediaUsage,
+} from "@/features/cms/media/types/media.types";
 import {
-  getMediaItems,
-  getSerializedMediaSize,
-  updateMediaItems,
-} from "@/features/cms/media/data/mediaStore";
-import type { MediaItem } from "@/features/cms/media/types/media.types";
+  checkMediaPresence,
+  deleteMediaApi,
+  listMediaItemsApi,
+  uploadMediaApi,
+  uploadMediaFromUrlApi,
+} from "@/services/media.service";
 import {
-  clearMediaDeletionPending,
-  clearMediaReplacementPending,
-  getProductItems,
-  migrateMediaUrlToReferenceInProducts,
-  removeMediaReferenceFromProducts,
-  restoreProductSnapshot,
-} from "@/features/cms/products/data/productStore";
+  getProductApi,
+  listProductsApi,
+  patchProductImagesApi,
+} from "@/services/cms.service";
+import type { CmsProduct } from "@/features/cms/products/types/product.types";
+import type { CmsContent } from "@/features/cms/content/types/content.type";
 import {
-  clearContentDeletionPending,
-  clearContentReplacementPending,
-  getContentItems,
-  migrateMediaUrlToReferenceInContent,
-  removeMediaReferenceFromContent,
-  restoreContentSnapshot,
-  syncContentMediaUsage,
+  getContentMediaUsage,
+  restoreContentSnapshots,
+  updateContentMediaReferences,
 } from "@/features/cms/content/data/contentStore";
 
-const MAX_FILE_SIZE = 1_500_000;
-const MAX_LIBRARY_QUOTA = 5_000_000;
-const MAX_LIBRARY_SIZE = MAX_LIBRARY_QUOTA * 0.8;
-const MAX_FILE_MB = (MAX_FILE_SIZE / (1024 * 1024)).toFixed(1);
-const MAX_LIBRARY_MB = (MAX_LIBRARY_SIZE / (1024 * 1024)).toFixed(1);
-const REMOTE_IMAGE_TIMEOUT_MS = 10_000;
+type UsageFilter = "all" | "used";
 
-function formatBytes(bytes: number) {
-  if (bytes === 0) return "Included assets";
-  if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+// Must match the backend's MinIO upload limit (see MAX_FILE_SIZE_BYTES in
+// smartbin-be's media.controller.ts).
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_MB = (MAX_FILE_SIZE_BYTES / (1024 * 1024)).toFixed(0);
 
-function readFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result ?? ""));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
+// Bounds on a single multi-file selection so it can't fire an unbounded
+// number of concurrent upload requests at the browser/API/MinIO: only this
+// many uploads run at once, and a selection larger than the batch cap is
+// rejected outright rather than silently queued or truncated.
+const MAX_UPLOAD_BATCH = 20;
+const UPLOAD_CONCURRENCY = 3;
+
+/** Run `worker` over `items` with at most `limit` in flight at once. */
+async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T) => Promise<R>,
+): Promise<PromiseSettledResult<R>[]> {
+  const results: PromiseSettledResult<R>[] = Array.from({
+    length: items.length,
   });
+  let nextIndex = 0;
+
+  const runners = Array.from(
+    { length: Math.min(limit, items.length) },
+    async () => {
+      while (nextIndex < items.length) {
+        const current = nextIndex++;
+        try {
+          results[current] = {
+            status: "fulfilled",
+            value: await worker(items[current]),
+          };
+        } catch (reason) {
+          results[current] = { status: "rejected", reason };
+        }
+      }
+    },
+  );
+
+  await Promise.all(runners);
+  return results;
 }
 
-function loadImageUrl(url: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const image = new window.Image();
-    let settled = false;
-
-    const settle = (isImage: boolean) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timeoutId);
-      image.onload = null;
-      image.onerror = null;
-      image.src = "";
-      resolve(isImage);
-    };
-
-    image.onload = () => settle(image.naturalWidth > 0);
-    image.onerror = () => settle(false);
-    const timeoutId = window.setTimeout(
-      () => settle(false),
-      REMOTE_IMAGE_TIMEOUT_MS,
-    );
-    image.src = url;
-  });
+/** A product whose `images` this operation actually patched, and what they were right before that patch. */
+interface AppliedProductImageChange {
+  id: string;
+  before: string[];
 }
 
-function safelyDecodeUriComponent(value: string) {
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return value;
+/**
+ * Thrown by `applyProductImageUpdate` when at least one product patch
+ * rejected. Carries the changes that *did* succeed before the failure, so
+ * callers can still roll those back instead of leaving them untracked (and
+ * therefore unreverted) just because the overall call threw.
+ */
+class ProductImageUpdateError extends Error {
+  constructor(public readonly appliedChanges: AppliedProductImageChange[]) {
+    super("We could not update every product that uses this image.");
+    this.name = "ProductImageUpdateError";
   }
 }
 
@@ -98,14 +108,35 @@ export default function MediaPage() {
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const mediaRef = useRef<MediaItem[]>([]);
+  const productsRef = useRef<CmsProduct[]>([]);
   const [media, setMedia] = useState<MediaItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
   const [search, setSearch] = useState("");
+  const [usageFilter, setUsageFilter] = useState<UsageFilter>("all");
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<{
+    completed: number;
+    total: number;
+  } | null>(null);
+  const [productsUnavailable, setProductsUnavailable] = useState(false);
   const [replaceTarget, setReplaceTarget] = useState<MediaItem | null>(null);
   const [preview, setPreview] = useState<MediaItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MediaItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  /**
+   * Synchronous in-flight flag for the delete dialog, mirroring
+   * `ProductManagement`. `setIsDeleting(true)` only schedules a render, so
+   * two confirm clicks landing in the same React batch both get past a
+   * state-only check and run this whole flow twice: each snapshots the
+   * content, each strips the same references, and one can then fail its
+   * versioned content patch and restore its snapshot — putting the
+   * references back — while the other goes on to delete the MinIO object,
+   * leaving content pointing at an image that is gone. A ref is written
+   * before the first `await`, which is the only thing the second click can
+   * see in time.
+   */
+  const isDeletingRef = useRef(false);
   const [isUrlDialogOpen, setIsUrlDialogOpen] = useState(false);
   const [remoteUrl, setRemoteUrl] = useState("");
   const [remoteName, setRemoteName] = useState("");
@@ -128,26 +159,203 @@ export default function MediaPage() {
     setRemoteError(null);
   };
 
+  const refreshMedia = async () => {
+    const [latestMedia, productsOutcome] = await Promise.all([
+      listMediaItemsApi(),
+      // A product-list fetch failure shouldn't block the media grid from
+      // loading, but it also must not be treated as "no products reference
+      // this image" — that would let delete/replace silently drop live
+      // product image references. Keep the last known-good product list for
+      // usage display and flag the outage so destructive actions are
+      // disabled until a fetch actually succeeds.
+      listProductsApi().then(
+        (products) => ({ ok: true as const, products }),
+        (err: unknown) => ({ ok: false as const, err }),
+      ),
+    ]);
+
+    const products = productsOutcome.ok
+      ? productsOutcome.products
+      : productsRef.current;
+    setProductsUnavailable(!productsOutcome.ok);
+
+    const usageByUrl = new Map<string, MediaUsage[]>();
+    for (const product of products) {
+      for (const url of product.images) {
+        const usages = usageByUrl.get(url) ?? [];
+        usages.push({
+          id: `product:${product.id}`,
+          label: product.name,
+          module: "product",
+        });
+        usageByUrl.set(url, usages);
+      }
+    }
+
+    // CMS Content (Home/About/Contact page sections) is a separate source of
+    // "used by" — a page section's image or gallery field can reference this
+    // media item without it ever appearing on a product.
+    const contentUsageByMediaId = await getContentMediaUsage();
+
+    const withUsage = latestMedia.map((item) => ({
+      ...item,
+      usedBy: [
+        ...(usageByUrl.get(item.url) ?? []),
+        ...(contentUsageByMediaId.get(item.id) ?? []),
+      ],
+    }));
+
+    productsRef.current = products;
+    mediaRef.current = withUsage;
+    setMedia(withUsage);
+    return withUsage;
+  };
+
+  /**
+   * Fetch the live product list and find every product that references `url`
+   * right now. Deliberately re-fetches rather than reading `productsRef`,
+   * which only reflects the last successful `refreshMedia` — another admin
+   * may have created or edited a product to use this image after this page
+   * loaded, and such a product must still be in the candidate id list or its
+   * reference would be missed. The actual "before" images used for the patch
+   * and any later rollback are re-read fresh again, immediately before that
+   * patch, in `applyProductImageUpdate`.
+   */
+  const findProductIdsForUrl = async (url: string): Promise<string[]> => {
+    const products = await listProductsApi();
+    return products
+      .filter((product) => product.images.includes(url))
+      .map((product) => product.id);
+  };
+
+  /**
+   * Patch each candidate product so the reference either points at `nextUrl`
+   * (replace) or is dropped entirely (`nextUrl` null, delete). Must run —
+   * and succeed — before the underlying media object is removed, otherwise
+   * published products are left pointing at a missing image.
+   *
+   * Re-reads each product immediately before patching it (rather than using
+   * the possibly-stale `productsRef.current` snapshot) and sends an
+   * images-only patch, so a concurrent edit another admin made to this
+   * product's other fields — or even its images, elsewhere — isn't
+   * overwritten by stale data. If the live images no longer contain `url`,
+   * the product is left untouched (someone else already changed that
+   * reference) and it's omitted from the returned change list.
+   *
+   * Uses `allSettled` rather than `all`: if one product's patch rejects, the
+   * others that already succeeded must still be visible to the caller so
+   * they can be rolled back — an `all` rejection would hide them. When any
+   * patch rejects, throws a `ProductImageUpdateError` carrying the changes
+   * that *did* succeed (rather than resolving with them), so a caller that
+   * only unwraps the resolved value on success still gets those changes back
+   * via the error and can roll them back.
+   */
+  const applyProductImageUpdate = async (
+    productIds: string[],
+    url: string,
+    nextUrl: string | null,
+  ): Promise<AppliedProductImageChange[]> => {
+    if (productIds.length === 0) return [];
+
+    const results = await Promise.allSettled(
+      productIds.map(async (id): Promise<AppliedProductImageChange | null> => {
+        const fresh = await getProductApi(id);
+        if (!fresh.images.includes(url)) return null;
+
+        const nextImages = nextUrl
+          ? fresh.images.map((image) => (image === url ? nextUrl : image))
+          : fresh.images.filter((image) => image !== url);
+        await patchProductImagesApi(id, nextImages, fresh.version);
+        return { id, before: fresh.images };
+      }),
+    );
+
+    const appliedChanges = results
+      .filter(
+        (
+          result,
+        ): result is PromiseFulfilledResult<AppliedProductImageChange | null> =>
+          result.status === "fulfilled",
+      )
+      .map((result) => result.value)
+      .filter((change): change is AppliedProductImageChange => change !== null);
+
+    if (results.some((result) => result.status === "rejected")) {
+      throw new ProductImageUpdateError(appliedChanges);
+    }
+
+    return appliedChanges;
+  };
+
+  /**
+   * Best-effort: undo `applyProductImageUpdate`'s change to each product it
+   * actually patched. Rather than blindly overwriting each product's images
+   * with its pre-operation state — which could clobber an edit another admin
+   * made to that same product afterward — this re-reads each product's
+   * *current* images and only reverses this operation's own change:
+   *  - if nothing has touched the product since our patch, its pre-patch
+   *    images are restored in full;
+   *  - if a concurrent edit changed the product's images since, only this
+   *    operation's own url/nextUrl substitution (or removal) is inverted
+   *    within the *current* images, leaving the concurrent edit intact;
+   *  - if this operation's own change is no longer present (already undone
+   *    or superseded by someone else), the product is left untouched.
+   */
+  const revertProductImageUpdate = (
+    changes: AppliedProductImageChange[],
+    url: string,
+    nextUrl: string | null,
+  ) =>
+    Promise.allSettled(
+      changes.map(async ({ id, before }) => {
+        const current = await getProductApi(id);
+
+        const expectedAfterPatch = nextUrl
+          ? before.map((image) => (image === url ? nextUrl : image))
+          : before.filter((image) => image !== url);
+
+        const unchangedSincePatch =
+          current.images.length === expectedAfterPatch.length &&
+          current.images.every((image, i) => image === expectedAfterPatch[i]);
+
+        if (unchangedSincePatch) {
+          await patchProductImagesApi(id, before, current.version);
+          return;
+        }
+
+        if (nextUrl && current.images.includes(nextUrl)) {
+          await patchProductImagesApi(
+            id,
+            current.images.map((image) => (image === nextUrl ? url : image)),
+            current.version,
+          );
+          return;
+        }
+
+        if (!nextUrl && !current.images.includes(url)) {
+          await patchProductImagesApi(
+            id,
+            [...current.images, url],
+            current.version,
+          );
+        }
+      }),
+    );
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      const storedMedia = getMediaItems();
-      mediaRef.current = storedMedia;
-      setMedia(storedMedia);
-      setIsHydrated(true);
+      refreshMedia()
+        .catch((err: unknown) => {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Could not load the media library.",
+          );
+        })
+        .finally(() => setIsHydrated(true));
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    const handleStorageChange = (event: StorageEvent) => {
-      if (event.key !== "smartbin-cms-media") return;
-      const latestMedia = getMediaItems();
-      mediaRef.current = latestMedia;
-      setMedia(latestMedia);
-    };
-
-    window.addEventListener("storage", handleStorageChange);
-    return () => window.removeEventListener("storage", handleStorageChange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -239,81 +447,84 @@ export default function MediaPage() {
   const filteredMedia = useMemo(() => {
     const query = search.trim().toLowerCase();
     return media.filter((item) => {
+      if (usageFilter === "used" && item.usedBy.length === 0) return false;
       if (!query) return true;
       return (
         item.name.toLowerCase().includes(query) ||
         item.usedBy.some((usage) => usage.label.toLowerCase().includes(query))
       );
     });
-  }, [media, search]);
+  }, [media, search, usageFilter]);
 
-  const totalStorage = getSerializedMediaSize(media);
   const usedCount = media.filter((item) => item.usedBy.length > 0).length;
-
-  const persist = (update: (current: MediaItem[]) => MediaItem[]) => {
-    return updateMediaItems(update)
-      .then((saved) => {
-        if (!saved) {
-          setError(
-            "We could not save that change because browser storage is unavailable.",
-          );
-          return false;
-        }
-        const latestMedia = getMediaItems();
-        mediaRef.current = latestMedia;
-        setMedia(latestMedia);
-        setError(null);
-        return true;
-      })
-      .catch(() => {
-        setError(
-          "We could not save that change because browser storage is unavailable.",
-        );
-        return false;
-      });
-  };
 
   const addFiles = async (files: File[]) => {
     if (files.length === 0) return;
+    if (uploadProgress) {
+      setError("Please wait for the current upload batch to finish.");
+      return;
+    }
+    if (files.length > MAX_UPLOAD_BATCH) {
+      setError(`Select up to ${MAX_UPLOAD_BATCH} images at a time.`);
+      return;
+    }
     if (files.some((file) => !file.type.startsWith("image/"))) {
       setError("Only image files can be added to the Media Library.");
       return;
     }
-    if (files.some((file) => file.size > MAX_FILE_SIZE)) {
+    if (files.some((file) => file.size > MAX_FILE_SIZE_BYTES)) {
       setError(`Each image must be ${MAX_FILE_MB} MB or smaller.`);
       return;
     }
+
+    let completed = 0;
+    setUploadProgress({ completed: 0, total: files.length });
+
+    // Bounded-concurrency queue: at most UPLOAD_CONCURRENCY uploads are ever
+    // in flight, and per-file failures are collected (via allSettled-style
+    // results) rather than aborting the whole batch, so one bad file doesn't
+    // discard the files that already finished uploading.
+    const results = await runWithConcurrency(
+      files,
+      UPLOAD_CONCURRENCY,
+      async (file) => {
+        const result = await uploadMediaApi(file);
+        completed += 1;
+        setUploadProgress({ completed, total: files.length });
+        return result;
+      },
+    );
+    setUploadProgress(null);
+
+    const failures = results.filter(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+
     try {
-      const uploaded = await Promise.all(
-        files.map(async (file): Promise<MediaItem> => ({
-          id: `MEDIA-${Date.now()}-${crypto.randomUUID()}`,
-          name: file.name,
-          url: await readFile(file),
-          mimeType: file.type,
-          size: file.size,
-          uploadedAt: new Date().toISOString().slice(0, 10),
-          usedBy: [],
-        })),
-      );
-      let exceedsLibraryLimit = false;
-      await persist((latestMedia) => {
-        const nextMedia = [...uploaded, ...latestMedia];
-        if (getSerializedMediaSize(nextMedia) > MAX_LIBRARY_SIZE) {
-          exceedsLibraryLimit = true;
-          return latestMedia;
-        }
-        return nextMedia;
-      });
-      if (exceedsLibraryLimit) {
-        setError(
-          `The Media Library is limited to ${MAX_LIBRARY_MB} MB in browser storage.`,
-        );
-      }
+      await refreshMedia();
     } catch {
       setError(
-        "We could not read or save those images. Please try smaller files.",
+        failures.length > 0
+          ? "Some images may have uploaded, but the library could not be refreshed."
+          : "Images uploaded, but the library could not be refreshed.",
       );
+      return;
     }
+
+    if (failures.length === 0) {
+      setError(null);
+      return;
+    }
+
+    const firstFailureMessage =
+      failures[0].reason instanceof Error ? failures[0].reason.message : null;
+
+    setError(
+      failures.length === files.length
+        ? (firstFailureMessage ??
+            "We could not upload those images. Please try again.")
+        : `Uploaded ${files.length - failures.length} of ${files.length} images. ${failures.length} failed${firstFailureMessage ? `: ${firstFailureMessage}` : "."}`,
+    );
   };
 
   const handleUpload = (event: ChangeEvent<HTMLInputElement>) => {
@@ -336,196 +547,176 @@ export default function MediaPage() {
       return;
     }
 
+    // This is a UX nicety only, not the SSRF boundary: it's trivially
+    // bypassed by calling the API directly and can't see through DNS. The
+    // real guard is server-side, in smartbin-be's
+    // MinioService.validateRemoteImageUrl, which re-checks every address
+    // *after* DNS resolution (rejecting loopback/private/link-local ranges,
+    // e.g. cloud metadata endpoints) and re-validates each redirect hop.
     if (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:") {
       setRemoteError("Only http:// and https:// image URLs are supported.");
       return;
     }
     setRemoteError(null);
     setIsAddingRemote(true);
-    const isImage = await loadImageUrl(parsedUrl.toString());
+
+    try {
+      await uploadMediaFromUrlApi(parsedUrl.toString(), remoteName.trim());
+    } catch (err) {
+      if (remoteRequestIdRef.current !== requestId) return;
+      setIsAddingRemote(false);
+      setRemoteError(
+        err instanceof Error
+          ? err.message
+          : "We could not save that image to the Media Library. Please try again.",
+      );
+      return;
+    }
     if (remoteRequestIdRef.current !== requestId) return;
     setIsAddingRemote(false);
 
-    if (!isImage) {
-      setRemoteError("That URL could not be loaded as an image.");
+    try {
+      await refreshMedia();
+    } catch {
+      setRemoteError(
+        "The image was saved, but the library could not be refreshed.",
+      );
       return;
     }
 
-    const pathName = safelyDecodeUriComponent(
-      parsedUrl.pathname.split("/").pop() ?? "",
-    );
-    const name = remoteName.trim() || pathName || parsedUrl.hostname;
-    const extension = pathName.includes(".")
-      ? pathName.split(".").pop()?.toLowerCase()
-      : undefined;
-    const remoteImage: MediaItem = {
-      id: `MEDIA-${Date.now()}-${crypto.randomUUID()}`,
-      name,
-      url: parsedUrl.toString(),
-      mimeType: extension ? `image/${extension}` : "image/remote",
-      size: 0,
-      uploadedAt: new Date().toISOString().slice(0, 10),
-      usedBy: [],
-    };
-
-    let isDuplicate = false;
-    const saved = await persist((latestMedia) => {
-      if (latestMedia.some((item) => item.url === remoteImage.url)) {
-        isDuplicate = true;
-        return latestMedia;
-      }
-      return [remoteImage, ...latestMedia];
-    });
-    if (isDuplicate) {
-      setRemoteError("This image is already in the Media Library.");
-    } else if (saved) {
-      setRemoteUrl("");
-      setRemoteName("");
-      closeRemoteDialog();
-    } else {
-      setRemoteError(
-        "We could not save that image to the Media Library. Please try again.",
-      );
-    }
+    setRemoteUrl("");
+    setRemoteName("");
+    closeRemoteDialog();
   };
 
   const handleReplace = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || !replaceTarget) return;
+    if (productsUnavailable) {
+      setError(
+        "Product data could not be loaded, so we can't confirm which products use this image. Please try again once the media library finishes loading products.",
+      );
+      setReplaceTarget(null);
+      return;
+    }
     if (!file.type.startsWith("image/")) {
       setError("Only image files can be used to replace media.");
       return;
     }
-    if (file.size > MAX_FILE_SIZE) {
+    if (file.size > MAX_FILE_SIZE_BYTES) {
       setError(`Each image must be ${MAX_FILE_MB} MB or smaller.`);
       return;
     }
 
+    const target = replaceTarget;
+    // Populated once applyProductImageUpdate resolves — or, on a
+    // ProductImageUpdateError, from the changes it made before failing — so a
+    // failure partway through the flow knows exactly which products it
+    // actually touched (and their pre-patch images) and can revert precisely
+    // rather than guessing.
+    let appliedProductChanges: AppliedProductImageChange[] = [];
+    // Tracked outside the try body so a failure partway through the flow can
+    // still reach it: the new object is already sitting in MinIO by the time
+    // any later step (product/content reference updates) can fail, and that
+    // upload must not be left behind as an unreferenced object.
+    let uploadedKey: string | null = null;
+    let uploadedUrl: string | null = null;
+    // Once product and content references point at the replacement and the
+    // original object has been removed, the swap is committed: rolling back
+    // afterwards would point those live references at a deleted asset. Only
+    // a trailing failure (the post-replacement list refresh) can still occur
+    // past this point, so it must be reported without compensating back.
+    let replacementCommitted = false;
+    // Set when the old object's own deletion (after references already point
+    // at the replacement) rejects. That failure must not roll anything back —
+    // the swap is already committed — but it also must not be swallowed, or
+    // the old object is silently orphaned in storage with nothing pointing
+    // back at it. Surfacing it here means the (now-unused) old media item
+    // stays visible in the library, where the existing Delete action is a
+    // ready-made retry.
+    let staleObjectDeleteFailed = false;
     try {
-      const replacementUrl = await readFile(file);
-      const currentTarget = mediaRef.current.find(
-        (item) => item.id === replaceTarget.id,
+      const productIds = await findProductIdsForUrl(target.url);
+      const uploaded = await uploadMediaApi(file);
+      uploadedKey = uploaded.key;
+      uploadedUrl = uploaded.url;
+      appliedProductChanges = await applyProductImageUpdate(
+        productIds,
+        target.url,
+        uploaded.url,
       );
-      if (!currentTarget) {
-        setError("That image is no longer available to replace.");
-        return;
-      }
-      const productSnapshot = getProductItems();
-      const contentSnapshot = getContentItems();
-      const productsMigrated = migrateMediaUrlToReferenceInProducts(
-        currentTarget.url,
-        currentTarget.id,
-      );
-      const contentsMigrated = await migrateMediaUrlToReferenceInContent(
-        currentTarget.url,
-        currentTarget.id,
-      );
-      const migratedContentItems = getContentItems().filter(
-        (content) =>
-          (content.image ?? content.imageUrl ?? "") ===
-          `media:${currentTarget.id}`,
-      );
-      const contentUsageSynced = await Promise.all(
-        migratedContentItems.map((content) =>
-          syncContentMediaUsage(
-            content.id,
-            content.title,
-            `media:${currentTarget.id}`,
-          ),
-        ),
-      );
-      const migrated = await productsMigrated;
-      if (
-        !migrated ||
-        !contentsMigrated ||
-        contentUsageSynced.some((synced) => !synced)
-      ) {
-        const restored = await restoreProductSnapshot(
-          productSnapshot,
-          currentTarget.id,
-          currentTarget.url,
-        );
-        const contentRestored = await restoreContentSnapshot(
-          contentSnapshot,
-          currentTarget.id,
-          currentTarget.url,
-        );
-        setError(
-          restored && contentRestored
-            ? "We could not update the affected records, so the media was not replaced and the affected records were restored."
-            : "We could not update the affected records, so the media was not replaced, and we could not restore all affected records.",
-        );
-        return;
-      }
 
-      let replacementRejected = false;
-      const mediaSaved = await persist((latestMedia) => {
-        const latestTarget = latestMedia.find(
-          (item) => item.id === currentTarget.id,
+      const contentUpdate = await updateContentMediaReferences(
+        target.id,
+        uploaded.key,
+      );
+      if (!contentUpdate.ok) {
+        throw new Error(
+          "We could not update the content that uses this image. The affected products were restored — please try again.",
         );
-        const nextMedia = latestMedia.map((item) =>
-          item.id === currentTarget.id
-            ? {
-                ...item,
-                name: file.name,
-                url: replacementUrl,
-                mimeType: file.type,
-                size: file.size,
-              }
-            : item,
-        );
-
-        if (
-          !latestTarget ||
-          latestTarget.url !== currentTarget.url ||
-          getSerializedMediaSize(nextMedia) > MAX_LIBRARY_SIZE
-        ) {
-          replacementRejected = true;
-          return latestMedia;
+      }
+      if (target.storageKey) {
+        try {
+          await deleteMediaApi(target.storageKey);
+        } catch {
+          staleObjectDeleteFailed = true;
         }
-
-        return nextMedia;
-      });
-      if (!mediaSaved || replacementRejected) {
-        const restored = await restoreProductSnapshot(
-          productSnapshot,
-          currentTarget.id,
-          currentTarget.url,
-        );
-        const contentRestored = await restoreContentSnapshot(
-          contentSnapshot,
-          currentTarget.id,
-          currentTarget.url,
-        );
-        setError(
-          replacementRejected && mediaSaved
-            ? restored && contentRestored
-              ? "Replacing that image would exceed the Media Library limit, so the affected records were restored."
-              : "The replacement exceeded the Media Library limit, and we could not restore all affected records."
-            : restored && contentRestored
-              ? "The media replacement was not saved, so the affected records were restored."
-              : "The media replacement was not saved, and we could not restore all affected records.",
-        );
-      } else {
-        clearMediaReplacementPending(currentTarget.id);
-        clearContentReplacementPending(currentTarget.id);
       }
-    } catch {
-      setError("We could not replace that image. Please try again.");
+      replacementCommitted = true;
+      await refreshMedia();
+      setError(
+        staleObjectDeleteFailed
+          ? "The image was replaced, but the old file could not be removed from storage. It's now unused in the library — delete it from there to finish cleaning it up."
+          : null,
+      );
+    } catch (err) {
+      if (err instanceof ProductImageUpdateError) {
+        appliedProductChanges = err.appliedChanges;
+      }
+
+      if (replacementCommitted) {
+        await refreshMedia().catch(() => {});
+        const message =
+          err instanceof Error
+            ? err.message
+            : "The replacement was saved, but the library could not be refreshed.";
+        setError(
+          staleObjectDeleteFailed
+            ? `${message} The old file also could not be removed from storage — it's now unused in the library and can be deleted from there.`
+            : message,
+        );
+        return;
+      }
+
+      await revertProductImageUpdate(
+        appliedProductChanges,
+        target.url,
+        uploadedUrl,
+      );
+
+      let cleanupFailed = false;
+      if (uploadedKey) {
+        try {
+          await deleteMediaApi(uploadedKey);
+        } catch {
+          cleanupFailed = true;
+        }
+      }
+
+      await refreshMedia().catch(() => {});
+      const message =
+        err instanceof Error
+          ? err.message
+          : "We could not replace that image. Please try again.";
+      setError(
+        cleanupFailed
+          ? `${message} We also could not remove the uploaded replacement file — it may be left unused in storage.`
+          : message,
+      );
     } finally {
       setReplaceTarget(null);
     }
-  };
-
-  const rename = (item: MediaItem) => {
-    const nextName = window.prompt("Rename media", item.name)?.trim();
-    if (!nextName || nextName === item.name) return;
-    persist((latestMedia) =>
-      latestMedia.map((current) =>
-        current.id === item.id ? { ...current, name: nextName } : current,
-      ),
-    );
   };
 
   const copyUrl = async (item: MediaItem) => {
@@ -539,66 +730,126 @@ export default function MediaPage() {
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget) return;
-
-    const productSnapshot = getProductItems();
-    const contentSnapshot = getContentItems();
-    const removedFromProducts = await removeMediaReferenceFromProducts(
-      deleteTarget.id,
-      deleteTarget.url,
-    );
-    const removedFromContent = await removeMediaReferenceFromContent(
-      deleteTarget.id,
-      deleteTarget.url,
-    );
-    if (!removedFromProducts || !removedFromContent) {
-      const restored = await restoreProductSnapshot(
-        productSnapshot,
-        deleteTarget.id,
-        undefined,
-        deleteTarget.url,
-      );
-      const contentRestored = await restoreContentSnapshot(
-        contentSnapshot,
-        deleteTarget.id,
-        undefined,
-        deleteTarget.url,
-      );
+    // The ref, not `isDeleting`, is what actually closes the double-click
+    // window (see its declaration) — the state only drives the dialog's
+    // disabled/"Deleting…" rendering.
+    if (!deleteTarget || isDeletingRef.current) return;
+    if (productsUnavailable) {
       setError(
-        restored && contentRestored
-          ? "We could not update the affected records. The media item was not deleted, so the affected records were restored."
-          : "We could not update the affected records. The media item was not deleted, and we could not restore all affected records.",
+        "Product data could not be loaded, so we can't confirm which products use this image. Please try again once the media library finishes loading products.",
       );
+      setDeleteTarget(null);
       return;
     }
 
-    const mediaSaved = await persist((latestMedia) =>
-      latestMedia.filter((item) => item.id !== deleteTarget.id),
-    );
-    if (!mediaSaved) {
-      const restored = await restoreProductSnapshot(
-        productSnapshot,
-        deleteTarget.id,
-        undefined,
-        deleteTarget.url,
-      );
-      const contentRestored = await restoreContentSnapshot(
-        contentSnapshot,
-        deleteTarget.id,
-        undefined,
-        deleteTarget.url,
-      );
-      setError(
-        restored && contentRestored
-          ? "The media item was not deleted, so the affected records were restored."
-          : "The media item was not deleted, and we could not restore all affected records.",
-      );
-      return;
-    }
+    const key = deleteTarget.storageKey ?? deleteTarget.id;
+    // Once this flips true the underlying media object is gone for good —
+    // any later failure (e.g. the post-delete refresh) must not restore the
+    // product/content snapshots, since that would point live references back
+    // at a URL that no longer resolves to anything.
+    let deleted = false;
+    // Set the moment the DELETE goes out. A failure before that point means
+    // the object is untouched and the snapshots can go back unconditionally;
+    // a failure after it says nothing about whether MinIO still holds the
+    // object, so that case has to ask before compensating.
+    let deleteAttempted = false;
+    // Populated once applyProductImageUpdate resolves — or, on a
+    // ProductImageUpdateError, from the changes it made before failing — so a
+    // failure partway through the flow can still revert exactly what was
+    // touched rather than nothing.
+    let appliedProductChanges: AppliedProductImageChange[] = [];
+    let contentSnapshots: CmsContent[] = [];
+    isDeletingRef.current = true;
+    setIsDeleting(true);
+    try {
+      const productIds = await findProductIdsForUrl(deleteTarget.url);
 
-    clearMediaDeletionPending(deleteTarget.id);
-    clearContentDeletionPending(deleteTarget.id);
-    setDeleteTarget(null);
+      appliedProductChanges = await applyProductImageUpdate(
+        productIds,
+        deleteTarget.url,
+        null,
+      );
+
+      // The rollback set comes back from the strip itself rather than from a
+      // snapshot taken beforehand: the two would be separate reads of the
+      // content list, so a reference another admin added in between would be
+      // stripped here but missing from the snapshot — and a failed delete
+      // below would leave that one stripped for good, with the image it
+      // pointed at still in the library.
+      const contentUpdate = await updateContentMediaReferences(
+        deleteTarget.id,
+        null,
+      );
+      contentSnapshots = contentUpdate.stripped;
+      if (!contentUpdate.ok) {
+        throw new Error(
+          "We could not update the content that uses this image. The affected products were restored — please try again.",
+        );
+      }
+      deleteAttempted = true;
+      await deleteMediaApi(key);
+      deleted = true;
+      await refreshMedia();
+      setError(null);
+    } catch (err) {
+      if (err instanceof ProductImageUpdateError) {
+        appliedProductChanges = err.appliedChanges;
+      }
+
+      // A DELETE MinIO carried out but whose response was lost fails here
+      // exactly like one it rejected, and rolling back on that path is what
+      // creates the dangling reference this whole flow exists to avoid: the
+      // products and content would be pointed back at a URL that 404s. So
+      // anything past the point of no answer is checked against the bucket,
+      // and only an object still listed there earns the compensation.
+      const presence = deleted
+        ? "deleted"
+        : !deleteAttempted
+          ? "present"
+          : await checkMediaPresence(key);
+
+      if (presence === "present") {
+        await revertProductImageUpdate(
+          appliedProductChanges,
+          deleteTarget.url,
+          null,
+        );
+        await restoreContentSnapshots(
+          contentSnapshots,
+          deleteTarget.id,
+          "media",
+        );
+        await refreshMedia().catch(() => {});
+        setError(
+          err instanceof Error
+            ? err.message
+            : "We could not delete that image. Please try again.",
+        );
+      } else if (presence === "deleted") {
+        // Gone either way, so the stripped references are already right —
+        // only the list on screen needs catching up. When `deleted` is set,
+        // that refresh is the step that just failed, so don't re-run it.
+        if (!deleted) await refreshMedia().catch(() => {});
+        setError(
+          deleted
+            ? "The image was deleted, but the library could not be refreshed. Please refresh the page."
+            : "The image was deleted, but the server never confirmed it. The products and content that used it no longer reference it.",
+        );
+      } else {
+        // Neither the delete nor the check got an answer. Leaving the
+        // references stripped is the recoverable half of the choice: an
+        // admin can re-add an image, but cannot un-break one that points at
+        // an object MinIO may have already dropped.
+        await refreshMedia().catch(() => {});
+        setError(
+          "We could not confirm whether that image was deleted, so the products and content that used it were left without it. Reload the page to see the current state before trying again.",
+        );
+      }
+    } finally {
+      isDeletingRef.current = false;
+      setIsDeleting(false);
+      setDeleteTarget(null);
+    }
   };
 
   if (!isHydrated) {
@@ -645,9 +896,17 @@ export default function MediaPage() {
             <button
               type="button"
               onClick={() => uploadInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-cyan-600/20 transition hover:bg-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:ring-offset-2 dark:focus:ring-offset-slate-950"
+              disabled={uploadProgress !== null}
+              className="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-cyan-600/20 transition hover:bg-cyan-700 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:bg-cyan-300 disabled:hover:bg-cyan-300 dark:focus:ring-offset-slate-950 dark:disabled:bg-cyan-900/50 dark:disabled:hover:bg-cyan-900/50"
             >
-              <Upload className="h-4 w-4" /> Upload Media
+              {uploadProgress ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="h-4 w-4" />
+              )}
+              {uploadProgress
+                ? `Uploading ${uploadProgress.completed} of ${uploadProgress.total}...`
+                : "Upload Media"}
             </button>
             <button
               type="button"
@@ -656,28 +915,51 @@ export default function MediaPage() {
             >
               <Globe className="h-4 w-4" /> Add from URL
             </button>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-500">
+              Up to {MAX_UPLOAD_BATCH} images per selection.
+            </p>
           </div>
         </header>
 
-        <section className="grid gap-4 sm:grid-cols-3">
-          {[
-            { label: "Total images", value: media.length },
-            { label: "Used images", value: usedCount },
-            { label: "Browser storage", value: formatBytes(totalStorage) },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-2xl border border-slate-200 bg-white/85 p-5 dark:border-slate-800 dark:bg-slate-900/75"
-            >
-              <div className="flex items-center gap-2 text-sm font-medium text-slate-500 dark:text-slate-400">
-                <Images className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />{" "}
-                {stat.label}
-              </div>
-              <p className="mt-3 text-2xl font-bold text-slate-900 dark:text-white">
-                {stat.value}
-              </p>
-            </div>
-          ))}
+        <section className="grid gap-4 sm:grid-cols-2">
+          {(
+            [
+              { key: "all", label: "Total images", value: media.length },
+              { key: "used", label: "Used images", value: usedCount },
+            ] as const
+          ).map((stat) => {
+            const isActive = usageFilter === stat.key;
+            return (
+              <button
+                key={stat.key}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() =>
+                  setUsageFilter(isActive ? "all" : (stat.key as UsageFilter))
+                }
+                className={`rounded-2xl border bg-white/85 p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 dark:bg-slate-900/75 dark:focus-visible:ring-offset-slate-950 ${
+                  isActive
+                    ? "border-transparent ring-2 ring-cyan-500"
+                    : "border-slate-200 dark:border-slate-800"
+                }`}
+              >
+                <div className="flex items-center gap-2 text-sm font-medium text-slate-500 dark:text-slate-400">
+                  <Images className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />{" "}
+                  {stat.label}
+                </div>
+                <p className="mt-3 text-2xl font-bold text-slate-900 dark:text-white">
+                  {stat.value}
+                </p>
+                {stat.key === "used" && (
+                  <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                    {isActive
+                      ? "Tap to clear filter"
+                      : "Tap to show only used images"}
+                  </p>
+                )}
+              </button>
+            );
+          })}
         </section>
 
         <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white/85 p-4 dark:border-slate-800 dark:bg-slate-900/75 sm:flex-row">
@@ -691,6 +973,17 @@ export default function MediaPage() {
             />
           </label>
         </section>
+
+        {productsUnavailable && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200"
+          >
+            Product data could not be loaded, so we can&apos;t confirm which
+            products use each image. Deleting or replacing media is disabled
+            until this loads successfully — try refreshing the page.
+          </div>
+        )}
 
         <div aria-live="assertive" role="alert" className="min-h-0">
           {error && (
@@ -727,7 +1020,8 @@ export default function MediaPage() {
             <button
               type="button"
               onClick={() => uploadInputRef.current?.click()}
-              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-700"
+              disabled={uploadProgress !== null}
+              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-700 disabled:cursor-not-allowed disabled:bg-cyan-300 disabled:hover:bg-cyan-300 dark:disabled:bg-cyan-900/50 dark:disabled:hover:bg-cyan-900/50"
             >
               <Upload className="h-4 w-4" /> Upload Media
             </button>
@@ -739,14 +1033,17 @@ export default function MediaPage() {
               No matching media
             </h2>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              Try a different search term or clear the current search.
+              Try a different search term or clear the current filters.
             </p>
             <button
               type="button"
-              onClick={() => setSearch("")}
+              onClick={() => {
+                setSearch("");
+                setUsageFilter("all");
+              }}
               className="mt-5 inline-flex items-center gap-2 rounded-lg border border-cyan-300 bg-white px-4 py-2.5 text-sm font-semibold text-cyan-700 hover:bg-cyan-50 dark:border-cyan-800 dark:bg-slate-900 dark:text-cyan-300"
             >
-              <X className="h-4 w-4" /> Clear search
+              <X className="h-4 w-4" /> Clear filters
             </button>
           </div>
         ) : (
@@ -757,12 +1054,12 @@ export default function MediaPage() {
                 media={item}
                 onPreview={setPreview}
                 onCopyUrl={copyUrl}
-                onRename={rename}
                 onReplace={(target) => {
                   setReplaceTarget(target);
                   replaceInputRef.current?.click();
                 }}
                 onDelete={setDeleteTarget}
+                disableDestructiveActions={productsUnavailable}
               />
             ))}
           </div>
@@ -823,6 +1120,7 @@ export default function MediaPage() {
         }
         onCancel={() => setDeleteTarget(null)}
         onConfirm={confirmDelete}
+        isConfirming={isDeleting}
       />
       {isUrlDialogOpen &&
         createPortal(

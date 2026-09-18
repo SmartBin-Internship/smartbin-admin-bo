@@ -11,31 +11,43 @@ import ProductTable from "./components/ProductTable";
 import ProductPreview from "./ProductPreview";
 import DeleteConfirmDialog from "../shared/DeleteConfirmDialog";
 
-import { mockProducts, productCategories } from "./data/mockProducts";
+import { productCapacities } from "./data/mockProducts";
 import {
-  getProductItems,
-  MEDIA_REFERENCE_REMOVED_EVENT,
-  updateProductItems,
-} from "./data/productStore";
-import {
-  getMediaItems,
-  MEDIA_STORAGE_KEY,
-  removeProductMediaUsage,
-  saveMediaItems,
-} from "../media/data/mediaStore";
+  CmsConflictError,
+  checkProductPresence,
+  deleteProductApi,
+  listProductsApi,
+  setProductStatusApi,
+} from "@/services/cms.service";
 import { PRODUCT_REQUIRED_FIELDS_ERROR, isProductComplete } from "./validation";
+import {
+  restoreContentSnapshots,
+  updateContentProductReferences,
+} from "../content/data/contentStore";
 
+import type { CmsContent } from "../content/types/content.type";
 import type {
   CmsProduct,
-  ProductCategory,
+  ProductCapacity,
   ProductStatus,
 } from "./types/product.types";
 
 export default function ProductManagement() {
-  const [products, setProducts] = useState<CmsProduct[]>(mockProducts);
+  const [products, setProducts] = useState<CmsProduct[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
   const [preview, setPreview] = useState<CmsProduct | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  /**
+   * Synchronous in-flight flags for the two confirm dialogs.
+   *
+   * `setIsDeleting(true)` only schedules a render, so two clicks landing in
+   * the same React batch both get past a state-only check — the very thing
+   * that check was meant to stop. A ref is written before the first `await`,
+   * which is the only thing the second call can see in time.
+   */
+  const isDeletingRef = useRef(false);
+  const isChangingStatusRef = useRef(false);
   const [pendingStatus, setPendingStatus] = useState<{
     product: CmsProduct;
     status: ProductStatus;
@@ -48,40 +60,27 @@ export default function ProductManagement() {
 
   const [search, setSearch] = useState("");
 
-  const [category, setCategory] = useState<ProductCategory | "all">("all");
+  const [capacity, setCapacity] = useState<ProductCapacity | "all">("all");
 
   const [status, setStatus] = useState<ProductStatus | "all">("all");
 
+  const loadProducts = () => {
+    return listProductsApi()
+      .then((items) => {
+        setProducts(items);
+        setError(null);
+      })
+      .catch((err: unknown) => {
+        setError(
+          err instanceof Error ? err.message : "Failed to load products.",
+        );
+      })
+      .finally(() => setIsHydrated(true));
+  };
+
   useEffect(() => {
-    const hydrate = window.setTimeout(() => {
-      setProducts(getProductItems());
-      setIsHydrated(true);
-    }, 0);
-
-    return () => window.clearTimeout(hydrate);
-  }, []);
-
-  useEffect(() => {
-    const refreshProducts = () => setProducts(getProductItems());
-    const handleStorageChange = (event: StorageEvent) => {
-      if (
-        event.key === "smartbin-cms-products" ||
-        event.key === MEDIA_STORAGE_KEY
-      ) {
-        refreshProducts();
-      }
-    };
-
-    window.addEventListener("storage", handleStorageChange);
-    window.addEventListener(MEDIA_REFERENCE_REMOVED_EVENT, refreshProducts);
-
-    return () => {
-      window.removeEventListener("storage", handleStorageChange);
-      window.removeEventListener(
-        MEDIA_REFERENCE_REMOVED_EVENT,
-        refreshProducts,
-      );
-    };
+    void loadProducts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filteredProducts = useMemo(() => {
@@ -91,106 +90,172 @@ export default function ProductManagement() {
       const matchesSearch =
         product.name.toLowerCase().includes(normalizedSearch) ||
         product.tagline.toLowerCase().includes(normalizedSearch) ||
-        product.category.toLowerCase().includes(normalizedSearch);
+        product.capacity.toLowerCase().includes(normalizedSearch);
 
-      const matchesCategory =
-        category === "all" || product.category === category;
+      const matchesCapacity =
+        capacity === "all" || product.capacity === capacity;
 
       const matchesStatus = status === "all" || product.status === status;
 
-      return matchesSearch && matchesCategory && matchesStatus;
+      return matchesSearch && matchesCapacity && matchesStatus;
     });
-  }, [products, search, category, status]);
+  }, [products, search, capacity, status]);
 
-  /*
-   * MOCK DELETE ONLY.
-   *
-   * Later this becomes an API request.
-   */
   const handleDelete = (id: string) => setDeleteId(id);
 
   const confirmDelete = async () => {
-    if (!deleteId) return;
+    // Guards against a double-click firing this twice: without it, a second
+    // confirm can race the first — both snapshot the same content, and the
+    // second's DELETE lands on a row the first already removed. The ref, not
+    // `isDeleting`, is what actually closes that window (see its declaration).
+    if (!deleteId || isDeletingRef.current) return;
+    const productId = deleteId;
 
-    const mediaSnapshot = getMediaItems();
-
-    if (!(await removeProductMediaUsage(deleteId))) {
-      setError(
-        "We could not update the Media Library. The product was not deleted.",
-      );
+    // The version this row was loaded at travels with the DELETE, so the
+    // backend refuses it if another admin has saved the product since —
+    // without it, confirming from a stale list destroys their newer edit.
+    const target = products.find((product) => product.id === productId);
+    if (!target) {
+      setError("That product is no longer in the list. Reload and try again.");
+      setDeleteId(null);
       return;
     }
 
-    const committedProducts = await updateProductItems((latestProducts) =>
-      latestProducts.filter((product) => product.id !== deleteId),
-    );
-    if (!committedProducts) {
-      saveMediaItems(mediaSnapshot);
+    isDeletingRef.current = true;
+    setIsDeleting(true);
+
+    // Set the moment the DELETE goes out, so the catch below can tell a
+    // failure that happened before the request (nothing was deleted, restore
+    // freely) from one that happened after it was sent (the row may already
+    // be gone, so check before restoring anything).
+    let deleteAttempted = false;
+    let contentSnapshots: CmsContent[] = [];
+
+    try {
+      // Strip this product from every Home "New Arrival" (or other
+      // `products`-typed) selection before deleting it — otherwise that
+      // field is left holding a dead id, which looks "set" and so blocks
+      // the newest-published-products fallback the public page relies on
+      // when nothing was explicitly picked.
+      //
+      // The rollback set comes back from the strip itself rather than from a
+      // snapshot taken beforehand: the two would be separate reads, so a
+      // reference another admin added in between would be stripped here but
+      // absent from the snapshot, and a failed delete below would then leave
+      // it stripped for good while the product is still there.
+      const contentUpdate = await updateContentProductReferences(productId);
+      contentSnapshots = contentUpdate.stripped;
+      if (!contentUpdate.ok) {
+        throw new Error(
+          "We could not update the content featuring this product. Please try again.",
+        );
+      }
+
+      deleteAttempted = true;
+      await deleteProductApi(productId, target.version);
+    } catch (err: unknown) {
+      // A DELETE the backend committed but whose response was lost fails here
+      // exactly like one it refused. Restoring the snapshot on that path puts
+      // the id of an already-deleted product back into Home's featured
+      // selection — a live reference to nothing — so read the product back
+      // and compensate only for one that is demonstrably still there.
+      //
+      // A `CmsConflictError` needs no read: a 409 is an answer, so the row is
+      // still there and was not touched.
+      const presence =
+        !deleteAttempted || err instanceof CmsConflictError
+          ? "present"
+          : await checkProductPresence(productId);
+
+      if (presence === "deleted") {
+        // The delete landed after all. The stripped references are the
+        // correct state; it is the list on screen that is out of date.
+        setDeleteId(null);
+        isDeletingRef.current = false;
+        setIsDeleting(false);
+        await loadProducts();
+        setError(
+          "The product was deleted, but the server never confirmed it. The list has been refreshed.",
+        );
+        return;
+      }
+
+      if (presence === "present") {
+        await restoreContentSnapshots(contentSnapshots, productId, "product");
+      }
+
+      // A conflict means this row is stale, so retrying the dialog would fail
+      // the same way forever. Close it and resync first, leaving the admin
+      // looking at the edit that outranked their delete — the reload clears
+      // `error`, so the message below has to be set after it.
+      if (err instanceof CmsConflictError) {
+        setDeleteId(null);
+        await loadProducts();
+      }
+      const message =
+        err instanceof Error ? err.message : "The product was not deleted.";
       setError(
-        "We could not save that change because browser storage is unavailable.",
+        presence === "unknown"
+          ? `${message} We could not reach the server to check whether the product was deleted, so any content featuring it was left without it. Reload the page before trying again.`
+          : message,
       );
+      isDeletingRef.current = false;
+      setIsDeleting(false);
       return;
     }
+
     setError(null);
-    setProducts(committedProducts);
     setDeleteId(null);
+    isDeletingRef.current = false;
+    setIsDeleting(false);
+    await loadProducts();
   };
 
   const confirmStatusChange = async () => {
-    if (!pendingStatus) return;
-    const requestedStatus = pendingStatus;
-    let validationError: string | null = null;
-    const committedProducts = await updateProductItems((latestProducts) => {
-      const latestProduct = latestProducts.find(
-        (product) => product.id === requestedStatus.product.id,
-      );
+    // Without this, a double-clicked confirm sends the same PATCH twice with
+    // the same `version`: the first flips the status and bumps the version,
+    // so the second comes back 409 and the admin is told their own change
+    // conflicted with someone else's.
+    if (!pendingStatus || isChangingStatusRef.current) return;
+    const requested = pendingStatus;
 
-      if (!latestProduct) {
-        validationError =
-          "This product could not be found. It may have been deleted in another tab.";
-        return latestProducts;
-      }
-
-      if (
-        requestedStatus.status === "published" &&
-        !isProductComplete(latestProduct)
-      ) {
-        validationError = PRODUCT_REQUIRED_FIELDS_ERROR;
-        return latestProducts;
-      }
-
-      return latestProducts.map((product) =>
-        product.id === latestProduct.id
-          ? {
-              ...latestProduct,
-              status: requestedStatus.status,
-              updatedAt: new Date().toISOString().slice(0, 10),
-            }
-          : product,
-      );
-    });
-
-    if (validationError) {
-      setError(validationError);
+    if (
+      requested.status === "published" &&
+      !isProductComplete(requested.product)
+    ) {
+      setError(PRODUCT_REQUIRED_FIELDS_ERROR);
       setPendingStatus(null);
       return;
     }
 
-    if (!committedProducts) {
-      setError(
-        "We could not save that change because browser storage is unavailable.",
+    isChangingStatusRef.current = true;
+
+    try {
+      await setProductStatusApi(
+        requested.product.id,
+        requested.status,
+        requested.product.version,
       );
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "We could not change the product status.",
+      );
+      setPendingStatus(null);
       return;
+    } finally {
+      isChangingStatusRef.current = false;
     }
 
     setError(null);
-    setProducts(committedProducts);
     setPendingStatus(null);
+    await loadProducts();
   };
 
   const clearFilters = () => {
     setSearch("");
-    setCategory("all");
+    setCapacity("all");
     setStatus("all");
   };
 
@@ -283,11 +348,11 @@ export default function ProductManagement() {
         {/* Filters */}
         <ProductFilters
           search={search}
-          category={category}
+          capacity={capacity}
           status={status}
-          categories={productCategories}
+          capacities={productCapacities}
           onSearchChange={setSearch}
-          onCategoryChange={setCategory}
+          onCapacityChange={setCapacity}
           onStatusChange={setStatus}
         />
 
@@ -302,7 +367,7 @@ export default function ProductManagement() {
             Showing {filteredProducts.length} of {products.length} products
           </p>
 
-          {(search || category !== "all" || status !== "all") && (
+          {(search || capacity !== "all" || status !== "all") && (
             <button
               type="button"
               onClick={clearFilters}
@@ -326,6 +391,7 @@ export default function ProductManagement() {
           open={deleteId !== null}
           title="Delete this product?"
           description="Are you sure you want to delete this product? This action cannot be undone."
+          isConfirming={isDeleting}
           onCancel={() => setDeleteId(null)}
           onConfirm={() => void confirmDelete()}
         />

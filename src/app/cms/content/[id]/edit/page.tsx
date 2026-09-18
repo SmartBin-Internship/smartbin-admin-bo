@@ -18,12 +18,11 @@ export default async function EditContentPage({ params }: Props) {
         <ArrowLeft className="h-4 w-4" />
         Back to Content
       </Link>
-
       <h1 className="mb-2 text-2xl font-bold text-slate-900 dark:text-slate-50">
         Edit Website Content
       </h1>
       <p className="mb-6 text-sm text-slate-600 dark:text-slate-400">
-        Adjust page copy, media, and publishing state.
+        Update the page section shown on the public website.
       </p>
 
       <ContentForm mode="edit" contentId={id} />

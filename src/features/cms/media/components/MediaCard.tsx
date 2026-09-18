@@ -1,16 +1,16 @@
 "use client";
 
 import Image from "next/image";
-import { Copy, Eye, Pencil, RefreshCw, Trash2 } from "lucide-react";
+import { Copy, Eye, RefreshCw, Trash2 } from "lucide-react";
 import type { MediaItem } from "../types/media.types";
 
 interface MediaCardProps {
   media: MediaItem;
   onPreview: (media: MediaItem) => void;
   onCopyUrl: (media: MediaItem) => void;
-  onRename: (media: MediaItem) => void;
   onReplace: (media: MediaItem) => void;
   onDelete: (media: MediaItem) => void;
+  disableDestructiveActions?: boolean;
 }
 
 function formatBytes(bytes: number) {
@@ -23,9 +23,9 @@ export default function MediaCard({
   media,
   onPreview,
   onCopyUrl,
-  onRename,
   onReplace,
   onDelete,
+  disableDestructiveActions = false,
 }: MediaCardProps) {
   return (
     <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -82,22 +82,27 @@ export default function MediaCard({
           </button>
           <button
             type="button"
-            onClick={() => onRename(media)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-700 hover:text-cyan-900 dark:text-cyan-400"
-          >
-            <Pencil className="h-3.5 w-3.5" /> Rename
-          </button>
-          <button
-            type="button"
             onClick={() => onReplace(media)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-700 hover:text-cyan-900 dark:text-cyan-400"
+            disabled={disableDestructiveActions}
+            title={
+              disableDestructiveActions
+                ? "Product data could not be loaded, so it's unsafe to replace this image right now."
+                : undefined
+            }
+            className="inline-flex items-center gap-1 text-xs font-semibold text-cyan-700 hover:text-cyan-900 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:text-slate-400 dark:text-cyan-400 dark:disabled:text-slate-600 dark:disabled:hover:text-slate-600"
           >
             <RefreshCw className="h-3.5 w-3.5" /> Replace
           </button>
           <button
             type="button"
             onClick={() => onDelete(media)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 dark:text-rose-400"
+            disabled={disableDestructiveActions}
+            title={
+              disableDestructiveActions
+                ? "Product data could not be loaded, so it's unsafe to delete this image right now."
+                : undefined
+            }
+            className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:text-slate-400 dark:text-rose-400 dark:disabled:text-slate-600 dark:disabled:hover:text-slate-600"
           >
             <Trash2 className="h-3.5 w-3.5" /> Delete
           </button>

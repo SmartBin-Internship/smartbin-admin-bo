@@ -1,11 +1,6 @@
-import { CmsProduct, ProductCategory } from "../types/product.types";
+import { CmsProduct, ProductCapacity } from "../types/product.types";
 
-export const productCategories: ProductCategory[] = [
-  "Smart Bins",
-  "Waste Analytics",
-  "Collections",
-  "Sensors",
-];
+export const productCapacities: ProductCapacity[] = ["5L", "10L", "20L", "50L"];
 
 export const seededProductImages = [
   "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 600'><defs><linearGradient id='g' x1='0%' y1='0%' x2='100%' y2='100%'><stop offset='0%' stop-color='%230f172a'/><stop offset='100%' stop-color='%2306b6d4'/></linearGradient></defs><rect width='800' height='600' rx='40' fill='url(%23g)'/><circle cx='640' cy='140' r='92' fill='%23ffffff' fill-opacity='0.12'/><rect x='120' y='160' width='260' height='260' rx='28' fill='%23ffffff' fill-opacity='0.16'/><path d='M170 220h160v160H170z' fill='none' stroke='%23ffffff' stroke-width='18'/><path d='M210 260h80' stroke='%23ffffff' stroke-width='18' stroke-linecap='round'/><text x='120' y='500' fill='%23ffffff' font-family='Arial, sans-serif' font-size='48' font-weight='700'>SmartBin Pro</text></svg>",
@@ -19,7 +14,7 @@ export const mockProducts: CmsProduct[] = [
 
     name: "SmartBin Pro",
 
-    category: "Smart Bins",
+    capacity: "50L",
 
     tagline: "Smart waste monitoring for modern cities",
 
@@ -74,6 +69,7 @@ export const mockProducts: CmsProduct[] = [
     status: "published",
 
     updatedAt: "2026-08-12",
+    version: 1,
   },
 
   {
@@ -81,7 +77,7 @@ export const mockProducts: CmsProduct[] = [
 
     name: "Smart Route Suite",
 
-    category: "Waste Analytics",
+    capacity: "20L",
 
     tagline: "Data-driven waste collection planning",
 
@@ -124,6 +120,7 @@ export const mockProducts: CmsProduct[] = [
     status: "draft",
 
     updatedAt: "2026-08-11",
+    version: 1,
   },
 
   {
@@ -131,7 +128,7 @@ export const mockProducts: CmsProduct[] = [
 
     name: "Sense Node",
 
-    category: "Sensors",
+    capacity: "5L",
 
     tagline: "Compact monitoring sensor for Smart Bin systems",
 
@@ -167,5 +164,6 @@ export const mockProducts: CmsProduct[] = [
     status: "published",
 
     updatedAt: "2026-08-10",
+    version: 1,
   },
 ];
