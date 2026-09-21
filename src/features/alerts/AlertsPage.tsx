@@ -247,7 +247,25 @@ export default function AlertsPage() {
         });
     }, 25000);
 
-    return () => clearInterval(interval);
+    const handleAlertsUpdated = () => {
+      fetchAllAlertsApi()
+        .then((alertsRes) => {
+          const list = Array.isArray(alertsRes) ? alertsRes : [];
+          setRawAlerts(deduplicateAlerts(list));
+          setFetchError(null);
+          setHasSucceededOnce(true);
+        })
+        .catch(() => {});
+    };
+
+    window.addEventListener("smartbin-alert-updated", handleAlertsUpdated);
+    window.addEventListener("focus", handleAlertsUpdated);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("smartbin-alert-updated", handleAlertsUpdated);
+      window.removeEventListener("focus", handleAlertsUpdated);
+    };
   }, []);
 
   // Scope alerts by district when currentUser is a SUB_ADMIN

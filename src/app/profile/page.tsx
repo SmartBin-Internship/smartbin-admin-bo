@@ -1,698 +1,1093 @@
 "use client";
 
-import { useState, useEffect, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
+import { useState, useEffect, useRef, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   getStoredUser,
-  changePasswordService,
-  updateProfileService,
   fetchProfileService,
+  updateProfileService,
+  uploadAvatarService,
+  getAvatarUrl,
+  changePasswordService,
+  AuthUser,
 } from "@/services/auth.service";
 import {
   User,
   Mail,
+  Phone,
+  Shield,
   ShieldCheck,
   KeyRound,
-  Phone,
-  CheckCircle2,
   Lock,
-  Save,
   Camera,
-  History,
-  Smartphone,
-  Globe,
   Upload,
-  Clock,
-  ShieldAlert,
+  X,
+  Check,
+  CheckCircle2,
+  AlertCircle,
   Loader2,
+  Eye,
+  EyeOff,
+  RotateCcw,
+  Save,
+  MapPin,
+  Calendar,
+  Clock,
+  Sparkles,
+  Pencil,
 } from "lucide-react";
 
-type TabType = "info" | "picture" | "password" | "history" | "security";
-const VALID_TABS: TabType[] = [
-  "info",
-  "picture",
-  "password",
-  "history",
-  "security",
-];
+function formatAccountDate(dateStr?: string | null): string {
+  if (!dateStr) return "N/A";
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    });
+  } catch {
+    return dateStr;
+  }
+}
+
+function formatRoleLabel(role?: string | null): string {
+  if (!role) return "Administrator";
+  const r = role.toUpperCase();
+  if (r === "SUPER_ADMIN") return "Super Administrator";
+  if (r === "SUB_ADMIN") return "Sub-Administrator";
+  if (r === "ADMIN") return "Administrator";
+  if (r === "OWNER") return "Bin Owner";
+  if (r === "COLLECTOR") return "Waste Collector";
+  if (r === "TECHNICIAN") return "Field Technician";
+  return role;
+}
 
 function ProfileContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
-  const tabParam = searchParams.get("tab") as TabType;
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const activeTab: TabType =
-    tabParam && VALID_TABS.includes(tabParam) ? tabParam : "info";
+  // User Profile Data
+  const [user, setUser] = useState<AuthUser | null>(() => getStoredUser());
 
-  const setActiveTab = (tab: TabType) => {
-    router.push(`/profile?tab=${tab}`);
-  };
-
-  // Form States
-  const [name, setName] = useState(() => getStoredUser()?.name || "");
-  const [email, setEmail] = useState(() => getStoredUser()?.email || "");
-  const [role] = useState(() => getStoredUser()?.role || "");
-  const [phone, setPhone] = useState("");
-  const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
+  // Editable Personal Information
+  const [savedName, setSavedName] = useState(() => getStoredUser()?.name || "");
+  const [savedPhone, setSavedPhone] = useState(
+    () => getStoredUser()?.phone || "",
+  );
+  const [name, setName] = useState(savedName);
+  const [phone, setPhone] = useState(savedPhone);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [profileSuccess, setProfileSuccess] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
 
-  // Security & Password States
+  // Avatar Management
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(
+    () => getStoredUser()?.avatar_url || null,
+  );
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [filePreviewUrl, setFilePreviewUrl] = useState<string | null>(null);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarSuccess, setAvatarSuccess] = useState("");
+  const [avatarError, setAvatarError] = useState("");
+
+  // Password & Credentials
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordLoading, setPasswordLoading] = useState(false);
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+  const [passwordError, setPasswordError] = useState("");
 
-  // Status Alerts
-  const [successMsg, setSuccessMsg] = useState("");
-  const [errorMsg, setErrorMsg] = useState("");
-
-  // Update useEffect to properly handle null values
+  // Fetch real profile from backend on mount
   useEffect(() => {
+    let isMounted = true;
+
     fetchProfileService()
-      .then((userProfile) => {
-        if (userProfile) {
-          if (userProfile.name) setName(userProfile.name ?? "");
-          if (userProfile.email) setEmail(userProfile.email ?? "");
-          if (userProfile.phone) setPhone(userProfile.phone ?? "");
+      .then((profile) => {
+        if (!isMounted) return;
+        if (profile) {
+          setUser(profile);
+          const currentName = profile.name || "";
+          const currentPhone = profile.phone || "";
+          setSavedName(currentName);
+          setSavedPhone(currentPhone);
+          setName(currentName);
+          setPhone(currentPhone);
+          if (profile.avatar_url) {
+            setAvatarUrl(profile.avatar_url);
+          }
         }
       })
       .catch(() => {
+        // Fallback to stored user in localStorage
         const stored = getStoredUser();
-        if (stored) {
-          setName(stored.name ?? "");
-          setEmail(stored.email ?? "");
+        if (stored && isMounted) {
+          setUser(stored);
+          const n = stored.name || "";
+          const p = stored.phone || "";
+          setSavedName(n);
+          setSavedPhone(p);
+          setName(n);
+          setPhone(p);
+          if (stored.avatar_url) {
+            setAvatarUrl(stored.avatar_url);
+          }
         }
       });
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  const mockLoginHistory = [
-    {
-      id: 1,
-      ip: "115.79.42.10",
-      location: "Phnom Penh, Cambodia",
-      device: "Chrome 126 (Linux x86)",
-      time: "Just now",
-      status: "Active Session",
-    },
-    {
-      id: 2,
-      ip: "115.79.42.10",
-      location: "Phnom Penh, Cambodia",
-      device: "Chrome 126 (Linux x86)",
-      time: "Yesterday at 09:14 AM",
-      status: "Success",
-    },
-    {
-      id: 3,
-      ip: "182.255.10.4",
-      location: "Siem Reap, Cambodia",
-      device: "Safari 17 (macOS)",
-      time: "22 July 2026 at 14:20 PM",
-      status: "Success",
-    },
-    {
-      id: 4,
-      ip: "203.144.144.1",
-      location: "Bangkok, Thailand",
-      device: "Firefox 127 (Windows 11)",
-      time: "18 July 2026 at 18:45 PM",
-      status: "Terminated",
-    },
-  ];
+  // Listen for hash navigation (e.g. #security)
+  useEffect(() => {
+    const handleScrollToHash = () => {
+      if (typeof window !== "undefined") {
+        if (
+          window.location.hash === "#security" ||
+          searchParams.get("tab") === "security" ||
+          searchParams.get("section") === "security"
+        ) {
+          const el = document.getElementById("security");
+          if (el) {
+            el.scrollIntoView({ behavior: "smooth" });
+          }
+        }
+      }
+    };
 
-  const handleProfileSave = async (e: React.FormEvent) => {
+    handleScrollToHash();
+  }, [searchParams]);
+
+  // Clean up object preview URL
+  useEffect(() => {
+    return () => {
+      if (filePreviewUrl) {
+        URL.revokeObjectURL(filePreviewUrl);
+      }
+    };
+  }, [filePreviewUrl]);
+
+  // Dirty state calculation
+  const isDirty =
+    name.trim() !== savedName.trim() || phone.trim() !== savedPhone.trim();
+
+  // Handle Discard Changes / Cancel Edit
+  const handleDiscardChanges = () => {
+    setName(savedName);
+    setPhone(savedPhone);
+    setProfileError("");
+    setProfileSuccess("");
+    setIsEditing(false);
+  };
+
+  // Handle Save Personal Info
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg("");
-    setSuccessMsg("");
+    if (!isDirty) return;
+
+    setProfileError("");
+    setProfileSuccess("");
     setProfileLoading(true);
 
     try {
-      await updateProfileService({
-        name,
-        email,
-        phone,
+      const updated = await updateProfileService({
+        name: name.trim(),
+        phone: phone.trim(),
       });
 
-      setSuccessMsg("Profile information updated successfully!");
-      setTimeout(() => setSuccessMsg(""), 3500);
-    } catch (err) {
-      const errorObj = err as {
-        response?: { data?: { message?: string } };
-        message?: string;
-      };
-      setErrorMsg(
-        errorObj?.response?.data?.message ||
-          errorObj?.message ||
-          "Failed to update profile information.",
-      );
+      setSavedName(name.trim());
+      setSavedPhone(phone.trim());
+      setUser(updated);
+      setIsEditing(false);
+      setProfileSuccess("Profile information updated successfully.");
+      setTimeout(() => setProfileSuccess(""), 4000);
+    } catch (err: unknown) {
+      const errorMsg =
+        err instanceof Error
+          ? err.message
+          : "Failed to update profile information. Please try again.";
+      setProfileError(errorMsg);
     } finally {
       setProfileLoading(false);
     }
   };
 
-  const handlePictureUpload = async (
-    e: React.ChangeEvent<HTMLInputElement>,
-  ) => {
+  // Handle Photo Selection
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    setErrorMsg("");
-    setSuccessMsg("");
+    setAvatarError("");
+    setAvatarSuccess("");
 
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-      const dataUrl = reader.result as string;
+    // Validate size (max 2MB to match backend Multer limit)
+    const MAX_SIZE = 2 * 1024 * 1024;
+    if (file.size > MAX_SIZE) {
+      setAvatarError("Avatar image must be 2MB or smaller.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
 
-      try {
-        setProfileLoading(true);
+    // Validate mime type
+    const validMimes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    if (!validMimes.includes(file.type)) {
+      setAvatarError("Only JPG, PNG, WebP, or GIF image formats are allowed.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
 
-        // Call the backend service to save avatar_url
-        await updateProfileService({
-          avatar_url: dataUrl,
-        });
+    if (filePreviewUrl) {
+      URL.revokeObjectURL(filePreviewUrl);
+    }
 
-        // Update local state upon successful API call
-        setAvatarPreview(dataUrl);
-        setSuccessMsg("Profile picture updated!");
-        setTimeout(() => setSuccessMsg(""), 3500);
-      } catch (err) {
-        const errorObj = err as {
-          response?: { data?: { message?: string } };
-          message?: string;
-        };
-        setErrorMsg(
-          errorObj?.response?.data?.message ||
-            errorObj?.message ||
-            "Failed to update profile picture.",
-        );
-      } finally {
-        setProfileLoading(false);
-      }
-    };
-
-    reader.readAsDataURL(file);
+    const preview = URL.createObjectURL(file);
+    setSelectedFile(file);
+    setFilePreviewUrl(preview);
   };
 
-  const handlePasswordChange = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (newPassword !== confirmPassword) {
-      setErrorMsg("New passwords do not match!");
-      return;
+  // Cancel Photo Selection
+  const handleCancelPhotoSelection = () => {
+    if (filePreviewUrl) {
+      URL.revokeObjectURL(filePreviewUrl);
     }
-    if (newPassword.length < 6) {
-      setErrorMsg("Password must be at least 6 characters long.");
-      return;
-    }
+    setSelectedFile(null);
+    setFilePreviewUrl(null);
+    setAvatarError("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
 
-    setErrorMsg("");
-    setSuccessMsg("");
+  // Confirm & Upload Avatar via POST /users/profile/avatar
+  const handleConfirmAvatarUpload = async () => {
+    if (!selectedFile) return;
+
+    setAvatarError("");
+    setAvatarSuccess("");
+    setAvatarUploading(true);
+
+    try {
+      const updatedUser = await uploadAvatarService(selectedFile);
+      setAvatarUrl(updatedUser.avatar_url || null);
+      setUser(updatedUser);
+      setSelectedFile(null);
+      if (filePreviewUrl) URL.revokeObjectURL(filePreviewUrl);
+      setFilePreviewUrl(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      setAvatarSuccess("Profile photo updated successfully!");
+      setTimeout(() => setAvatarSuccess(""), 4000);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to upload avatar. Please try again.";
+      setAvatarError(msg);
+    } finally {
+      setAvatarUploading(false);
+    }
+  };
+
+  // Password Requirements Validation
+  const hasMinLength = newPassword.length >= 6;
+  const passwordsMatch =
+    newPassword.length > 0 && newPassword === confirmPassword;
+  const canSubmitPassword =
+    currentPassword.length > 0 &&
+    hasMinLength &&
+    passwordsMatch &&
+    !passwordLoading;
+
+  // Handle Change Password via PATCH /users/change-password
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canSubmitPassword) return;
+
+    setPasswordError("");
+    setPasswordSuccess("");
     setPasswordLoading(true);
 
     try {
-      // Send authenticated password change request to backend server
       await changePasswordService({
         currentPassword,
         newPassword,
       });
 
-      setSuccessMsg("Password changed successfully!");
+      setPasswordSuccess("Password changed successfully.");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
-      setTimeout(() => setSuccessMsg(""), 3500);
-    } catch (err) {
-      const errorObj = err as {
-        response?: { data?: { message?: string } };
-        message?: string;
-      };
-      setErrorMsg(
-        errorObj?.response?.data?.message ||
-          errorObj?.message ||
-          "Failed to update password. Please check your current password.",
-      );
+      setTimeout(() => setPasswordSuccess(""), 4000);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Failed to change password. Please verify your current password.";
+      setPasswordError(msg);
     } finally {
       setPasswordLoading(false);
     }
   };
 
+  const activeAvatarSrc = filePreviewUrl || getAvatarUrl(avatarUrl);
+  const districtLabel =
+    user?.district || user?.location || "Central Operations (All Districts)";
+
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-10">
-      {/* PROFILE HEADER CARD */}
-      <div className="relative rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900 sm:p-8 overflow-hidden">
-        <div className="absolute top-0 right-0 -mt-10 -mr-10 h-44 w-44 rounded-full bg-emerald-500/10 blur-3xl" />
-        <div className="relative z-10 flex flex-col sm:flex-row items-center gap-6">
-          <div className="relative group">
-            <div className="flex h-24 w-24 items-center justify-center rounded-full bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 text-3xl font-bold border-4 border-white dark:border-zinc-800 shadow-md overflow-hidden">
-              {avatarPreview ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={avatarPreview}
-                  alt="Avatar"
-                  className="h-full w-full object-cover"
+    <div className="max-w-6xl mx-auto space-y-6 pb-12">
+      {/* PAGE HEADER */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-5">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-semibold text-blue-600 dark:text-blue-400 mb-1">
+            <Shield className="h-3.5 w-3.5" />
+            <span>Admin Account Center</span>
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50">
+            Profile Settings
+          </h1>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">
+            Manage your administrator credentials, municipal jurisdiction, and
+            security preferences.
+          </p>
+        </div>
+
+        {user && (
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-400 dark:border-emerald-800">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              Active Administrator
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* TWO COLUMN RESPONSIVE WORKSPACE */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* LEFT COLUMN: IDENTITY & AVATAR (4 cols on lg) */}
+        <div className="lg:col-span-4 space-y-6">
+          {/* PROFILE SUMMARY CARD */}
+          <div className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="flex flex-col items-center text-center">
+              {/* AVATAR WITH PHOTO UPLOAD TRIGGER */}
+              <div className="relative group mb-4">
+                <div className="h-24 w-24 rounded-full overflow-hidden bg-zinc-100 dark:bg-zinc-800 border-4 border-white dark:border-zinc-900 shadow-md flex items-center justify-center text-zinc-900 dark:text-white text-3xl font-bold">
+                  {activeAvatarSrc ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={activeAvatarSrc}
+                      alt={user?.name || "Avatar"}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <span>
+                      {user?.name ? user.name.charAt(0).toUpperCase() : "A"}
+                    </span>
+                  )}
+                </div>
+
+                {!selectedFile && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={avatarUploading}
+                    className="absolute bottom-0 right-0 p-2 rounded-full bg-blue-600 text-white hover:bg-blue-700 shadow-md transition hover:scale-105 active:scale-95 disabled:opacity-50"
+                    title="Change profile photo"
+                    aria-label="Change profile photo"
+                  >
+                    <Camera className="h-4 w-4" />
+                  </button>
+                )}
+
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={handleFileChange}
+                  className="hidden"
                 />
-              ) : name ? (
-                name.charAt(0).toUpperCase()
-              ) : (
-                "A"
+              </div>
+
+              {/* PENDING AVATAR CONFIRMATION DIALOG */}
+              {selectedFile && (
+                <div className="w-full mb-4 p-3 rounded-xl border border-blue-200 bg-blue-50/70 dark:border-blue-900/60 dark:bg-blue-950/30 text-left space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-blue-900 dark:text-blue-200 truncate max-w-[180px]">
+                      {selectedFile.name}
+                    </span>
+                    <span className="text-[10px] text-blue-700 dark:text-blue-300 font-mono">
+                      {(selectedFile.size / 1024).toFixed(0)} KB
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleConfirmAvatarUpload}
+                      disabled={avatarUploading}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition disabled:opacity-50"
+                    >
+                      {avatarUploading ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <span>Uploading...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          <span>Save Photo</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleCancelPhotoSelection}
+                      disabled={avatarUploading}
+                      className="px-2.5 py-1.5 rounded-lg border border-zinc-300 bg-white text-zinc-700 text-xs font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 transition"
+                      title="Cancel photo change"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
               )}
+
+              {/* AVATAR STATUS FEEDBACK */}
+              {avatarSuccess && (
+                <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium mb-3 flex items-center gap-1">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> {avatarSuccess}
+                </p>
+              )}
+              {avatarError && (
+                <p className="text-xs text-rose-600 dark:text-rose-400 font-medium mb-3 flex items-center gap-1 text-left">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {avatarError}
+                </p>
+              )}
+
+              {!selectedFile && (
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 mb-3"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Upload new photo</span>
+                </button>
+              )}
+
+              <p className="text-[11px] text-zinc-400 mb-4">
+                Supported formats: JPG, PNG, WebP (Max 2MB)
+              </p>
+
+              {/* NAME & ROLE BADGE */}
+              <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
+                {user?.name || "Admin User"}
+              </h2>
+              <div className="mt-1.5 mb-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-900">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                <span>{formatRoleLabel(user?.role)}</span>
+              </div>
+
+              {/* KEY ACCOUNT FACTS */}
+              <div className="w-full border-t border-zinc-150 dark:border-zinc-800 pt-4 space-y-3 text-left">
+                <div className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-400">
+                  <Mail className="h-4 w-4 text-zinc-400 shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] text-zinc-400 font-medium">
+                      Email Address
+                    </p>
+                    <p className="font-semibold text-zinc-800 dark:text-zinc-200 truncate">
+                      {user?.email || "—"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-400">
+                  <MapPin className="h-4 w-4 text-zinc-400 shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] text-zinc-400 font-medium">
+                      Jurisdiction District
+                    </p>
+                    <p className="font-semibold text-zinc-800 dark:text-zinc-200">
+                      {districtLabel}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2.5 text-xs text-zinc-600 dark:text-zinc-400">
+                  <Calendar className="h-4 w-4 text-zinc-400 shrink-0 mt-0.5" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] text-zinc-400 font-medium">
+                      Member Since
+                    </p>
+                    <p className="font-semibold text-zinc-800 dark:text-zinc-200">
+                      {formatAccountDate(user?.createdAt)}
+                    </p>
+                  </div>
+                </div>
+
+                {!isEditing ? (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsEditing(true);
+                        setProfileError("");
+                        setProfileSuccess("");
+                        const el = document.getElementById("personal-info");
+                        if (el) el.scrollIntoView({ behavior: "smooth" });
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                    >
+                      <Pencil className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                      <span>Edit Profile Details</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={handleDiscardChanges}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      <span>Cancel Editing</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
-            <button
-              onClick={() => setActiveTab("picture")}
-              className="absolute bottom-0 right-0 p-2 rounded-full bg-emerald-600 text-white hover:bg-emerald-700 shadow-md transition"
-              title="Update Profile Picture"
-            >
-              <Camera className="h-4 w-4" />
-            </button>
           </div>
 
-          <div className="text-center sm:text-left space-y-1">
-            <div className="flex items-center justify-center sm:justify-start gap-2">
-              <h1 className="text-2xl font-bold text-zinc-900 dark:text-white">
-                {name}
-              </h1>
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                {role}
+          {/* SYSTEM ACCESS OVERVIEW CARD */}
+          <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900 space-y-3">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
+              Access Scope & Permissions
+            </h3>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+              Your administrator profile is authorized for managing SmartBin
+              municipal fleets, sensory telemetry, and system operations within
+              your assigned jurisdiction.
+            </p>
+            <div className="pt-2 border-t border-zinc-150 dark:border-zinc-800 flex items-center justify-between text-xs text-zinc-500">
+              <span className="flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-zinc-400" />
+                <span>Last session refresh</span>
+              </span>
+              <span className="font-medium text-zinc-700 dark:text-zinc-300">
+                Just now
               </span>
             </div>
-            <p className="text-sm text-zinc-500 dark:text-zinc-400 flex items-center justify-center sm:justify-start gap-2">
-              <Mail className="h-4 w-4 text-zinc-400" /> {email}
-            </p>
-            <p className="text-xs text-zinc-400 dark:text-zinc-500">
-              Phnom Penh Central Operations · Full System Access
-            </p>
           </div>
         </div>
-      </div>
 
-      {/* FEEDBACK ALERTS */}
-      {successMsg && (
-        <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/40 dark:text-emerald-300">
-          <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          {successMsg}
-        </div>
-      )}
+        {/* RIGHT COLUMN: WORKSPACES (8 cols on lg) */}
+        <div className="lg:col-span-8 space-y-6">
+          {/* WORKSPACE 1: PERSONAL INFORMATION */}
+          <div
+            id="personal-info"
+            className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 scroll-mt-20"
+          >
+            <div className="flex items-center justify-between border-b border-zinc-150 pb-4 dark:border-zinc-800">
+              <div>
+                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50 flex items-center gap-2">
+                  <User className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                  Personal Information
+                </h2>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                  {isEditing
+                    ? "Modify your personal name and contact details below."
+                    : "View your personal account details and public contact information."}
+                </p>
+              </div>
 
-      {errorMsg && (
-        <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-900/50 dark:bg-rose-950/40 dark:text-rose-300">
-          <Lock className="h-5 w-5 shrink-0 text-rose-600 dark:text-rose-400" />
-          {errorMsg}
-        </div>
-      )}
+              {!isEditing ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsEditing(true);
+                    setProfileError("");
+                    setProfileSuccess("");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-750 shadow-xs transition hover:border-zinc-300 dark:hover:border-zinc-600 cursor-pointer"
+                >
+                  <Pencil className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+                  <span>Edit Profile</span>
+                </button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  {isDirty && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-400 dark:border-amber-900">
+                      <Sparkles className="h-3 w-3" />
+                      Unsaved
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleDiscardChanges}
+                    disabled={profileLoading}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-750 transition cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </div>
 
-      {/* NAVIGATION TABS BAR */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 border-b border-zinc-200 dark:border-zinc-800 scrollbar-none">
-        <button
-          onClick={() => setActiveTab("info")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-            activeTab === "info"
-              ? "bg-emerald-600 text-white shadow-sm"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-          }`}
-        >
-          <User className="h-4 w-4" />
-          Profile Information
-        </button>
+            {/* FORM FEEDBACK ALERTS */}
+            {profileSuccess && (
+              <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>{profileSuccess}</span>
+              </div>
+            )}
 
-        <button
-          onClick={() => setActiveTab("picture")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-            activeTab === "picture"
-              ? "bg-emerald-600 text-white shadow-sm"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-          }`}
-        >
-          <Camera className="h-4 w-4" />
-          Profile Picture
-        </button>
+            {profileError && (
+              <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 text-xs font-medium text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                <span>{profileError}</span>
+              </div>
+            )}
 
-        <button
-          onClick={() => setActiveTab("password")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-            activeTab === "password"
-              ? "bg-emerald-600 text-white shadow-sm"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-          }`}
-        >
-          <KeyRound className="h-4 w-4" />
-          Change Password
-        </button>
+            {!isEditing ? (
+              /* VIEW MODE: CLEAN NON-EDITABLE DISPLAY */
+              <div className="mt-5 space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
+                      Full Name
+                    </p>
+                    <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800/80">
+                      <User className="h-4 w-4 text-zinc-400 shrink-0" />
+                      <span className="text-sm font-semibold text-zinc-900 dark:text-white">
+                        {savedName || "—"}
+                      </span>
+                    </div>
+                  </div>
 
-        <button
-          onClick={() => setActiveTab("history")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-            activeTab === "history"
-              ? "bg-emerald-600 text-white shadow-sm"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-          }`}
-        >
-          <History className="h-4 w-4" />
-          Login History
-        </button>
+                  <div>
+                    <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 mb-1.5">
+                      Contact Phone Number
+                    </p>
+                    <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950/60 border border-zinc-200 dark:border-zinc-800/80">
+                      <Phone className="h-4 w-4 text-zinc-400 shrink-0" />
+                      <span
+                        className={`text-sm font-semibold ${
+                          savedPhone
+                            ? "text-zinc-900 dark:text-white"
+                            : "text-zinc-400 italic font-normal"
+                        }`}
+                      >
+                        {savedPhone || "No phone number added"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
 
-        <button
-          onClick={() => setActiveTab("security")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-            activeTab === "security"
-              ? "bg-emerald-600 text-white shadow-sm"
-              : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900"
-          }`}
-        >
-          <ShieldCheck className="h-4 w-4" />
-          Account Security
-        </button>
-      </div>
+                {/* READ-ONLY ATTRIBUTES */}
+                <div className="pt-3 border-t border-zinc-150 dark:border-zinc-800/80">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3">
+                    System Assigned Information
+                  </h3>
 
-      {/* TAB CONTENTS */}
-      <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
-        {/* TAB 1: PROFILE INFO */}
-        {activeTab === "info" && (
-          <div className="space-y-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                          Email Address
+                        </label>
+                        <span className="flex items-center gap-1 text-[11px] text-zinc-400">
+                          <Lock className="h-3 w-3" /> Login Credential
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800">
+                        <Mail className="h-4 w-4 text-zinc-400 shrink-0" />
+                        <span className="text-sm text-zinc-700 dark:text-zinc-300 font-medium truncate">
+                          {user?.email || "—"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-1">
+                        Primary sign-in identifier.
+                      </p>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                          Municipal Jurisdiction
+                        </label>
+                        <span className="flex items-center gap-1 text-[11px] text-zinc-400">
+                          <Lock className="h-3 w-3" /> Territorial Scope
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800">
+                        <MapPin className="h-4 w-4 text-zinc-400 shrink-0" />
+                        <span className="text-sm text-zinc-700 dark:text-zinc-300 font-medium">
+                          {districtLabel}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-1">
+                        Territorial coverage for smart bins and telemetry.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* EDIT MODE: ACTIVE INTERACTIVE FORM */
+              <form onSubmit={handleSaveProfile} className="mt-5 space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                      Full Name <span className="text-rose-500">*</span>
+                    </label>
+                    <div className="relative">
+                      <User className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                      <input
+                        type="text"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder="e.g. Sokha Chan"
+                        autoFocus
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-blue-300 dark:border-blue-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition shadow-xs"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                      Contact Phone Number
+                    </label>
+                    <div className="relative">
+                      <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                      <input
+                        type="tel"
+                        value={phone}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(
+                            /[^0-9+\s\-]/g,
+                            "",
+                          );
+                          if (val.length <= 20) {
+                            setPhone(val);
+                          }
+                        }}
+                        placeholder="e.g. 012 345 678"
+                        maxLength={20}
+                        className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-blue-300 dark:border-blue-700 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition shadow-xs"
+                      />
+                    </div>
+                    <p className="text-[11px] text-zinc-400 mt-1">
+                      Local Cambodian number (e.g. 012 345 678 or 098 765 432).
+                    </p>
+                  </div>
+                </div>
+
+                {/* READ-ONLY ACCOUNT FIELDS IN EDIT MODE */}
+                <div className="pt-2 border-t border-zinc-150 dark:border-zinc-800/80">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-3">
+                    Read-Only System Attributes
+                  </h3>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                          Email Address
+                        </label>
+                        <span className="flex items-center gap-1 text-[11px] text-zinc-400">
+                          <Lock className="h-3 w-3" /> Login Credential
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                        <input
+                          type="email"
+                          value={user?.email || ""}
+                          readOnly
+                          disabled
+                          className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/50 text-zinc-600 dark:text-zinc-400 cursor-not-allowed select-all"
+                        />
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-1">
+                        Primary sign-in identifier. Contact root administration
+                        to change your email.
+                      </p>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                          Municipal Jurisdiction
+                        </label>
+                        <span className="flex items-center gap-1 text-[11px] text-zinc-400">
+                          <Lock className="h-3 w-3" /> System Assigned
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                        <input
+                          type="text"
+                          value={districtLabel}
+                          readOnly
+                          disabled
+                          className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-800/50 text-zinc-600 dark:text-zinc-400 cursor-not-allowed"
+                        />
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-1">
+                        Defines territorial access boundaries for telemetry and
+                        alerts.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* SAVE / CANCEL ACTION BAR */}
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-zinc-150 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={handleDiscardChanges}
+                    disabled={profileLoading}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition disabled:opacity-50 cursor-pointer"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Cancel
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={!isDirty || profileLoading}
+                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blue-600 cursor-pointer"
+                  >
+                    {profileLoading ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Saving Changes...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-4 w-4" />
+                        <span>Save Changes</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+
+          {/* WORKSPACE 2: PASSWORD & CREDENTIALS */}
+          <div
+            id="security"
+            className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 scroll-mt-20"
+          >
             <div className="border-b border-zinc-150 pb-4 dark:border-zinc-800">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
-                Admin Details
+              <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-50 flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                Password & Security Credentials
               </h2>
-              <p className="text-xs text-zinc-500">
-                View and update your personal and contact details.
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+                Update your account password to ensure administrative access
+                stays secure.
               </p>
             </div>
 
-            <form onSubmit={handleProfileSave} className="space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+            {/* PASSWORD FEEDBACK ALERTS */}
+            {passwordSuccess && (
+              <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3.5 text-xs font-medium text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <span>{passwordSuccess}</span>
+              </div>
+            )}
+
+            {passwordError && (
+              <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 text-xs font-medium text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                <span>{passwordError}</span>
+              </div>
+            )}
+
+            <form
+              onSubmit={handleChangePassword}
+              className="mt-5 space-y-4 max-w-xl"
+            >
+              {/* CURRENT PASSWORD */}
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Current Password <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                  <input
+                    type={showCurrentPassword ? "text" : "password"}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1"
+                    title={
+                      showCurrentPassword ? "Hide password" : "Show password"
+                    }
+                  >
+                    {showCurrentPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* NEW PASSWORD & CONFIRMATION */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Full Name
+                    New Password <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                    <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
                     <input
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-emerald-500"
+                      type={showNewPassword ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       required
                     />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1"
+                      title={
+                        showNewPassword ? "Hide password" : "Show password"
+                      }
+                    >
+                      {showNewPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Email Address
+                    Confirm New Password{" "}
+                    <span className="text-rose-500">*</span>
                   </label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
+                    <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
                     <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-emerald-500"
+                      type={showConfirmPassword ? "text" : "password"}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Repeat new password"
+                      className="w-full pl-10 pr-10 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition"
                       required
                     />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                    Phone Number
-                  </label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
-                    <input
-                      type="text"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="w-full pl-9 pr-4 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-emerald-500"
-                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setShowConfirmPassword(!showConfirmPassword)
+                      }
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 p-1"
+                      title={
+                        showConfirmPassword ? "Hide password" : "Show password"
+                      }
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
                   </div>
                 </div>
               </div>
 
-              <div className="flex justify-end pt-2">
+              {/* REAL-TIME REQUIREMENTS CHECKER */}
+              <div className="p-3 rounded-xl border border-zinc-150 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950/60 space-y-1.5">
+                <p className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+                  Password security criteria:
+                </p>
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-xs">
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`h-4 w-4 rounded-full flex items-center justify-center text-[10px] ${
+                        hasMinLength
+                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
+                          : "bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                      }`}
+                    >
+                      {hasMinLength ? <Check className="h-2.5 w-2.5" /> : "•"}
+                    </span>
+                    <span
+                      className={
+                        hasMinLength
+                          ? "text-zinc-800 dark:text-zinc-200 font-medium"
+                          : "text-zinc-500 dark:text-zinc-400"
+                      }
+                    >
+                      Minimum 6 characters
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span
+                      className={`h-4 w-4 rounded-full flex items-center justify-center text-[10px] ${
+                        passwordsMatch
+                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
+                          : "bg-zinc-200 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400"
+                      }`}
+                    >
+                      {passwordsMatch ? <Check className="h-2.5 w-2.5" /> : "•"}
+                    </span>
+                    <span
+                      className={
+                        passwordsMatch
+                          ? "text-zinc-800 dark:text-zinc-200 font-medium"
+                          : "text-zinc-500 dark:text-zinc-400"
+                      }
+                    >
+                      New passwords match
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* UPDATE PASSWORD ACTION */}
+              <div className="pt-2">
                 <button
                   type="submit"
-                  disabled={profileLoading}
-                  className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition disabled:opacity-50"
+                  disabled={!canSubmitPassword}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 px-5 py-2.5 text-xs font-semibold text-white dark:text-zinc-900 shadow-xs hover:bg-zinc-800 dark:hover:bg-white transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  {profileLoading ? (
+                  {passwordLoading ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Saving...
+                      <span>Updating Credentials...</span>
                     </>
                   ) : (
-                    <>
-                      <Save className="h-4 w-4" />
-                      Save Changes
-                    </>
+                    <span>Update Password</span>
                   )}
                 </button>
               </div>
             </form>
           </div>
-        )}
-
-        {/* TAB 2: UPDATE PICTURE */}
-        {activeTab === "picture" && (
-          <div className="space-y-6">
-            <div className="border-b border-zinc-150 pb-4 dark:border-zinc-800">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
-                Profile Picture
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Upload a new avatar image for your admin account.
-              </p>
-            </div>
-
-            <div className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl bg-zinc-50/50 dark:bg-zinc-950/50">
-              <div className="h-28 w-28 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden flex items-center justify-center mb-4 border-4 border-white dark:border-zinc-900 shadow-md">
-                {avatarPreview ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={avatarPreview}
-                    alt="Preview"
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  <User className="h-12 w-12 text-zinc-400" />
-                )}
-              </div>
-
-              <label className="cursor-pointer inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition mb-2">
-                <Upload className="h-4 w-4" />
-                Choose New Image
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePictureUpload}
-                  className="hidden"
-                />
-              </label>
-
-              <p className="text-xs text-zinc-400">
-                Allowed formats: PNG, JPG, WEBP (Max 5MB)
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: CHANGE PASSWORD */}
-        {activeTab === "password" && (
-          <div className="space-y-6">
-            <div className="border-b border-zinc-150 pb-4 dark:border-zinc-800">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
-                Change Password
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Update your password to keep your administrator account secure.
-              </p>
-            </div>
-
-            <form
-              onSubmit={handlePasswordChange}
-              className="space-y-4 max-w-md"
-            >
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  Current Password
-                </label>
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-emerald-500"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  New Password
-                </label>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-emerald-500"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
-                  Confirm New Password
-                </label>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 text-sm rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-white outline-none focus:border-emerald-500"
-                  required
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={passwordLoading}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-zinc-900 dark:bg-zinc-100 px-5 py-2.5 text-sm font-semibold text-white dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-white transition disabled:opacity-50"
-              >
-                {passwordLoading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Updating...
-                  </>
-                ) : (
-                  "Update Password"
-                )}
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* TAB 4: LOGIN HISTORY */}
-        {activeTab === "history" && (
-          <div className="space-y-6">
-            <div className="border-b border-zinc-150 pb-4 dark:border-zinc-800">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
-                Recent Login History
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Audit log of your admin login sessions and devices.
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              {mockLoginHistory.map((item) => (
-                <div
-                  key={item.id}
-                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl border border-zinc-150 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/40"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-                      <Smartphone className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-zinc-900 dark:text-white">
-                        {item.device}
-                      </p>
-                      <p className="text-[11px] text-zinc-500 flex items-center gap-2">
-                        <Globe className="h-3.5 w-3.5" /> {item.ip} ·{" "}
-                        {item.location}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between sm:justify-end gap-3 text-right">
-                    <span className="text-xs text-zinc-400 flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5" /> {item.time}
-                    </span>
-                    <span
-                      className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
-                        item.status === "Active Session"
-                          ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400"
-                          : item.status === "Success"
-                            ? "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400"
-                            : "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-400"
-                      }`}
-                    >
-                      {item.status}
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* TAB 5: ACCOUNT SECURITY */}
-        {activeTab === "security" && (
-          <div className="space-y-6">
-            <div className="border-b border-zinc-150 pb-4 dark:border-zinc-800">
-              <h2 className="text-lg font-bold text-zinc-900 dark:text-white">
-                Account Security & Protection
-              </h2>
-              <p className="text-xs text-zinc-500">
-                Manage two-factor authentication and security credentials.
-              </p>
-            </div>
-
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400">
-                    <ShieldCheck className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-zinc-900 dark:text-white">
-                      Two-Factor Authentication (2FA)
-                    </p>
-                    <p className="text-xs text-zinc-500">
-                      Requires authenticator code on admin sign in.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setTwoFactorEnabled(!twoFactorEnabled)}
-                  className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors ${
-                    twoFactorEnabled
-                      ? "bg-emerald-600"
-                      : "bg-zinc-300 dark:bg-zinc-700"
-                  }`}
-                >
-                  <div
-                    className={`bg-white w-4 h-4 rounded-full shadow-md transform transition-transform ${
-                      twoFactorEnabled ? "translate-x-5" : "translate-x-0"
-                    }`}
-                  />
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-400">
-                    <ShieldAlert className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-zinc-900 dark:text-white">
-                      Terminate Active Sessions
-                    </p>
-                    <p className="text-xs text-zinc-500">
-                      Log out from all other browsers and mobile devices.
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => {
-                    setSuccessMsg("All other sessions have been terminated.");
-                    setTimeout(() => setSuccessMsg(""), 3500);
-                  }}
-                  className="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-400 dark:hover:bg-rose-950/80 transition"
-                >
-                  Revoke All Sessions
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );
@@ -702,8 +1097,9 @@ export default function ProfilePage() {
   return (
     <Suspense
       fallback={
-        <div className="p-8 text-center text-xs text-zinc-400">
-          Loading profile...
+        <div className="max-w-5xl mx-auto p-12 text-center text-xs text-zinc-400 flex items-center justify-center gap-2">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          <span>Loading admin account center...</span>
         </div>
       }
     >

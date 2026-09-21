@@ -35,6 +35,9 @@ vi.mock("@/services/auth.service", async (importOriginal) => {
     canAccessRoute: vi.fn(),
     isMaintenanceRestricted: vi.fn(),
     logout: vi.fn(),
+    fetchProfileService: vi.fn().mockResolvedValue(null),
+    updateStoredUser: vi.fn(),
+    getProfileMutationVersion: vi.fn().mockReturnValue(1),
   };
 });
 
@@ -86,6 +89,7 @@ describe("AppLayout - Maintenance Mode Sub-Admin Enforcement (Finding 2)", () =>
     vi.mocked(authService.isMaintenanceRestricted).mockImplementation(
       (role, isMaint) => Boolean(isMaint && role !== "SUPER_ADMIN"),
     );
+    vi.mocked(authService.getProfileMutationVersion).mockReturnValue(1);
     vi.mocked(settingsService.fetchPublicMaintenance).mockResolvedValue({
       isMaintenanceMode: false,
       maintenanceMessage: "System operational.",
@@ -689,5 +693,211 @@ describe("AppLayout - Maintenance Mode Sub-Admin Enforcement (Finding 2)", () =>
       screen.getByRole("region", { name: "Maintenance Lockdown" }),
     ).toBeDefined();
     expect(screen.queryByTestId("dashboard-content")).toBeNull();
+  });
+});
+
+describe("AppLayout - Profile Hydration Race Condition & Session Identity Protection (Finding 1)", () => {
+  const mockUser: authService.AuthUser = {
+    id: "user-123",
+    name: "Alex Normal",
+    email: "alex@smartbin.io",
+    role: "ADMIN",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(authService.getStoredToken).mockReturnValue("valid-jwt-token-1");
+    vi.mocked(authService.getStoredUser).mockReturnValue(mockUser);
+    vi.mocked(authService.hasPortalAccess).mockReturnValue(true);
+    vi.mocked(authService.isSuperAdminRole).mockReturnValue(false);
+    vi.mocked(authService.canAccessRoute).mockReturnValue(true);
+    vi.mocked(authService.isMaintenanceRestricted).mockReturnValue(false);
+    vi.mocked(authService.getProfileMutationVersion).mockReturnValue(1);
+    vi.mocked(settingsService.fetchPublicMaintenance).mockResolvedValue({
+      isMaintenanceMode: false,
+      maintenanceMessage: "Operational",
+      estimatedEndTime: null,
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("passes an AbortSignal and persist: false to fetchProfileService on mount", async () => {
+    vi.mocked(authService.fetchProfileService).mockResolvedValue(null);
+
+    render(
+      <AppLayout>
+        <div data-testid="dashboard-content">Content</div>
+      </AppLayout>,
+    );
+
+    await waitFor(() => {
+      expect(authService.fetchProfileService).toHaveBeenCalledWith(
+        expect.objectContaining({
+          signal: expect.any(AbortSignal),
+          persist: false,
+        }),
+      );
+    });
+  });
+
+  it("aborts in-flight profile hydration request on unmount", async () => {
+    let capturedSignal: AbortSignal | undefined;
+    vi.mocked(authService.fetchProfileService).mockImplementation((options) => {
+      capturedSignal = options?.signal;
+      return new Promise(() => {}); // Never resolves
+    });
+
+    const { unmount } = render(
+      <AppLayout>
+        <div data-testid="dashboard-content">Content</div>
+      </AppLayout>,
+    );
+
+    await waitFor(() => {
+      expect(authService.fetchProfileService).toHaveBeenCalled();
+    });
+
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    unmount();
+
+    expect(capturedSignal?.aborted).toBe(true);
+  });
+
+  it("persists fetched profile when session identity and version remain unchanged", async () => {
+    const fullProfile: authService.AuthUser = {
+      ...mockUser,
+      name: "Alex Full Hydrated",
+      phone: "0123456789",
+      district: "District 1",
+      avatar_url: "https://example.com/avatar.jpg",
+    };
+
+    vi.mocked(authService.fetchProfileService).mockResolvedValue(fullProfile);
+
+    render(
+      <AppLayout>
+        <div data-testid="dashboard-content">Content</div>
+      </AppLayout>,
+    );
+
+    await waitFor(() => {
+      expect(authService.updateStoredUser).toHaveBeenCalledWith(fullProfile);
+    });
+  });
+
+  it("does NOT persist if the user logged out before the hydration response resolved", async () => {
+    let resolveProfile!: (res: authService.AuthUser | null) => void;
+    const pendingPromise = new Promise<authService.AuthUser | null>(
+      (resolve) => {
+        resolveProfile = resolve;
+      },
+    );
+    vi.mocked(authService.fetchProfileService).mockReturnValue(pendingPromise);
+
+    render(
+      <AppLayout>
+        <div data-testid="dashboard-content">Content</div>
+      </AppLayout>,
+    );
+
+    await waitFor(() => {
+      expect(authService.fetchProfileService).toHaveBeenCalled();
+    });
+
+    // User logs out before delayed response resolves
+    vi.mocked(authService.getStoredToken).mockReturnValue(null);
+    vi.mocked(authService.getStoredUser).mockReturnValue(null);
+
+    // Profile arrives
+    resolveProfile({
+      ...mockUser,
+      name: "Late Profile Arrival",
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(authService.updateStoredUser).not.toHaveBeenCalled();
+  });
+
+  it("does NOT persist if session token or user identity changed to another account", async () => {
+    let resolveProfile!: (res: authService.AuthUser | null) => void;
+    const pendingPromise = new Promise<authService.AuthUser | null>(
+      (resolve) => {
+        resolveProfile = resolve;
+      },
+    );
+    vi.mocked(authService.fetchProfileService).mockReturnValue(pendingPromise);
+
+    render(
+      <AppLayout>
+        <div data-testid="dashboard-content">Content</div>
+      </AppLayout>,
+    );
+
+    await waitFor(() => {
+      expect(authService.fetchProfileService).toHaveBeenCalled();
+    });
+
+    // Account switched to another user
+    vi.mocked(authService.getStoredToken).mockReturnValue(
+      "new-account-jwt-token-2",
+    );
+    vi.mocked(authService.getStoredUser).mockReturnValue({
+      id: "user-999",
+      name: "Different User",
+      email: "different@smartbin.io",
+      role: "SUB_ADMIN",
+    });
+
+    resolveProfile({
+      ...mockUser,
+      name: "User 123 Late Profile",
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(authService.updateStoredUser).not.toHaveBeenCalled();
+  });
+
+  it("does NOT overwrite storage if profile was updated while hydration request was in-flight", async () => {
+    let resolveProfile!: (res: authService.AuthUser | null) => void;
+    const pendingPromise = new Promise<authService.AuthUser | null>(
+      (resolve) => {
+        resolveProfile = resolve;
+      },
+    );
+    vi.mocked(authService.fetchProfileService).mockReturnValue(pendingPromise);
+    // Initial mutation version is 1
+    vi.mocked(authService.getProfileMutationVersion).mockReturnValue(1);
+
+    render(
+      <AppLayout>
+        <div data-testid="dashboard-content">Content</div>
+      </AppLayout>,
+    );
+
+    await waitFor(() => {
+      expect(authService.fetchProfileService).toHaveBeenCalled();
+    });
+
+    // In the meantime, user updated their profile (e.g. name or avatar in Profile page)
+    // Mutation version has incremented to 2
+    vi.mocked(authService.getProfileMutationVersion).mockReturnValue(2);
+
+    // Old hydration response arrives with outdated profile data
+    resolveProfile({
+      ...mockUser,
+      name: "Old Outdated Name",
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    // Must not call updateStoredUser with the outdated response
+    expect(authService.updateStoredUser).not.toHaveBeenCalled();
   });
 });

@@ -20,6 +20,9 @@ import {
   canAccessRoute,
   isSuperAdminRole,
   logout,
+  fetchProfileService,
+  updateStoredUser,
+  getProfileMutationVersion,
 } from "@/services/auth.service";
 import {
   fetchPublicMaintenance,
@@ -85,6 +88,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   // Track latest request/event sequence to discard stale responses and prevent race conditions
   const latestRequestIdRef = useRef(0);
+  const profileRequestIdRef = useRef(0);
   const isMountedRef = useRef(true);
 
   const handleCheckStatusAgain = async () => {
@@ -273,6 +277,55 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     isLoginPage,
     router,
   ]);
+
+  // Hydrate full user profile (avatar, phone, district) on initial portal admission with abort & version guards
+  useEffect(() => {
+    if (isLoginPage || isPortalAuthorized !== true) {
+      return;
+    }
+
+    const capturedToken = getStoredToken();
+    const capturedUser = getStoredUser();
+    const capturedUserId = capturedUser?.id;
+    const capturedMutationVersion = getProfileMutationVersion();
+
+    if (!capturedToken || !capturedUserId) {
+      return;
+    }
+
+    const controller = new AbortController();
+    const requestId = ++profileRequestIdRef.current;
+
+    fetchProfileService({ signal: controller.signal, persist: false })
+      .then((profile) => {
+        if (controller.signal.aborted) return;
+        if (requestId !== profileRequestIdRef.current) return;
+
+        const currentToken = getStoredToken();
+        const currentUser = getStoredUser();
+        const currentMutationVersion = getProfileMutationVersion();
+
+        // Scope & Version Guard: Only persist if session identity and profile state have not mutated
+        if (
+          !currentToken ||
+          currentToken !== capturedToken ||
+          !currentUser ||
+          currentUser.id !== capturedUserId ||
+          currentMutationVersion !== capturedMutationVersion
+        ) {
+          return;
+        }
+
+        if (profile && (profile.name || profile.email)) {
+          updateStoredUser(profile);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      controller.abort();
+    };
+  }, [isLoginPage, isPortalAuthorized]);
 
   const handleSignOut = () => {
     logout();

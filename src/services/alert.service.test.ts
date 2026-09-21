@@ -7,12 +7,15 @@ import {
   mapSeverityToBackend,
   applyClientFilter,
   fetchAllAlertsApi,
+  fetchUnresolvedAlertsApi,
   fetchAlertsApi,
   fetchAlertStatsApi,
   fetchAlertByIdApi,
   setFixtureMode,
   resetInMemoryAlerts,
   AlertItem,
+  extractAlertProblem,
+  formatAlertProblemText,
 } from "./alert.service";
 
 describe("alert.service", () => {
@@ -227,6 +230,102 @@ describe("alert.service", () => {
       );
 
       await expect(fetchAllAlertsApi()).rejects.toThrow("Network Error");
+    });
+
+    it("fetchUnresolvedAlertsApi should return unresolved alerts on successful 200 response", async () => {
+      setFixtureMode(false);
+      vi.spyOn(apiModule, "authenticatedFetch").mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: "alert-unres-1",
+                type: "bin_full",
+                message: "Bin full alert",
+                severity: "critical",
+                isResolved: false,
+              },
+            ],
+          }),
+          {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          },
+        ),
+      );
+
+      const result = await fetchUnresolvedAlertsApi();
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe("alert-unres-1");
+      expect(result[0].status).not.toBe("RESOLVED");
+    });
+
+    it("fetchUnresolvedAlertsApi should fallback to fetchAllAlertsApi when /alerts/unresolved returns 404", async () => {
+      setFixtureMode(false);
+      // First call to /alerts/unresolved returns 404
+      vi.spyOn(apiModule, "authenticatedFetch")
+        .mockResolvedValueOnce(new Response("Not Found", { status: 404 }))
+        // Fallback call to /alerts?limit=100 returns array
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: "alert-fallback-1",
+                  type: "bin_full",
+                  message: "Bin full fallback",
+                  isResolved: false,
+                },
+                {
+                  id: "alert-fallback-2",
+                  type: "info",
+                  message: "Resolved alert",
+                  isResolved: true,
+                },
+              ],
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          ),
+        );
+
+      const result = await fetchUnresolvedAlertsApi();
+      expect(result).toHaveLength(1);
+      expect(result[0].id).toBe("alert-fallback-1");
+    });
+
+    it("fetchUnresolvedAlertsApi should propagate production fetch failure when both endpoints fail and fixture mode is disabled", async () => {
+      setFixtureMode(false);
+      vi.spyOn(apiModule, "authenticatedFetch")
+        .mockResolvedValueOnce(
+          new Response("Service Unavailable", { status: 503 }),
+        )
+        .mockResolvedValueOnce(
+          new Response("Internal Server Error", { status: 500 }),
+        );
+
+      await expect(fetchUnresolvedAlertsApi()).rejects.toThrow();
+    });
+
+    it("fetchUnresolvedAlertsApi should propagate network errors when both endpoints throw and fixture mode is disabled", async () => {
+      setFixtureMode(false);
+      vi.spyOn(apiModule, "authenticatedFetch")
+        .mockRejectedValueOnce(new TypeError("Network outage"))
+        .mockRejectedValueOnce(new TypeError("Network outage fallback"));
+
+      await expect(fetchUnresolvedAlertsApi()).rejects.toThrow(
+        "Network outage fallback",
+      );
+    });
+
+    it("fetchUnresolvedAlertsApi should return mock alerts if fixture mode is explicitly enabled", async () => {
+      setFixtureMode(true);
+      const result = await fetchUnresolvedAlertsApi();
+      expect(result.length).toBeGreaterThan(0);
+      expect(result.every((a) => a.status !== "RESOLVED")).toBe(true);
+      setFixtureMode(false);
     });
 
     it("fetchAlertsApi should return [] on successful 200 empty response", async () => {
@@ -1226,6 +1325,92 @@ describe("alert.service", () => {
       expect(normalized.resolvedAt).toBe(resolvedTimestamp);
       expect(normalized.resolutionNotes).toBe("Sensor replaced and tested");
       expect(normalized.acknowledgedBy).toBe("Technician Marcus");
+    });
+
+    it("should extract problem only from maintenance requested alert message and prioritize owner name", () => {
+      const raw = {
+        id: "alert-maint-test",
+        type: "maintenance_requested",
+        message:
+          'Owner requested maintenance for bin "TK ng ha" (sensor): Cher klg haa puuu . thom ha pu',
+        bin: {
+          id: "bin-1",
+          name: "TK ng ha",
+          owner: {
+            id: "user-owner-1",
+            name: "Bong TK",
+          },
+        },
+      };
+
+      const normalized = normalizeAlertItem(raw);
+      expect(normalized.title).toBe("Maintenance Requested");
+      expect(normalized.description).toBe("Cher klg haa puuu . thom ha pu");
+      expect(normalized.ownerName).toBe("Bong TK");
+    });
+
+    it("should format issue type as problem when no custom description exists", () => {
+      const raw = {
+        id: "alert-maint-nodesc",
+        type: "maintenance_requested",
+        message: 'Owner requested maintenance for bin "TK ng ha" (sensor)',
+      };
+
+      const normalized = normalizeAlertItem(raw);
+      expect(normalized.description).toBe("Sensor issue");
+    });
+  });
+
+  describe("extractAlertProblem", () => {
+    it("should extract description after colon when boilerplate prefix exists", () => {
+      const input =
+        'Owner requested maintenance for bin "TK ng ha" (sensor): Cher klg haa puuu . thom ha pu';
+      expect(extractAlertProblem(input)).toBe("Cher klg haa puuu . thom ha pu");
+    });
+
+    it("should handle single quotes and diverse issue types", () => {
+      const input =
+        "Owner requested maintenance for bin 'BIn - #01' (battery): nh cher jerng";
+      expect(extractAlertProblem(input)).toBe("nh cher jerng");
+    });
+
+    it("should handle messages without issue type in parens", () => {
+      const input =
+        'Owner requested maintenance for bin "TK ng ha": Lid mechanism broken';
+      expect(extractAlertProblem(input)).toBe("Lid mechanism broken");
+    });
+
+    it("should format capitalized issue type when no description was provided", () => {
+      const input = 'Owner requested maintenance for bin "TK ng ha" (hardware)';
+      expect(extractAlertProblem(input)).toBe("Hardware issue");
+    });
+
+    it("should leave standard non-maintenance alert descriptions unchanged", () => {
+      const standard = "SmartBin fill level exceeded 95% threshold.";
+      expect(extractAlertProblem(standard)).toBe(standard);
+    });
+  });
+
+  describe("formatAlertProblemText", () => {
+    it("should strip redundant Problem: prefix when present", () => {
+      expect(
+        formatAlertProblemText("Problem: Battery depleted below 10%"),
+      ).toBe("Battery depleted below 10%");
+      expect(formatAlertProblemText("problem: Sensor disconnected")).toBe(
+        "Sensor disconnected",
+      );
+    });
+
+    it("should extract problem from maintenance boilerplate and trim", () => {
+      const input =
+        'Owner requested maintenance for bin "Central-01" (sensor): Problem: Lid stuck';
+      expect(formatAlertProblemText(input)).toBe("Lid stuck");
+    });
+
+    it("should return standard alert problem description unchanged", () => {
+      expect(
+        formatAlertProblemText("Fill level reached 96% at Central Market"),
+      ).toBe("Fill level reached 96% at Central Market");
     });
   });
 

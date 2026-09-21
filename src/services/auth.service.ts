@@ -14,6 +14,7 @@ export const AUTH_TOKEN_STORAGE_KEY = "smartbin-auth-token";
 export const REFRESH_TOKEN_STORAGE_KEY = "smartbin-refresh-token";
 export const AUTH_USER_STORAGE_KEY = "smartbin-auth-user";
 export const AUTH_REMEMBER_ME_STORAGE_KEY = "smartbin-auth-remember-me";
+export const AUTH_PROFILE_VERSION_STORAGE_KEY = "smartbin-profile-version";
 
 export interface LoginCredentials {
   email: string;
@@ -26,6 +27,12 @@ export interface AuthUser {
   email: string;
   role: AuthUserRole;
   district?: string | null;
+  phone?: string | null;
+  avatar_url?: string | null;
+  location?: string | null;
+  isActive?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface LoginResponse {
@@ -169,6 +176,39 @@ export function canAccessRoute(
   return true;
 }
 
+let inMemoryProfileMutationVersion = 0;
+
+export function getProfileMutationVersion(): number {
+  if (typeof window === "undefined") return inMemoryProfileMutationVersion;
+  const raw =
+    window.localStorage.getItem(AUTH_PROFILE_VERSION_STORAGE_KEY) ??
+    window.sessionStorage.getItem(AUTH_PROFILE_VERSION_STORAGE_KEY);
+  if (raw) {
+    const parsed = parseInt(raw, 10);
+    if (!isNaN(parsed) && parsed > inMemoryProfileMutationVersion) {
+      inMemoryProfileMutationVersion = parsed;
+    }
+  }
+  return inMemoryProfileMutationVersion;
+}
+
+export function bumpProfileMutationVersion(): number {
+  inMemoryProfileMutationVersion++;
+  if (typeof window !== "undefined") {
+    const isLocalStorage =
+      !!window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ||
+      window.localStorage.getItem(AUTH_REMEMBER_ME_STORAGE_KEY) === "true";
+    const storage = isLocalStorage
+      ? window.localStorage
+      : window.sessionStorage;
+    storage.setItem(
+      AUTH_PROFILE_VERSION_STORAGE_KEY,
+      String(inMemoryProfileMutationVersion),
+    );
+  }
+  return inMemoryProfileMutationVersion;
+}
+
 export function setAuthTokens(
   accessToken: string,
   refreshToken?: string,
@@ -184,6 +224,7 @@ export function setAuthTokens(
   if (refreshToken) {
     storage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken);
   }
+  bumpProfileMutationVersion();
   window.dispatchEvent(new Event("auth-change"));
 }
 
@@ -192,12 +233,15 @@ export function logout(): void {
     return;
   }
 
+  bumpProfileMutationVersion();
   window.localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   window.localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
   window.localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+  window.localStorage.removeItem(AUTH_PROFILE_VERSION_STORAGE_KEY);
   window.sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
   window.sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY);
   window.sessionStorage.removeItem(AUTH_USER_STORAGE_KEY);
+  window.sessionStorage.removeItem(AUTH_PROFILE_VERSION_STORAGE_KEY);
   window.localStorage.removeItem(AUTH_REMEMBER_ME_STORAGE_KEY);
   window.dispatchEvent(new Event("auth-change"));
 }
@@ -206,6 +250,12 @@ export function updateStoredUser(
   updatedFields: Partial<AuthUser>,
 ): AuthUser | null {
   if (typeof window === "undefined") return null;
+
+  // Enforce session integrity: never persist or resurrect user data if no active auth token exists
+  const token = getStoredToken();
+  if (!token) {
+    return null;
+  }
 
   const current = getStoredUser() || {
     id: "",
@@ -216,18 +266,13 @@ export function updateStoredUser(
   const newUser: AuthUser = { ...current, ...updatedFields };
   const jsonStr = JSON.stringify(newUser);
 
-  if (window.localStorage.getItem(AUTH_USER_STORAGE_KEY)) {
-    window.localStorage.setItem(AUTH_USER_STORAGE_KEY, jsonStr);
-  }
-  if (window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY)) {
-    window.sessionStorage.setItem(AUTH_USER_STORAGE_KEY, jsonStr);
-  }
-  if (
-    !window.localStorage.getItem(AUTH_USER_STORAGE_KEY) &&
-    !window.sessionStorage.getItem(AUTH_USER_STORAGE_KEY)
-  ) {
-    window.localStorage.setItem(AUTH_USER_STORAGE_KEY, jsonStr);
-  }
+  const isLocalStorage =
+    !!window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ||
+    window.localStorage.getItem(AUTH_REMEMBER_ME_STORAGE_KEY) === "true";
+  const storage = isLocalStorage ? window.localStorage : window.sessionStorage;
+
+  storage.setItem(AUTH_USER_STORAGE_KEY, jsonStr);
+  bumpProfileMutationVersion();
 
   window.dispatchEvent(new Event("auth-change"));
   return newUser;
@@ -272,21 +317,97 @@ export async function updateProfileService(
   return updated;
 }
 
-export async function fetchProfileService(): Promise<
-  (AuthUser & { phone?: string; location?: string }) | null
-> {
-  const response = await authenticatedFetch("/users/profile");
-  if (!response.ok) return null;
+export function getAvatarUrl(url?: string | null): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:")
+  ) {
+    return trimmed;
+  }
+  return getApiUrl(trimmed);
+}
+
+export async function uploadAvatarService(file: File): Promise<AuthUser> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const response = await authenticatedFetch("/users/profile/avatar", {
+    method: "POST",
+    body: formData,
+  });
 
   const json = await response.json().catch(() => null);
-  const data = (json?.data ?? json) as
-    (AuthUser & { phone?: string; location?: string }) | null;
 
-  if (data && (data.name || data.email)) {
-    updateStoredUser(data);
+  if (!response.ok) {
+    const message =
+      json && typeof json === "object" && "message" in json
+        ? Array.isArray(json.message)
+          ? json.message[0]
+          : json.message
+        : "Failed to upload avatar image";
+
+    throw new Error(message ?? "Failed to upload avatar image");
   }
 
-  return data;
+  const updated = (json?.data ?? json) as AuthUser;
+  if (updated) {
+    updateStoredUser(updated);
+  }
+  return updated;
+}
+
+export interface FetchProfileOptions {
+  signal?: AbortSignal;
+  persist?: boolean;
+}
+
+export async function fetchProfileService(
+  options?: FetchProfileOptions,
+): Promise<AuthUser | null> {
+  const initialToken = getStoredToken();
+  const initialUser = getStoredUser();
+  const initialUserId = initialUser?.id;
+  const initialMutationVersion = getProfileMutationVersion();
+
+  try {
+    const response = await authenticatedFetch("/users/profile", {
+      signal: options?.signal,
+    });
+    if (!response.ok) return null;
+
+    const json = await response.json().catch(() => null);
+    const data = (json?.data ?? json) as AuthUser | null;
+
+    const shouldPersist = options?.persist !== false;
+    if (shouldPersist && data && (data.name || data.email)) {
+      const currentToken = getStoredToken();
+      const currentUser = getStoredUser();
+      const currentMutationVersion = getProfileMutationVersion();
+
+      // Enforce scope & version: only persist if identity and version still match
+      if (
+        currentToken &&
+        currentToken === initialToken &&
+        currentUser &&
+        currentUser.id === initialUserId &&
+        currentMutationVersion === initialMutationVersion
+      ) {
+        updateStoredUser(data);
+      }
+    }
+
+    return data;
+  } catch (err: unknown) {
+    if (err instanceof Error && err.name === "AbortError") {
+      return null;
+    }
+    return null;
+  }
 }
 
 export interface ChangePasswordInput {

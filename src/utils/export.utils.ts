@@ -530,3 +530,12 @@ export function exportAlertsPDF(
     bodyContent,
   );
 }
+
+// User management export utilities (re-exported for backward compatibility)
+export type { UserExportRecord } from "./userExport.utils";
+export {
+  exportUsersToCSV,
+  exportUsersToPDF,
+  exportToCSV,
+  exportToPDF,
+} from "./userExport.utils";

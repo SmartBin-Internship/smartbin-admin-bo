@@ -10,6 +10,7 @@ import {
   getStoredUser,
   AuthUser,
   isSubAdminRole,
+  getAvatarUrl,
 } from "@/services/auth.service";
 import {
   LayoutDashboard,
@@ -22,9 +23,6 @@ import {
   Settings,
   X,
   User,
-  KeyRound,
-  Camera,
-  History,
   ShieldCheck,
   LogOut,
   ChevronsUpDown,
@@ -111,10 +109,14 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
     }
   };
 
-  const handleNavigate = (tab: string) => {
+  const handleNavigate = (section?: string) => {
     setShowProfileMenu(false);
     handleMobileNavClick();
-    router.push(`/profile?tab=${tab}`);
+    if (section === "security") {
+      router.push("/profile#security");
+    } else {
+      router.push("/profile");
+    }
   };
 
   const handleSignOut = () => {
@@ -355,35 +357,11 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
 
                 <div className="py-1 space-y-0.5">
                   <button
-                    onClick={() => handleNavigate("info")}
+                    onClick={() => handleNavigate()}
                     className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors"
                   >
                     <User className="h-4 w-4 text-zinc-500" />
-                    View / Update Profile
-                  </button>
-
-                  <button
-                    onClick={() => handleNavigate("picture")}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors"
-                  >
-                    <Camera className="h-4 w-4 text-zinc-500" />
-                    Update Profile Picture
-                  </button>
-
-                  <button
-                    onClick={() => handleNavigate("password")}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors"
-                  >
-                    <KeyRound className="h-4 w-4 text-zinc-500" />
-                    Change Password
-                  </button>
-
-                  <button
-                    onClick={() => handleNavigate("history")}
-                    className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors"
-                  >
-                    <History className="h-4 w-4 text-zinc-500" />
-                    View Login History
+                    View Profile
                   </button>
 
                   <button
@@ -391,7 +369,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
                     className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors"
                   >
                     <ShieldCheck className="h-4 w-4 text-zinc-500" />
-                    Manage Account Security
+                    Account Security / Password
                   </button>
                 </div>
 
@@ -415,8 +393,19 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
             aria-label="Admin Profile Menu"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-bold text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900">
-                {user?.name ? user.name.charAt(0).toUpperCase() : "A"}
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-900 text-xs font-bold text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900 overflow-hidden border border-zinc-200 dark:border-zinc-800">
+                {user?.avatar_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={getAvatarUrl(user.avatar_url) || ""}
+                    alt={user.name || "Avatar"}
+                    className="h-full w-full object-cover"
+                  />
+                ) : user?.name ? (
+                  user.name.charAt(0).toUpperCase()
+                ) : (
+                  "A"
+                )}
               </div>
               <div
                 className={`flex-1 min-w-0 ${isExpanded ? "block" : "hidden"}`}

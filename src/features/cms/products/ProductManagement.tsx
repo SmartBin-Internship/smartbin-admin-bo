@@ -80,7 +80,6 @@ export default function ProductManagement() {
 
   useEffect(() => {
     void loadProducts();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const filteredProducts = useMemo(() => {

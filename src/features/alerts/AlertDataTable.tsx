@@ -40,6 +40,7 @@ import {
   AlertItem,
   AlertSourceType,
   AlertTimeRangePreset,
+  formatAlertProblemText,
 } from "@/services/alert.service";
 
 interface PageSizeDropdownProps {
@@ -711,9 +712,14 @@ export default function AlertDataTable({
                       <div className="font-semibold text-xs text-zinc-900 dark:text-zinc-100 truncate">
                         {alert.title || "System Alert Incident"}
                       </div>
-                      <div className="text-[11px] text-zinc-500 dark:text-zinc-400 line-clamp-1 mt-0.5">
-                        {alert.description ||
-                          "Telemetry threshold crossed or anomaly reported."}
+                      <div className="text-[11px] line-clamp-1 mt-0.5 leading-relaxed text-zinc-700 dark:text-zinc-300">
+                        <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                          Problem:{" "}
+                        </span>
+                        <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                          {formatAlertProblemText(alert.description) ||
+                            "Telemetry threshold crossed or anomaly reported."}
+                        </span>
                       </div>
                       {(alert.locationName || alert.source) && (
                         <div className="flex items-center gap-1 text-[10px] text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">

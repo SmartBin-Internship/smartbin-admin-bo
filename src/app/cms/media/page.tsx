@@ -355,7 +355,6 @@ export default function MediaPage() {
         .finally(() => setIsHydrated(true));
     }, 0);
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {

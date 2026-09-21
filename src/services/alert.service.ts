@@ -598,7 +598,13 @@ export const INITIAL_MOCK_ALERTS: AlertItem[] = [
   },
 ];
 
-function formatRelativeTime(
+export function notifyAlertsUpdated(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("smartbin-alert-updated"));
+  }
+}
+
+export function formatRelativeTime(
   dateInput: string | Date | undefined | null,
 ): string {
   if (!dateInput) return "Just now";
@@ -971,6 +977,43 @@ function normalizeSourceType(
   return "SMARTBIN";
 }
 
+/**
+ * Strips verbose boilerplate prefixes (e.g. 'Owner requested maintenance for bin "..." (sensor): ')
+ * so that only the actual problem reported by the user is displayed.
+ */
+export function extractAlertProblem(description: string): string {
+  if (!description || typeof description !== "string") return description;
+
+  // Pattern 1: Owner requested maintenance for bin ... (<issueType>): <problem>
+  const withDescMatch = description.match(
+    /^Owner requested maintenance for bin\s+.+?(?:\s*\(([^)]*)\))?:\s*([\s\S]+)$/i,
+  );
+  if (withDescMatch) {
+    return withDescMatch[2].trim();
+  }
+
+  // Pattern 2: Owner requested maintenance for bin ... (<issueType>)
+  const noDescMatch = description.match(
+    /^Owner requested maintenance for bin\s+.+?\s*\(([^)]+)\)\s*$/i,
+  );
+  if (noDescMatch) {
+    const issueType = noDescMatch[1].trim();
+    return `${issueType.charAt(0).toUpperCase() + issueType.slice(1)} issue`;
+  }
+
+  return description;
+}
+
+/**
+ * Strips verbose boilerplate prefixes and redundant "Problem:" text
+ * so that the actual issue description can be rendered with clean bold labeling.
+ */
+export function formatAlertProblemText(description: string): string {
+  const clean = extractAlertProblem(description || "");
+  if (!clean || typeof clean !== "string") return clean;
+  return clean.replace(/^problem\s*:\s*/i, "").trim();
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function normalizeAlertItem(raw: any): AlertItem {
   if (!raw || typeof raw !== "object") {
@@ -1037,10 +1080,11 @@ export function normalizeAlertItem(raw: any): AlertItem {
         ? String(raw.message).split(".")[0]
         : "System Alert Incident");
 
-  const description =
+  const rawDesc =
     raw.description ||
     raw.message ||
     "Real-time operational alert triggered by telemetry anomaly or threshold crossing.";
+  const description = extractAlertProblem(rawDesc);
 
   const rawTriggered =
     raw.createdAt ||
@@ -1130,8 +1174,9 @@ export function normalizeAlertItem(raw: any): AlertItem {
       null,
     ownerName:
       raw.ownerName ||
-      bin?.ownerName ||
       bin?.owner?.name ||
+      bin?.ownerName ||
+      raw.binOwner?.name ||
       raw.owner?.name ||
       (sourceType === "SMARTBIN"
         ? "Municipality Waste Dept"
@@ -1542,12 +1587,16 @@ function extractArray<T>(responseJson: unknown, fallback: T[] = []): T[] {
   return fallback;
 }
 
-export async function fetchAllAlertsApi(): Promise<AlertItem[]> {
+export async function fetchAllAlertsApi(options?: {
+  signal?: AbortSignal;
+}): Promise<AlertItem[]> {
   if (isFixtureModeEnabled()) {
     return inMemoryAlerts.map(normalizeAlertItem);
   }
 
-  const res = await authenticatedFetch("/alerts?limit=100");
+  const res = await authenticatedFetch("/alerts?limit=100", {
+    signal: options?.signal,
+  });
   if (!res.ok) {
     const errorMsg = await extractErrorMessage(res, "Failed to fetch alerts");
     throw new Error(errorMsg);
@@ -1558,6 +1607,74 @@ export async function fetchAllAlertsApi(): Promise<AlertItem[]> {
   const normalized = rawItems.map(normalizeAlertItem);
   inMemoryAlerts = normalized;
   return normalized;
+}
+
+export async function fetchUnresolvedAlertsApi(options?: {
+  signal?: AbortSignal;
+}): Promise<AlertItem[]> {
+  if (isFixtureModeEnabled()) {
+    return inMemoryAlerts
+      .filter((a) => a.status !== "RESOLVED")
+      .map(normalizeAlertItem);
+  }
+
+  let primaryError: unknown = null;
+
+  try {
+    const res = await authenticatedFetch("/alerts/unresolved", {
+      signal: options?.signal,
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const rawItems = extractArray<unknown>(json, []);
+      return rawItems.map(normalizeAlertItem);
+    }
+    const errorMsg = await extractErrorMessage(
+      res,
+      "Failed to fetch unresolved alerts",
+    );
+    primaryError = new Error(errorMsg);
+  } catch (err: unknown) {
+    if (
+      options?.signal?.aborted ||
+      (err instanceof Error && err.name === "AbortError") ||
+      (typeof err === "object" &&
+        err !== null &&
+        (err as { name?: string }).name === "AbortError")
+    ) {
+      throw err;
+    }
+    primaryError = err;
+  }
+
+  // Attempt fallback to /alerts?limit=100
+  try {
+    const all = await fetchAllAlertsApi(options);
+    return all.filter((a) => a.status !== "RESOLVED");
+  } catch (fallbackErr: unknown) {
+    if (
+      options?.signal?.aborted ||
+      (fallbackErr instanceof Error && fallbackErr.name === "AbortError") ||
+      (typeof fallbackErr === "object" &&
+        fallbackErr !== null &&
+        (fallbackErr as { name?: string }).name === "AbortError")
+    ) {
+      throw fallbackErr;
+    }
+
+    // Only use mock data when fixture mode is explicitly enabled
+    if (isFixtureModeEnabled()) {
+      return inMemoryAlerts
+        .filter((a) => a.status !== "RESOLVED")
+        .map(normalizeAlertItem);
+    }
+
+    throw (
+      fallbackErr ||
+      primaryError ||
+      new Error("Failed to fetch unresolved alerts")
+    );
+  }
 }
 
 export async function fetchAlertsApi(
@@ -1686,6 +1803,7 @@ export async function acknowledgeAlertApi(
     }
 
     setLocalAcknowledged(id, userDisplayName);
+    notifyAlertsUpdated();
     const updated: AlertItem = {
       ...baseAlert,
       status: "ACK",
@@ -1715,6 +1833,7 @@ export async function acknowledgeAlertApi(
 
   // Persist local ACK state only after verified 2xx response from backend
   setLocalAcknowledged(id, userDisplayName);
+  notifyAlertsUpdated();
 
   const json = await res.json().catch(() => null);
   const updatedData = json?.data ?? json;
@@ -1754,6 +1873,7 @@ export async function acknowledgeAlertsBatchApi(
     });
 
     setLocalAcknowledgedBatch(acknowledgedIds, userDisplayName);
+    notifyAlertsUpdated();
     return { count: count || acknowledgedIds.length };
   }
 
@@ -1771,6 +1891,7 @@ export async function acknowledgeAlertsBatchApi(
 
   // Persist local ACK state for all IDs only after verified 2xx response
   setLocalAcknowledgedBatch(ids, userDisplayName);
+  notifyAlertsUpdated();
 
   const json = await res.json().catch(() => ({ count: ids.length }));
   return json?.data ?? json ?? { count: ids.length };
@@ -1919,6 +2040,7 @@ export async function resolveAlertsBatchApi(
     }
   }
 
+  notifyAlertsUpdated();
   return {
     count: verifiedResolvedIds.length,
     resolvedIds: verifiedResolvedIds,
@@ -1937,6 +2059,7 @@ export async function resolveAlertApi(
   if (isFixtureModeEnabled()) {
     removeLocalAcknowledged(id);
     setLocalMaintenance(id, false);
+    notifyAlertsUpdated();
     const index = inMemoryAlerts.findIndex((a) => a.id === id);
     const baseAlert =
       index !== -1
@@ -1988,6 +2111,7 @@ export async function resolveAlertApi(
 
   // Clear local acknowledgment state on verified successful resolution
   removeLocalAcknowledged(id);
+  notifyAlertsUpdated();
 
   // If this alert placed a smart bin under maintenance, automatically restore its operational status.
   // Restoration is a secondary follow-up: if restoring the bin fails, log the failure and preserve
@@ -2135,6 +2259,7 @@ export async function createAlertApi(
       newAlert,
       ...inMemoryAlerts.filter((a) => a.id !== newAlert.id),
     ];
+    notifyAlertsUpdated();
     return newAlert;
   }
 
@@ -2147,6 +2272,7 @@ export async function createAlertApi(
     throw new Error(errorMsg);
   }
 
+  notifyAlertsUpdated();
   const json = await res.json();
   return normalizeAlertItem(json.data ?? json);
 }

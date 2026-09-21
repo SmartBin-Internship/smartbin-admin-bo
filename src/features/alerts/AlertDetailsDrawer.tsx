@@ -20,7 +20,11 @@ import {
   Building2,
   ShieldAlert,
 } from "lucide-react";
-import { AlertItem, AlertSourceType } from "@/services/alert.service";
+import {
+  AlertItem,
+  AlertSourceType,
+  formatAlertProblemText,
+} from "@/services/alert.service";
 
 interface AlertDetailsDrawerProps {
   alert: AlertItem | null;
@@ -138,14 +142,28 @@ export default function AlertDetailsDrawer({
 
         {/* Drawer Body Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6 scrollbar-thin">
-          {/* Title & Description */}
+          {/* Title, Owner & Description */}
           <div>
             <h2 className="text-lg font-bold text-zinc-900 dark:text-white leading-tight">
               {alert.title}
             </h2>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300 mt-2 leading-relaxed bg-zinc-50 dark:bg-zinc-900/60 p-3.5 rounded-xl border border-zinc-100 dark:border-zinc-800">
-              {alert.description}
-            </p>
+            {alert.ownerName && (
+              <div className="flex items-center gap-1.5 mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                <User className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0" />
+                <span>Owner:</span>
+                <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                  {alert.ownerName}
+                </span>
+              </div>
+            )}
+            <div className="text-xs text-zinc-700 dark:text-zinc-300 mt-2.5 leading-relaxed bg-zinc-50 dark:bg-zinc-900/60 p-3.5 rounded-xl border border-zinc-100 dark:border-zinc-800">
+              <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                Problem:{" "}
+              </span>
+              <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                {formatAlertProblemText(alert.description)}
+              </span>
+            </div>
           </div>
 
           {/* Source & Hardware Card */}

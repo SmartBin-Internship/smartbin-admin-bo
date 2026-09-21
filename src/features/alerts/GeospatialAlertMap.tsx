@@ -3,7 +3,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { AlertItem, AlertSeverity } from "@/services/alert.service";
+import {
+  AlertItem,
+  AlertSeverity,
+  formatAlertProblemText,
+} from "@/services/alert.service";
 import { initLeaflet } from "@/utils/leaflet.utils";
 
 // Initialize Leaflet defaults and DOM safety guards
@@ -240,8 +244,17 @@ export default function GeospatialAlertMap({
 
       const descP = document.createElement("p");
       descP.style.cssText =
-        "font-size:11px;color:#71717a;margin:0 0 8px 0;line-height:1.3;";
-      descP.innerText = alert.description || "";
+        "font-size:11px;color:#27272a;margin:0 0 8px 0;line-height:1.4;";
+      const strongLabel = document.createElement("strong");
+      strongLabel.style.cssText = "font-weight:700;color:#09090b;";
+      strongLabel.innerText = "Problem: ";
+      descP.appendChild(strongLabel);
+      const textSpan = document.createElement("span");
+      textSpan.style.cssText = "font-weight:600;color:#27272a;";
+      textSpan.innerText =
+        formatAlertProblemText(alert.description || "") ||
+        "Telemetry threshold crossed or anomaly reported.";
+      descP.appendChild(textSpan);
       popupContainer.appendChild(descP);
 
       if (alert.locationName) {

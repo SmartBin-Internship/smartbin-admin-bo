@@ -34,7 +34,7 @@ import {
   Hash,
   Copy,
 } from "lucide-react";
-import { exportToCSV, exportToPDF } from "../../utils/exportUtils";
+import { exportToCSV, exportToPDF } from "@/utils/userExport.utils";
 import {
   fetchOwnersApi,
   createOwnerApi,
@@ -1273,9 +1273,14 @@ export default function UserManagement({
     showToast(`Exported ${filteredAndSortedRecords.length} records to CSV`);
   };
 
-  const handleExportPDF = () => {
-    exportToPDF(filteredAndSortedRecords, counts, activeTab);
-    showToast(`Exported ${filteredAndSortedRecords.length} records to PDF`);
+  const handleExportPDF = async () => {
+    try {
+      await exportToPDF(filteredAndSortedRecords, counts, activeTab);
+      showToast(`Exported ${filteredAndSortedRecords.length} records to PDF`);
+    } catch (err) {
+      console.error("Failed to export PDF:", err);
+      showToast("Failed to export PDF report");
+    }
   };
 
   if (!canAccess) {

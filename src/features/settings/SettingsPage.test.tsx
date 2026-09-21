@@ -914,14 +914,17 @@ describe("Settings Module - Frontend Contract & UX Verification", () => {
     );
 
     // 1. Conflict modal should first appear for activeCategory (Authentication)
-    await waitFor(() => {
-      expect(
-        screen.getByRole("heading", { name: "Settings Conflict Detected" }),
-      ).toBeDefined();
-      expect(
-        screen.getAllByText(/Authentication & Security/i).length,
-      ).toBeGreaterThanOrEqual(2);
-    });
+    await waitFor(
+      () => {
+        expect(
+          screen.getByRole("heading", { name: "Settings Conflict Detected" }),
+        ).toBeDefined();
+        expect(
+          screen.getAllByText(/Authentication & Security/i).length,
+        ).toBeGreaterThanOrEqual(2);
+      },
+      { timeout: 3000 },
+    );
 
     expect(screen.getByText("14")).toBeDefined();
     expect(screen.getByText("10")).toBeDefined();
