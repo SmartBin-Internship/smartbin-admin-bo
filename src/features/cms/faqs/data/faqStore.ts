@@ -4,7 +4,7 @@ import {
   listFaqsApi,
   updateFaqApi,
 } from "@/services/cms.service";
-import type { CmsFaq, FaqCategory, FaqStatus } from "../types/faq.types";
+import type { CmsFaq, FaqStatus, FaqType } from "../types/faq.types";
 
 /**
  * FAQs are backend-backed (`smartbin-be` `/cms/faqs`, via
@@ -52,7 +52,7 @@ export interface FaqMutationResult {
 export interface FaqValues {
   question: string;
   answer: string;
-  category: FaqCategory;
+  type: FaqType;
   order: number;
 }
 
@@ -181,7 +181,7 @@ export async function createFaqItem(
     created = await createFaqApi({
       question: values.question.trim(),
       answer: values.answer.trim(),
-      category: values.category,
+      type: values.type,
       order: values.order,
       status: "draft",
     });
@@ -203,7 +203,7 @@ export async function createFaqItem(
  * message when the record is gone — another admin may have deleted it while
  * this form was open — or when `version` no longer matches, meaning someone
  * saved this FAQ since the form was opened. The form submits question, answer
- * and category together, so without that precondition this save would write
+ * and type together, so without that precondition this save would write
  * all three over their edit.
  */
 export async function updateFaqItem(
@@ -217,7 +217,7 @@ export async function updateFaqItem(
     updated = await updateFaqApi(id, {
       question: values.question.trim(),
       answer: values.answer.trim(),
-      category: values.category,
+      type: values.type,
       version,
     });
   } catch (error) {

@@ -31,17 +31,18 @@ import {
   type FaqMutationResult,
 } from "./data/faqStore";
 import { formatCmsUpdatedAt } from "@/services/cms.service";
-import type {
-  CmsFaq,
-  FaqCategory,
-  FaqFormValues,
-  FaqStatus,
+import {
+  faqTypeLabel,
+  type CmsFaq,
+  type FaqFormValues,
+  type FaqStatus,
+  type FaqType,
 } from "./types/faq.types";
 
 const emptyFormValues: FaqFormValues = {
   question: "",
   answer: "",
-  category: "",
+  type: "",
   order: "1",
 };
 
@@ -73,7 +74,7 @@ export default function FaqManagement() {
   const [faqs, setFaqs] = useState<CmsFaq[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<FaqCategory | "all">("all");
+  const [type, setType] = useState<FaqType | "all">("all");
   const [status, setStatus] = useState<FaqStatus | "all">("all");
   const [activeFaq, setActiveFaq] = useState<CmsFaq | null>(null);
   const [editingFaq, setEditingFaq] = useState<CmsFaq | null>(null);
@@ -205,21 +206,21 @@ export default function FaqManagement() {
         const matchesSearch =
           faq.question.toLowerCase().includes(normalizedSearch) ||
           faq.answer.toLowerCase().includes(normalizedSearch) ||
-          faq.category.toLowerCase().includes(normalizedSearch);
-        const matchesCategory = category === "all" || faq.category === category;
+          faqTypeLabel(faq.type).toLowerCase().includes(normalizedSearch);
+        const matchesType = type === "all" || faq.type === type;
         const matchesStatus = status === "all" || faq.status === status;
-        return matchesSearch && matchesCategory && matchesStatus;
+        return matchesSearch && matchesType && matchesStatus;
       });
-  }, [faqs, search, category, status]);
+  }, [faqs, search, type, status]);
 
   const clearFilters = () => {
     setSearch("");
-    setCategory("all");
+    setType("all");
     setStatus("all");
   };
 
   const hasActiveFilters =
-    search.trim() !== "" || category !== "all" || status !== "all";
+    search.trim() !== "" || type !== "all" || status !== "all";
 
   /*
    * Reordering renumbers the whole list, so it only makes sense against the
@@ -279,14 +280,14 @@ export default function FaqManagement() {
     const faqValues = {
       question: values.question.trim(),
       answer: values.answer.trim(),
-      category: values.category as FaqCategory,
+      type: values.type as FaqType,
       order,
     };
 
     // `editingFaq` is the row as it stood when the form was opened, so its
     // `version` is the precondition this save has to hold: if someone saved
     // this FAQ in between, the backend rejects rather than writing the whole
-    // question/answer/category triple over their edit. It deliberately is not
+    // question/answer/type triple over their edit. It deliberately is not
     // re-read from `faqs` — that list resyncs after a failed save, and a retry
     // carrying the newer version would push this form's stale text through.
     const result = await runMutation(() =>
@@ -351,7 +352,7 @@ export default function FaqManagement() {
     ? {
         question: editingFaq.question,
         answer: editingFaq.answer,
-        category: editingFaq.category,
+        type: editingFaq.type,
         order: String(editingFaq.order),
       }
     : { ...emptyFormValues, order: String(getNextOrder(faqs)) };
@@ -394,10 +395,10 @@ export default function FaqManagement() {
 
         <FaqFilters
           search={search}
-          category={category}
+          type={type}
           status={status}
           onSearchChange={setSearch}
-          onCategoryChange={setCategory}
+          onTypeChange={setType}
           onStatusChange={setStatus}
         />
 
@@ -423,7 +424,7 @@ export default function FaqManagement() {
           <p className="text-slate-600 dark:text-slate-300">
             Showing {filteredFaqs.length} of {faqs.length} FAQs
           </p>
-          {(search || category !== "all" || status !== "all") && (
+          {(search || type !== "all" || status !== "all") && (
             <button
               type="button"
               onClick={clearFilters}
@@ -456,7 +457,7 @@ export default function FaqManagement() {
                     <tr>
                       <th className="px-6 py-3.5 font-semibold">Order</th>
                       <th className="px-6 py-3.5 font-semibold">Question</th>
-                      <th className="px-6 py-3.5 font-semibold">Category</th>
+                      <th className="px-6 py-3.5 font-semibold">Type</th>
                       <th className="px-6 py-3.5 font-semibold">Status</th>
                       <th className="px-6 py-3.5 font-semibold">
                         Last Updated
@@ -538,7 +539,7 @@ export default function FaqManagement() {
                           </div>
                         </td>
                         <td className="px-6 py-4 text-slate-600 dark:text-zinc-300">
-                          {faq.category}
+                          {faqTypeLabel(faq.type)}
                         </td>
                         <td className="px-6 py-4">
                           <FaqStatusBadge status={faq.status} />
@@ -652,7 +653,7 @@ export default function FaqManagement() {
 
                   <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-zinc-800">
                     <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
-                      {faq.category}
+                      {faqTypeLabel(faq.type)}
                     </span>
                     <FaqStatusBadge status={faq.status} />
                     <span className="text-xs text-slate-500 dark:text-zinc-400">
@@ -826,7 +827,7 @@ export default function FaqManagement() {
               <div className="flex flex-wrap gap-2">
                 <FaqStatusBadge status={activeFaq.status} />
                 <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-zinc-800 dark:text-zinc-300">
-                  {activeFaq.category}
+                  {faqTypeLabel(activeFaq.type)}
                 </span>
               </div>
               <p className="text-sm leading-6 text-slate-600 dark:text-zinc-300">

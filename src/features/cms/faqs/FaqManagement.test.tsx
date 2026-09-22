@@ -40,7 +40,7 @@ const faq = (overrides: Partial<CmsFaq> & { id: string }): CmsFaq => ({
   order: 1,
   question: `Question ${overrides.id}`,
   answer: "Answer",
-  category: "General",
+  type: "general",
   status: "draft",
   updatedAt: "2026-09-01T00:00:00.000Z",
   version: 1,
@@ -64,6 +64,50 @@ describe("FaqManagement", () => {
 
     await screen.findAllByText("How do I empty a bin?");
     expect(listFaqsApi).toHaveBeenCalled();
+  });
+
+  /*
+   * The classification is the one field this screen reads through a lookup
+   * table, and the table used to be indexed directly. One FAQ the backend
+   * classified as something this build does not know — an old `category`-shaped
+   * response mid-rollout, or a value added to the backend enum first — then
+   * blanked the page rather than the one row.
+   *
+   * Searching is what makes it fatal rather than merely blank: the label is
+   * only read when the question and answer have already failed to match, so an
+   * empty search box short-circuits past it and the list looks fine until
+   * someone types. The label has to degrade to text, not to a thrown render.
+   */
+  it("keeps searching when an FAQ arrives with no recognisable type", async () => {
+    listFaqsApi.mockResolvedValue([
+      {
+        ...faq({ id: FAQ_ID, question: "How do I empty a bin?" }),
+        type: undefined,
+      },
+      faq({
+        id: "dddddddd-dddd-dddd-dddd-dddddddddddd",
+        question: "Where is my bin?",
+        type: "collection",
+      }),
+    ] as unknown as CmsFaq[]);
+
+    render(<FaqManagement />);
+    await screen.findAllByText("How do I empty a bin?");
+
+    // Matches neither question nor answer, so both rows fall through to the
+    // label lookup — the step that used to throw on the unclassified one.
+    fireEvent.change(
+      screen.getByPlaceholderText("Search questions or answers"),
+      { target: { value: "general" } },
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText("Where is my bin?")).not.toBeInTheDocument();
+    });
+    // The unclassified row survives, filed under the fallback label.
+    expect(screen.getAllByText("How do I empty a bin?").length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("publishes through the backend and adopts the list it reports back", async () => {
@@ -186,6 +230,35 @@ describe("FaqManagement", () => {
     }
   });
 
+  // The picker is the taxonomy: every type the backend stores is offered, and
+  // none of them is conditionally withheld.
+  it("offers every FAQ type in the form", async () => {
+    listFaqsApi.mockResolvedValue([faq({ id: FAQ_ID })]);
+
+    render(<FaqManagement />);
+    await screen.findAllByText(`Question ${FAQ_ID}`);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /add faq/i })[0]);
+    const form = await screen.findByRole("dialog");
+    const select = form.querySelector<HTMLSelectElement>("select#type")!;
+
+    expect(
+      Array.from(select.options)
+        .map((option) => option.value)
+        .filter(Boolean),
+    ).toEqual([
+      "general",
+      "products",
+      "installation",
+      "monitoring",
+      "collection",
+      "support",
+    ]);
+    expect(
+      Array.from(select.options).filter((option) => option.disabled),
+    ).toHaveLength(0);
+  });
+
   /**
    * Upgrade path: FAQs the released build saved into this browser's
    * localStorage, now that the screen reads `/cms/faqs` instead.
@@ -199,7 +272,7 @@ describe("FaqManagement", () => {
           order: 1,
           question: "Written before the upgrade?",
           answer: "Yes, and still only in this browser.",
-          category: "General",
+          type: "general",
           status: "published",
           updatedAt: "2026-01-01",
         },
@@ -222,7 +295,7 @@ describe("FaqManagement", () => {
       expect(createFaqApi).toHaveBeenCalledWith({
         question: "Written before the upgrade?",
         answer: "Yes, and still only in this browser.",
-        category: "General",
+        type: "general",
         order: 1,
         status: "draft",
       });

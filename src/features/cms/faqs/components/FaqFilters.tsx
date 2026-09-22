@@ -1,31 +1,28 @@
 "use client";
 
 import { Search } from "lucide-react";
-import type { FaqCategory, FaqStatus } from "../types/faq.types";
+import {
+  FAQ_TYPE_LABELS,
+  FAQ_TYPES,
+  type FaqStatus,
+  type FaqType,
+} from "../types/faq.types";
 
 interface FaqFiltersProps {
   search: string;
-  category: FaqCategory | "all";
+  type: FaqType | "all";
   status: FaqStatus | "all";
   onSearchChange: (value: string) => void;
-  onCategoryChange: (value: FaqCategory | "all") => void;
+  onTypeChange: (value: FaqType | "all") => void;
   onStatusChange: (value: FaqStatus | "all") => void;
 }
 
-const categories: Array<FaqCategory> = [
-  "General",
-  "SmartBin Usage",
-  "Collection",
-  "Billing",
-  "Troubleshooting",
-];
-
 export default function FaqFilters({
   search,
-  category,
+  type,
   status,
   onSearchChange,
-  onCategoryChange,
+  onTypeChange,
   onStatusChange,
 }: FaqFiltersProps) {
   return (
@@ -42,17 +39,17 @@ export default function FaqFilters({
       </label>
 
       <select
-        value={category}
+        value={type}
         onChange={(event) =>
-          onCategoryChange(event.target.value as FaqCategory | "all")
+          onTypeChange(event.target.value as FaqType | "all")
         }
         className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
-        aria-label="Filter by category"
+        aria-label="Filter by type"
       >
-        <option value="all">All Categories</option>
-        {categories.map((item) => (
+        <option value="all">All Types</option>
+        {FAQ_TYPES.map((item) => (
           <option key={item} value={item}>
-            {item}
+            {FAQ_TYPE_LABELS[item]}
           </option>
         ))}
       </select>

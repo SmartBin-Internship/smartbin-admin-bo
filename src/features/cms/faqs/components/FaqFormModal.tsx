@@ -2,7 +2,12 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { X } from "lucide-react";
-import type { FaqCategory, FaqFormValues } from "../types/faq.types";
+import {
+  FAQ_TYPE_LABELS,
+  FAQ_TYPES,
+  type FaqFormValues,
+  type FaqType,
+} from "../types/faq.types";
 
 interface FaqFormModalProps {
   open: boolean;
@@ -12,14 +17,6 @@ interface FaqFormModalProps {
   onClose: () => void;
   onSubmit: (values: FaqFormValues) => void | Promise<void>;
 }
-
-const categories: FaqCategory[] = [
-  "General",
-  "SmartBin Usage",
-  "Collection",
-  "Billing",
-  "Troubleshooting",
-];
 
 export default function FaqFormModal({
   open,
@@ -112,8 +109,8 @@ export default function FaqFormModal({
       nextErrors.answer = "Answer is required.";
     }
 
-    if (!values.category) {
-      nextErrors.category = "Category is required.";
+    if (!values.type) {
+      nextErrors.type = "Type is required.";
     }
 
     if (!values.order.trim()) {
@@ -274,40 +271,38 @@ export default function FaqFormModal({
             <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <label
-                  htmlFor="category"
+                  htmlFor="type"
                   className="mb-1 block text-sm font-medium text-slate-700 dark:text-zinc-200"
                 >
-                  Category *
+                  Type *
                 </label>
                 <select
-                  id="category"
-                  value={values.category}
-                  aria-invalid={Boolean(errors.category)}
-                  aria-describedby={
-                    errors.category ? "category-error" : undefined
-                  }
+                  id="type"
+                  value={values.type}
+                  aria-invalid={Boolean(errors.type)}
+                  aria-describedby={errors.type ? "type-error" : undefined}
                   onChange={(event) =>
                     setValues((prev) => ({
                       ...prev,
-                      category: event.target.value as FaqCategory | "",
+                      type: event.target.value as FaqType | "",
                     }))
                   }
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
                 >
-                  <option value="">Select a category</option>
-                  {categories.map((category) => (
-                    <option key={category} value={category}>
-                      {category}
+                  <option value="">Select a type</option>
+                  {FAQ_TYPES.map((faqType) => (
+                    <option key={faqType} value={faqType}>
+                      {FAQ_TYPE_LABELS[faqType]}
                     </option>
                   ))}
                 </select>
-                {errors.category && (
+                {errors.type && (
                   <p
-                    id="category-error"
+                    id="type-error"
                     role="alert"
                     className="mt-1 text-xs text-rose-600 dark:text-rose-400"
                   >
-                    {errors.category}
+                    {errors.type}
                   </p>
                 )}
               </div>

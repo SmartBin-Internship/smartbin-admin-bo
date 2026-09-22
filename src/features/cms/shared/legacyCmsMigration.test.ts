@@ -60,12 +60,25 @@ const legacyFaq = (overrides: Partial<CmsFaq> = {}): CmsFaq => ({
   order: 1,
   question: "How do I empty a bin?",
   answer: "Open the lid and lift the liner out.",
-  category: "SmartBin Usage",
+  type: "products",
   status: "published",
   updatedAt: "2026-08-10",
   version: 1,
   ...overrides,
 });
+
+/**
+ * An FAQ exactly as the released build wrote it: classified by `category`,
+ * with no `type` field at all. `legacyFaq` above describes the current shape,
+ * which a browser holding real leftovers will never have.
+ */
+const legacyCategoryFaq = (
+  category: string,
+  overrides: Partial<CmsFaq> = {},
+): Record<string, unknown> => {
+  const { type: _type, ...rest } = legacyFaq(overrides);
+  return { ...rest, category };
+};
 
 const backendContent = (overrides: Partial<CmsContent> = {}): CmsContent => ({
   ...legacyContent(),
@@ -351,15 +364,52 @@ describe("legacyCmsMigration", () => {
       ]);
     });
 
-    it("falls back to General for a category the backend does not accept", async () => {
+    it("falls back to general for a type the backend does not accept", async () => {
       seedLegacy(FAQ_KEY, [
-        legacyFaq({ category: "Retired Category" as CmsFaq["category"] }),
+        legacyFaq({ type: "Retired Type" as CmsFaq["type"] }),
       ]);
 
       await importLegacyFaqs([]);
 
       expect(createFaqApi.mock.calls[0][0]).toMatchObject({
-        category: "General",
+        type: "general",
+      });
+    });
+
+    /**
+     * The blob in a real browser predates `type` entirely — the build that
+     * wrote it classified FAQs with `category`. The fixtures above describe the
+     * current shape, so without this the import is only ever exercised against
+     * data the released build could not have produced.
+     */
+    it("maps the retired category of a genuinely legacy record onto a type", async () => {
+      seedLegacy(FAQ_KEY, [
+        legacyCategoryFaq("General", { question: "What is it?" }),
+        legacyCategoryFaq("SmartBin Usage", { question: "How do I empty it?" }),
+        legacyCategoryFaq("Collection", { question: "When is pickup?" }),
+        legacyCategoryFaq("Billing", { question: "How do I pay?" }),
+        legacyCategoryFaq("Troubleshooting", { question: "It is offline?" }),
+      ]);
+
+      await importLegacyFaqs([]);
+
+      expect(createFaqApi.mock.calls.map(([payload]) => payload.type)).toEqual([
+        "general",
+        "products",
+        "collection",
+        // Both retire onto support, matching the backend migration.
+        "support",
+        "support",
+      ]);
+    });
+
+    it("falls back to general for a legacy category that no longer maps", async () => {
+      seedLegacy(FAQ_KEY, [legacyCategoryFaq("Retired Category")]);
+
+      await importLegacyFaqs([]);
+
+      expect(createFaqApi.mock.calls[0][0]).toMatchObject({
+        type: "general",
       });
     });
 

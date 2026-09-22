@@ -16,7 +16,12 @@ import {
 } from "../content/schema/pageContentSchema";
 import { mockContents } from "../content/data/mockContents";
 import type { CmsContent, PublishPage } from "../content/types/content.type";
-import type { CmsFaq, FaqCategory } from "../faqs/types/faq.types";
+import {
+  FAQ_TYPES,
+  resolveFaqType,
+  type CmsFaq,
+  type FaqType,
+} from "../faqs/types/faq.types";
 
 /**
  * Upgrade path for CMS data stranded in a browser.
@@ -230,20 +235,33 @@ function isUntouchedDefault(item: CmsContent): boolean {
  * FAQs
  * ---------------------------------------------------------------------- */
 
-const FAQ_CATEGORIES: FaqCategory[] = [
-  "General",
-  "SmartBin Usage",
-  "Collection",
-  "Billing",
-  "Troubleshooting",
-];
+/**
+ * A legacy FAQ as the released build actually wrote it: that build classified
+ * FAQs with `category` (General / SmartBin Usage / Collection / Billing /
+ * Troubleshooting), which `type` has since replaced. A blob sitting in a
+ * browser still carries the old field — nothing rewrites localStorage — so the
+ * import has to read both shapes rather than assume the current one.
+ */
+type LegacyFaqRecord = CmsFaq & { category?: string };
+
+/**
+ * Classification to import this legacy FAQ under, preferring a `type` the
+ * current build wrote and falling back to the retired `category` via the shared
+ * `LEGACY_FAQ_CATEGORY_TO_TYPE` table. Anything unrecognised lands as `general`
+ * rather than blocking the import: the question and answer are the part worth
+ * rescuing, and the admin can retype it from the screen afterwards.
+ */
+function legacyFaqType(item: LegacyFaqRecord): FaqType {
+  if ((FAQ_TYPES as readonly string[]).includes(item.type)) return item.type;
+  return resolveFaqType(item.category);
+}
 
 /** FAQs are matched on their question text — legacy ids mean nothing to the backend. */
 function faqIdentity(question: string): string {
   return question.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-function isImportableFaq(item: CmsFaq): boolean {
+function isImportableFaq(item: LegacyFaqRecord): boolean {
   return Boolean(
     item &&
     typeof item.question === "string" &&
@@ -314,13 +332,13 @@ export function findPendingLegacyContent(
 /** Legacy FAQs this browser holds that the backend does not have. */
 export function findPendingLegacyFaqs(
   backend: CmsFaq[],
-): PendingLegacyData<CmsFaq> {
+): PendingLegacyData<LegacyFaqRecord> {
   if (isMigrationHandled("faqs")) return nothingPending();
 
-  const legacy = readLegacyItems<CmsFaq>("faqs");
+  const legacy = readLegacyItems<LegacyFaqRecord>("faqs");
   const known = new Set(backend.map((faq) => faqIdentity(faq.question)));
 
-  const items: CmsFaq[] = [];
+  const items: LegacyFaqRecord[] = [];
   let blocked = 0;
 
   for (const item of legacy) {
@@ -543,9 +561,7 @@ export async function importLegacyFaqs(
       await createFaqApi({
         question: item.question.trim(),
         answer: item.answer.trim(),
-        category: FAQ_CATEGORIES.includes(item.category)
-          ? item.category
-          : "General",
+        type: legacyFaqType(item),
         order: startOrder + offset + 1,
         // Draft for the same reason content is — see `sanitizeContent`.
         status: "draft",

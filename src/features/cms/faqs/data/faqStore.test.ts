@@ -33,7 +33,7 @@ const faqItem = (
   order,
   question: `Question ${id}`,
   answer: `Answer ${id}`,
-  category: "General",
+  type: "general",
   status: "draft",
   updatedAt: "2026-08-27T10:00:00.000Z",
   version: 1,
@@ -94,14 +94,14 @@ describe("faqStore", () => {
     const result = await createFaqItem({
       question: "  New  ",
       answer: "  Answer  ",
-      category: "Billing",
+      type: "support",
       order: 1,
     });
 
     expect(createFaqApi).toHaveBeenCalledWith({
       question: "New",
       answer: "Answer",
-      category: "Billing",
+      type: "support",
       order: 1,
       status: "draft",
     });
@@ -121,7 +121,7 @@ describe("faqStore", () => {
     const result = await createFaqItem({
       question: "New",
       answer: "Answer",
-      category: "General",
+      type: "general",
       order: 1,
     });
 
@@ -242,7 +242,7 @@ describe("faqStore", () => {
     const result = await createFaqItem({
       question: "New",
       answer: "Answer",
-      category: "General",
+      type: "general",
       order: 1,
     });
 
@@ -263,7 +263,7 @@ describe("faqStore", () => {
       {
         question: "  Edited  ",
         answer: "  Answer  ",
-        category: "Collection",
+        type: "collection",
         order: 1,
       },
       3,
@@ -273,7 +273,7 @@ describe("faqStore", () => {
     expect(updateFaqApi).toHaveBeenNthCalledWith(1, "b", {
       question: "Edited",
       answer: "Answer",
-      category: "Collection",
+      type: "collection",
       version: 3,
     });
     expect(orderPatches()).toEqual([
@@ -303,7 +303,7 @@ describe("faqStore", () => {
       {
         question: "My question",
         answer: "The answer as it was",
-        category: "General",
+        type: "general",
         order: 2,
       },
       3,
@@ -332,7 +332,7 @@ describe("faqStore", () => {
     const values = {
       question: "My question",
       answer: "The answer as it was",
-      category: "General" as const,
+      type: "general" as const,
       order: 1,
     };
 

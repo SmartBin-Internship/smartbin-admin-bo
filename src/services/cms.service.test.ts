@@ -5,13 +5,16 @@ import {
   batchSaveContentApi,
   checkProductPresence,
   CmsConflictError,
+  createFaqApi,
   deleteContentApi,
   deleteProductApi,
+  listFaqsApi,
   patchContentImageApi,
   patchProductImagesApi,
   setContentStatusApi,
   setProductStatusApi,
   updateContentApi,
+  updateFaqApi,
   updateProductApi,
 } from "./cms.service";
 import type { CmsProduct } from "@/features/cms/products/types/product.types";
@@ -390,5 +393,100 @@ describe("checkProductPresence", () => {
     );
 
     await expect(checkProductPresence(baseProduct.id)).resolves.toBe("unknown");
+  });
+});
+
+/**
+ * The FAQ classification travels as `type` in both directions — the field
+ * smartbin-be #40 renamed `category` to, and the only one either side speaks.
+ */
+describe("FAQ wire format", () => {
+  const rawFaqBase = {
+    id: "33333333-3333-3333-3333-333333333333",
+    order: 1,
+    question: "How do I empty a bin?",
+    answer: "Open the lid.",
+    status: "published" as const,
+    updatedAt: "2026-09-01T09:00:00.000Z",
+    version: 2,
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /*
+   * The crash this guards: `undefined` reaching `FAQ_TYPE_LABELS[...]` in the
+   * list render, which takes down the whole page rather than the one row. A
+   * value the backend adds to its enum ahead of this client arrives exactly
+   * this way.
+   */
+  it("falls back to general when a response classifies an FAQ as nothing known", async () => {
+    vi.spyOn(apiModule, "authenticatedFetch").mockResolvedValueOnce(
+      jsonResponse([{ ...rawFaqBase, type: "sponsorship" }]),
+    );
+
+    await expect(listFaqsApi()).resolves.toMatchObject([{ type: "general" }]);
+  });
+
+  /*
+   * `category` is the retired field, and reading it here would paper over a
+   * backend deployed behind #40 — the list would render while every save
+   * against it failed the write DTO. It stays ignored so that mismatch shows
+   * up as an unclassified list rather than a screen that only breaks on Save.
+   */
+  it("ignores a retired category on a response", async () => {
+    vi.spyOn(apiModule, "authenticatedFetch").mockResolvedValueOnce(
+      jsonResponse([{ ...rawFaqBase, category: "Billing" }]),
+    );
+
+    await expect(listFaqsApi()).resolves.toMatchObject([{ type: "general" }]);
+  });
+
+  it("sends the type verbatim on create", async () => {
+    const fetchSpy = vi
+      .spyOn(apiModule, "authenticatedFetch")
+      .mockResolvedValueOnce(
+        jsonResponse({ ...rawFaqBase, type: "installation" }),
+      );
+
+    await createFaqApi({
+      order: 1,
+      question: rawFaqBase.question,
+      answer: rawFaqBase.answer,
+      type: "installation",
+      status: "published",
+    });
+
+    const body = requestBody(fetchSpy.mock.calls[0]);
+    expect(body).toMatchObject({ type: "installation" });
+    expect(body).not.toHaveProperty("category");
+  });
+
+  it("sends the type verbatim on update", async () => {
+    const fetchSpy = vi
+      .spyOn(apiModule, "authenticatedFetch")
+      .mockResolvedValueOnce(jsonResponse({ ...rawFaqBase, type: "support" }));
+
+    await updateFaqApi(rawFaqBase.id, { type: "support", version: 2 });
+
+    const body = requestBody(fetchSpy.mock.calls[0]);
+    expect(body).toMatchObject({ type: "support", version: 2 });
+    expect(body).not.toHaveProperty("category");
+  });
+
+  // A patch that leaves the classification alone must stay that way: adding a
+  // field here would rewrite a column the admin never touched.
+  it("leaves a patch that does not carry a type alone", async () => {
+    const fetchSpy = vi
+      .spyOn(apiModule, "authenticatedFetch")
+      .mockResolvedValueOnce(jsonResponse({ ...rawFaqBase, type: "general" }));
+
+    await updateFaqApi(rawFaqBase.id, { status: "draft", version: 2 });
+
+    expect(requestBody(fetchSpy.mock.calls[0])).toEqual({
+      status: "draft",
+      version: 2,
+    });
   });
 });

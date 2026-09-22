@@ -27,7 +27,7 @@ const faq = (overrides: Partial<CmsFaq> & { id: string }): CmsFaq => ({
   order: 1,
   question: `Question ${overrides.id}`,
   answer: "Answer",
-  category: "General",
+  type: "general",
   status: "published",
   updatedAt: "2026-09-01T00:00:00.000Z",
   version: 1,

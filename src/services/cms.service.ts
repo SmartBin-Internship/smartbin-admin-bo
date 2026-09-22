@@ -11,10 +11,11 @@ import type {
   ContentType,
   PublishPage,
 } from "@/features/cms/content/types/content.type";
-import type {
-  CmsFaq,
-  FaqCategory,
-  FaqStatus,
+import {
+  resolveFaqType,
+  type CmsFaq,
+  type FaqType,
+  type FaqStatus,
 } from "@/features/cms/faqs/types/faq.types";
 import { getSectionSchema } from "@/features/cms/content/schema/pageContentSchema";
 
@@ -569,9 +570,19 @@ export async function deleteContentApi(
  * FAQ writes carry the same `version` precondition content and product writes
  * do. Being edited one record at a time only rules out the multi-section
  * publish race, not two admins with the same FAQ open: the form submits
- * question, answer and category together, so without a precondition whoever
+ * question, answer and type together, so without a precondition whoever
  * saved second wrote all three from values read before the first save landed,
  * reverting it silently.
+ *
+ * The classification is `type` in both directions, and only `type`. smartbin-be
+ * #40 renamed it from `category` and took the DB rows with it
+ * (`ReplaceCmsFaqCategoryWithType`), so no deployment of that backend or later
+ * ever sends or accepts the old field — and the write DTOs never gained it, so
+ * under the backend's `forbidNonWhitelisted` pipe a payload carrying `category`
+ * is a 400. That makes an older API a deployment error rather than a case to
+ * adapt to: deploy backend #40 first, and these screens will not start against
+ * anything earlier. (The `category` filter smartbin-be still honours is on
+ * `/public/faqs`, for cached public-site clients — not on this admin surface.)
  */
 
 /** Payload accepted by POST/PATCH `/cms/faqs`. */
@@ -579,7 +590,7 @@ export interface CmsFaqPayload {
   order: number;
   question: string;
   answer: string;
-  category: FaqCategory;
+  type: FaqType;
   status: FaqStatus;
 }
 
@@ -589,7 +600,7 @@ interface CmsFaqResponse {
   order: number;
   question: string;
   answer: string;
-  category: FaqCategory;
+  type: FaqType;
   status: FaqStatus;
   updatedAt: string;
   version: number;
@@ -601,7 +612,11 @@ function toCmsFaq(raw: CmsFaqResponse): CmsFaq {
     order: raw.order,
     question: raw.question,
     answer: raw.answer,
-    category: raw.category,
+    // Through `resolveFaqType` rather than a bare cast: a value the backend
+    // adds to its enum before this client knows about it then lands somewhere
+    // instead of reaching the screens as a `FaqType` that is not one — which
+    // took the whole list render down with an `undefined` label lookup.
+    type: resolveFaqType(raw.type),
     status: raw.status,
     // Kept as the backend's full ISO timestamp, not truncated to a date — use
     // `formatCmsUpdatedAt` wherever this is displayed.
