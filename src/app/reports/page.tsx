@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Check, AlertCircle } from "lucide-react";
 import AnalyticsFilterBar from "@/features/reports/components/AnalyticsFilterBar";
 import PlatformStatsView from "@/features/reports/components/PlatformStatsView";
@@ -43,6 +43,8 @@ export default function AnalyticsReportsPage() {
   const [endDate, setEndDate] = useState<string>("");
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isTransitioning, setIsTransitioning] = useState<boolean>(false);
+  const transitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isExporting, setIsExporting] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -62,11 +64,27 @@ export default function AnalyticsReportsPage() {
     null,
   );
 
+  const [loadedTabs, setLoadedTabs] = useState<Record<AnalyticsTab, string>>({
+    "platform-stats": "",
+    "device-usage": "",
+    owners: "",
+    performance: "",
+  });
+
   const [refreshKey, setRefreshKey] = useState<number>(0);
 
   const handleRefresh = () => {
     setRefreshKey((k) => k + 1);
   };
+
+  // Smooth transition: fade out content briefly before loading state kicks in
+  const triggerTransition = useCallback(() => {
+    setIsTransitioning(true);
+    if (transitionTimerRef.current) clearTimeout(transitionTimerRef.current);
+    transitionTimerRef.current = setTimeout(() => {
+      setIsTransitioning(false);
+    }, 600);
+  }, []);
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -81,6 +99,14 @@ export default function AnalyticsReportsPage() {
     const effectiveDistrict =
       userDistrict || (district !== "all" ? district : undefined);
 
+    const currentFilterKey = `${timeRange}|${effectiveDistrict || "all"}|${startDate}|${endDate}|${refreshKey}`;
+
+    // Skip redundant refetching when switching back to a tab that is already loaded for this filter
+    if (loadedTabs[activeTab] === currentFilterKey) {
+      const t = setTimeout(() => setIsLoading(false), 0);
+      return () => clearTimeout(t);
+    }
+
     const filterParams = {
       range: timeRange,
       startDate: timeRange === "custom" ? startDate : undefined,
@@ -90,6 +116,7 @@ export default function AnalyticsReportsPage() {
 
     const fetchAllData = async () => {
       setIsLoading(true);
+      triggerTransition();
       setErrorMessage(null);
 
       try {
@@ -137,16 +164,28 @@ export default function AnalyticsReportsPage() {
               setErrorMessage(
                 "Failed to load platform analytics data. Please retry.",
               );
-            } else if (failedSections.length > 0) {
-              setErrorMessage(
-                `Partially failed to load platform analytics (${failedSections.join(", ")}). Some sections may be unavailable.`,
-              );
+            } else {
+              if (failedSections.length > 0) {
+                setErrorMessage(
+                  `Partially failed to load platform analytics (${failedSections.join(", ")}). Some sections may be unavailable.`,
+                );
+              }
+              setLoadedTabs((prev) => ({
+                ...prev,
+                [activeTab]: currentFilterKey,
+              }));
             }
           }
         } else if (activeTab === "device-usage") {
           try {
             const usageData = await fetchDeviceUsage(filterParams);
-            if (!isCancelled) setDeviceUsage(usageData);
+            if (!isCancelled) {
+              setDeviceUsage(usageData);
+              setLoadedTabs((prev) => ({
+                ...prev,
+                [activeTab]: currentFilterKey,
+              }));
+            }
           } catch (_err) {
             if (!isCancelled) {
               setDeviceUsage(null);
@@ -158,7 +197,13 @@ export default function AnalyticsReportsPage() {
         } else if (activeTab === "owners") {
           try {
             const ownersData = await fetchOwnerAnalytics(filterParams);
-            if (!isCancelled) setOwnerAnalytics(ownersData);
+            if (!isCancelled) {
+              setOwnerAnalytics(ownersData);
+              setLoadedTabs((prev) => ({
+                ...prev,
+                [activeTab]: currentFilterKey,
+              }));
+            }
           } catch (_err) {
             if (!isCancelled) {
               setOwnerAnalytics(null);
@@ -170,7 +215,13 @@ export default function AnalyticsReportsPage() {
         } else if (activeTab === "performance") {
           try {
             const perfData = await fetchPlatformPerformance(filterParams);
-            if (!isCancelled) setPerformance(perfData);
+            if (!isCancelled) {
+              setPerformance(perfData);
+              setLoadedTabs((prev) => ({
+                ...prev,
+                [activeTab]: currentFilterKey,
+              }));
+            }
           } catch (_err) {
             if (!isCancelled) {
               setPerformance(null);
@@ -205,6 +256,8 @@ export default function AnalyticsReportsPage() {
     startDate,
     endDate,
     refreshKey,
+    loadedTabs,
+    triggerTransition,
   ]);
 
   // Export CSV Handler
@@ -369,30 +422,83 @@ export default function AnalyticsReportsPage() {
         </div>
       )}
 
-      {/* Tab 1: Platform Overview & Statistics */}
-      {activeTab === "platform-stats" && (
-        <PlatformStatsView
-          platformStats={platformStats}
-          kpis={kpis}
-          trends={trends}
-          districts={districts}
-        />
-      )}
+      {/* Tab Content — wrapped in smooth fade transition */}
+      <div
+        className="relative"
+        style={{
+          transition: "opacity 250ms ease",
+          opacity: isTransitioning ? 0.45 : 1,
+          pointerEvents: isTransitioning ? "none" : undefined,
+        }}
+      >
+        {/* Tab 1: Platform Overview & Statistics */}
+        {activeTab === "platform-stats" && (
+          <div
+            className="animate-in fade-in-50"
+            style={{ animationDuration: "220ms" }}
+          >
+            <PlatformStatsView
+              platformStats={platformStats}
+              kpis={kpis}
+              trends={trends}
+              districts={districts}
+              isLoading={isLoading && activeTab === "platform-stats"}
+            />
+          </div>
+        )}
 
-      {/* Tab 2: SmartBin & Gateway Usage */}
-      {activeTab === "device-usage" && (
-        <DeviceUsageView deviceUsage={deviceUsage} />
-      )}
+        {/* Tab 2: SmartBin & Gateway Usage */}
+        {activeTab === "device-usage" && (
+          <div
+            className="animate-in fade-in-50"
+            style={{ animationDuration: "220ms" }}
+          >
+            <DeviceUsageView
+              deviceUsage={deviceUsage}
+              isLoading={isLoading && activeTab === "device-usage"}
+            />
+          </div>
+        )}
 
-      {/* Tab 3: Owner Statistics */}
-      {activeTab === "owners" && (
-        <OwnerStatsView ownerAnalytics={ownerAnalytics} />
-      )}
+        {/* Tab 3: Owner Statistics */}
+        {activeTab === "owners" && (
+          <div
+            className="animate-in fade-in-50"
+            style={{ animationDuration: "220ms" }}
+          >
+            <OwnerStatsView
+              ownerAnalytics={ownerAnalytics}
+              isLoading={isLoading && activeTab === "owners"}
+            />
+          </div>
+        )}
 
-      {/* Tab 4: Platform Performance & SLA */}
-      {activeTab === "performance" && (
-        <PerformanceView performance={performance} />
-      )}
+        {/* Tab 4: Platform Performance & SLA */}
+        {activeTab === "performance" && (
+          <div
+            className="animate-in fade-in-50"
+            style={{ animationDuration: "220ms" }}
+          >
+            <PerformanceView
+              performance={performance}
+              isLoading={isLoading && activeTab === "performance"}
+            />
+          </div>
+        )}
+
+        {/* Subtle shimmer overlay while transitioning (doesn't block layout) */}
+        {isTransitioning && (
+          <div
+            className="absolute inset-0 pointer-events-none rounded-xl"
+            style={{
+              background:
+                "linear-gradient(90deg, transparent 0%, rgba(148,163,184,0.08) 50%, transparent 100%)",
+              backgroundSize: "200% 100%",
+              animation: "shimmerSlide 0.9s ease-in-out infinite",
+            }}
+          />
+        )}
+      </div>
 
       {/* Floating Toast Notification */}
       {toastMessage && (

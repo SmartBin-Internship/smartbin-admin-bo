@@ -75,7 +75,7 @@ function CustomFilterDropdown({
       >
         <div className="flex items-center gap-1.5 truncate">
           <TriggerIcon className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400 shrink-0" />
-          <span className="truncate max-w-[110px] sm:max-w-[140px]">
+          <span className="truncate max-w-[130px] sm:max-w-[170px]">
             {selectedOption ? selectedOption.label : "Select"}
           </span>
         </div>
@@ -87,7 +87,7 @@ function CustomFilterDropdown({
       </button>
 
       {isOpen && (
-        <div className="absolute left-0 top-full mt-1.5 z-50 w-52 sm:w-60 origin-top-left rounded-2xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-2 shadow-xl animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 duration-150 dark:border-zinc-800/90 dark:bg-zinc-900/95">
+        <div className="absolute left-0 top-full mt-1.5 z-50 w-56 sm:w-64 origin-top-left rounded-2xl border border-zinc-200/80 bg-white/95 backdrop-blur-md p-2 shadow-xl animate-in fade-in-0 zoom-in-95 slide-in-from-top-2 duration-150 dark:border-zinc-800/90 dark:bg-zinc-900/95">
           <div className="px-2 pt-1 pb-1.5 text-[9px] font-bold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 border-b border-zinc-100 dark:border-zinc-800/80 mb-1 flex items-center justify-between">
             <span>{headerTitle}</span>
             <span className="text-[9px] font-normal text-zinc-400">
@@ -176,10 +176,15 @@ export default function BinFilterBar({
     locationFilter !== "all" ||
     ownerFilter !== "all";
   const locationOptions: CustomDropdownOption[] = [
-    { id: "all", label: "All Locations", icon: SlidersHorizontal },
+    { id: "all", label: "All Districts", icon: SlidersHorizontal },
     ...locations.map((loc) => ({
       id: loc,
-      label: loc,
+      label:
+        loc === "Unassigned"
+          ? "Unassigned District"
+          : loc.startsWith("Khan ")
+            ? loc
+            : `Khan ${loc}`,
       icon: MapPin,
     })),
   ];
@@ -208,13 +213,13 @@ export default function BinFilterBar({
       <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between">
         {/* Left Group: Location Filter, Owner Filter, Status Filter, Reset & View Switcher */}
         <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-          {/* Location Custom Dropdown */}
+          {/* District Custom Dropdown */}
           <CustomFilterDropdown
-            headerTitle="FILTER BY LOCATION"
+            headerTitle="FILTER BY DISTRICT"
             selectedValue={locationFilter}
             options={locationOptions}
             onSelect={onLocationFilterChange}
-            triggerIcon={SlidersHorizontal}
+            triggerIcon={MapPin}
           />
 
           {/* Owner Custom Dropdown */}

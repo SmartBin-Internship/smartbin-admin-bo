@@ -17,6 +17,7 @@ import {
   ChevronDown,
   MoreVertical,
   Eye,
+  EyeOff,
   Check,
   Copy,
   Clock,
@@ -166,6 +167,7 @@ interface AlertDataTableProps {
   onSelectAlert: (alert: AlertItem) => void;
   onAcknowledgeAlert: (alert: AlertItem) => void;
   onOpenResolveModal: (alert: AlertItem) => void;
+  onDismissAlert?: (alert: AlertItem) => void;
   canManage?: boolean;
   canManageAlert?: (alert: AlertItem) => boolean;
   onResetFilters?: () => void;
@@ -186,6 +188,7 @@ export default function AlertDataTable({
   onSelectAlert,
   onAcknowledgeAlert,
   onOpenResolveModal,
+  onDismissAlert,
   canManage = true,
   canManageAlert,
   onResetFilters,
@@ -906,6 +909,22 @@ export default function AlertDataTable({
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                                     <span>Mark as Resolved</span>
+                                  </DropdownMenuItem>
+                                )}
+
+                                {onDismissAlert && (
+                                  <DropdownMenuItem
+                                    onSelect={() => {
+                                      onDismissAlert(alert);
+                                    }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onDismissAlert(alert);
+                                    }}
+                                    className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                                  >
+                                    <EyeOff className="w-3.5 h-3.5 text-zinc-400" />
+                                    <span>Dismiss from view</span>
                                   </DropdownMenuItem>
                                 )}
                               </DropdownMenuContent>

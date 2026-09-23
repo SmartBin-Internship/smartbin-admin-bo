@@ -14,14 +14,12 @@ import {
   Radio,
   Trash2,
   Server,
-  Plus,
   Activity,
   Layers,
 } from "lucide-react";
 
 interface IncidentStatusSummaryCardProps {
   alerts: AlertItem[];
-  onOpenCreateModal: () => void;
   canManage?: boolean;
   selectedStatusFilter?: string;
   onSelectStatusFilter?: (status: AlertStatus | "all") => void;
@@ -29,7 +27,6 @@ interface IncidentStatusSummaryCardProps {
 
 export default function IncidentStatusSummaryCard({
   alerts,
-  onOpenCreateModal,
   canManage = true,
   selectedStatusFilter = "all",
   onSelectStatusFilter,
@@ -238,20 +235,6 @@ export default function IncidentStatusSummaryCard({
           </div>
         </div>
       </div>
-
-      {/* Action Footer */}
-      {canManage && (
-        <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800/80">
-          <button
-            type="button"
-            onClick={onOpenCreateModal}
-            className="w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs py-2.5 rounded-xl uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
-          >
-            <Plus className="w-4 h-4" />
-            <span>REPORT NEW INCIDENT</span>
-          </button>
-        </div>
-      )}
     </div>
   );
 }

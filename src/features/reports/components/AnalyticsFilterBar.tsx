@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   Download,
   Calendar,
@@ -81,6 +81,28 @@ export default function AnalyticsFilterBar({
   const [tempStart, setTempStart] = useState(startDate);
   const [tempEnd, setTempEnd] = useState(endDate);
 
+  // Sliding pill indicator for preset buttons
+  const presetContainerRef = useRef<HTMLDivElement>(null);
+  const activeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const [pillStyle, setPillStyle] = useState<{
+    left: number;
+    width: number;
+    opacity: number;
+  }>({ left: 0, width: 0, opacity: 0 });
+
+  // Update pill position whenever selectedRange changes
+  useEffect(() => {
+    if (activeButtonRef.current && presetContainerRef.current) {
+      const containerRect = presetContainerRef.current.getBoundingClientRect();
+      const btnRect = activeButtonRef.current.getBoundingClientRect();
+      setPillStyle({
+        left: btnRect.left - containerRect.left,
+        width: btnRect.width,
+        opacity: 1,
+      });
+    }
+  }, [selectedRange]);
+
   const tabs: {
     id: AnalyticsTab;
     label: string;
@@ -128,27 +150,47 @@ export default function AnalyticsFilterBar({
 
         <div className="flex flex-wrap items-center gap-3">
           {/* Preset Buttons */}
-          <div className="flex items-center bg-slate-200/70 dark:bg-zinc-800 p-1 rounded-xl text-xs font-semibold">
-            {presets.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  if (p.id === "custom") {
-                    setShowCustomModal(true);
-                  } else {
-                    onRangeChange(p.id);
-                  }
-                }}
-                className={`px-3 py-1.5 rounded-lg transition-all ${
-                  selectedRange === p.id
-                    ? "bg-blue-600 text-white shadow-sm font-bold"
-                    : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
-                }`}
-              >
-                {p.label}
-              </button>
-            ))}
+          <div
+            ref={presetContainerRef}
+            className="relative flex items-center bg-slate-200/70 dark:bg-zinc-800/80 p-1 rounded-xl text-xs font-semibold shadow-inner"
+          >
+            {/* Sliding active pill */}
+            <span
+              aria-hidden="true"
+              className="absolute top-1 bottom-1 rounded-lg bg-blue-600 shadow-sm"
+              style={{
+                left: pillStyle.left,
+                width: pillStyle.width,
+                opacity: pillStyle.opacity,
+                transition:
+                  "left 220ms cubic-bezier(0.4,0,0.2,1), width 220ms cubic-bezier(0.4,0,0.2,1), opacity 150ms ease",
+                pointerEvents: "none",
+              }}
+            />
+            {presets.map((p) => {
+              const isSelected = selectedRange === p.id;
+              return (
+                <button
+                  key={p.id}
+                  ref={isSelected ? activeButtonRef : null}
+                  type="button"
+                  onClick={() => {
+                    if (p.id === "custom") {
+                      setShowCustomModal(true);
+                    } else {
+                      onRangeChange(p.id);
+                    }
+                  }}
+                  className={`relative z-10 px-3 py-1.5 rounded-lg transition-colors duration-150 cursor-pointer select-none ${
+                    isSelected
+                      ? "text-white font-bold"
+                      : "text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* District Selector Filter */}
@@ -269,26 +311,41 @@ export default function AnalyticsFilterBar({
       </div>
 
       {/* TABS NAVIGATION */}
-      <div className="flex items-center gap-1 border-b border-slate-200 dark:border-zinc-800 overflow-x-auto pb-1 scrollbar-none">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => onTabChange(tab.id)}
-              className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-t-xl transition-all whitespace-nowrap border-b-2 ${
-                isActive
-                  ? "border-blue-600 text-blue-600 dark:border-blue-500 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-950/20"
-                  : "border-transparent text-slate-500 dark:text-zinc-400 hover:text-slate-800 dark:hover:text-zinc-200 hover:bg-slate-100/50 dark:hover:bg-zinc-900/50"
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+      <div className="relative border-b border-slate-200 dark:border-zinc-800">
+        <div className="flex items-center gap-1 overflow-x-auto pb-0 scrollbar-none">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => onTabChange(tab.id)}
+                className={`group relative flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-t-xl transition-all duration-200 whitespace-nowrap cursor-pointer select-none border-b-2 -mb-[1px] ${
+                  isActive
+                    ? "border-blue-600 text-blue-600 dark:border-blue-500 dark:text-blue-400 bg-blue-50/60 dark:bg-blue-950/30 font-bold"
+                    : "border-transparent text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-100/60 dark:hover:bg-zinc-900/60"
+                }`}
+              >
+                <Icon
+                  className={`w-4 h-4 transition-transform duration-200 ${
+                    isActive
+                      ? "scale-110 text-blue-600 dark:text-blue-400"
+                      : "group-hover:scale-105"
+                  }`}
+                />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Subtle loading shimmer bar right below tabs when updating */}
+        <div className="h-0.5 w-full bg-transparent overflow-hidden relative">
+          {isLoading && (
+            <div className="absolute inset-0 bg-gradient-to-r from-blue-500/0 via-blue-500 to-blue-500/0 animate-pulse duration-700" />
+          )}
+        </div>
       </div>
 
       {/* CUSTOM DATE RANGE MODAL */}

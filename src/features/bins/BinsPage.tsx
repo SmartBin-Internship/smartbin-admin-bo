@@ -29,6 +29,7 @@ import {
   isMatchingDistrict,
   extractDistrictFromLocation,
   toCanonicalDistrictName,
+  PHNOM_PENH_DISTRICTS,
 } from "@/utils/district.utils";
 
 import BinSummaryKpis from "./BinSummaryKpis";
@@ -274,16 +275,32 @@ export default function BinsPage() {
     };
   }, [isSubAdmin, userDistrict]);
 
-  // Unique Location List for Dropdown 2
-  const locationsList = useMemo(() => {
-    const set = new Set<string>();
+  // Unique District List for Dropdown (Phnom Penh Municipal Districts)
+  const districtsList = useMemo(() => {
+    if (isSubAdmin && userDistrict) {
+      return [userDistrict];
+    }
+    const list: string[] = [...PHNOM_PENH_DISTRICTS];
     bins.forEach((b) => {
-      if (b.locationName?.trim()) {
-        set.add(b.locationName.trim());
+      const d =
+        b.district?.trim() || extractDistrictFromLocation(b.locationName);
+      if (d) {
+        const canonical = toCanonicalDistrictName(d);
+        const match = canonical || d;
+        if (!list.includes(match)) {
+          list.push(match);
+        }
       }
     });
-    return Array.from(set).sort();
-  }, [bins]);
+    if (
+      bins.some(
+        (b) => !b.district && !extractDistrictFromLocation(b.locationName),
+      )
+    ) {
+      list.push("Unassigned");
+    }
+    return list;
+  }, [bins, isSubAdmin, userDistrict]);
 
   // Filter Logic
   const filteredBins = useMemo(() => {
@@ -297,6 +314,7 @@ export default function BinsPage() {
         const nameMatch = b.name.toLowerCase().includes(q);
         const euiMatch = b.deviceEui.toLowerCase().includes(q);
         const locMatch = b.locationName?.toLowerCase().includes(q) ?? false;
+        const districtMatch = b.district?.toLowerCase().includes(q) ?? false;
         const ownerMatch = b.owner?.name.toLowerCase().includes(q) ?? false;
         const gatewayMatch =
           (b.gateway?.name.toLowerCase().includes(q) ||
@@ -307,6 +325,7 @@ export default function BinsPage() {
           nameMatch ||
           euiMatch ||
           locMatch ||
+          districtMatch ||
           ownerMatch ||
           gatewayMatch ||
           statusMatch
@@ -331,12 +350,17 @@ export default function BinsPage() {
       });
     }
 
-    // Location filter
+    // District filter (Phnom Penh)
     if (locationFilter !== "all") {
-      result = result.filter(
-        (b) =>
-          (b.locationName?.trim() || "Unassigned Location") === locationFilter,
-      );
+      if (locationFilter === "Unassigned") {
+        result = result.filter(
+          (b) => !b.district && !extractDistrictFromLocation(b.locationName),
+        );
+      } else {
+        result = result.filter((b) =>
+          isMatchingDistrict(locationFilter, b.district, b.locationName),
+        );
+      }
     }
 
     // Owner filter
@@ -441,8 +465,13 @@ export default function BinsPage() {
       ownerId: "",
       deviceEui: "",
       name: "",
-      locationName: locationFilter !== "all" ? locationFilter : "",
-      district: isSubAdmin ? userDistrict : "",
+      locationName: "",
+      district:
+        locationFilter !== "all" && locationFilter !== "Unassigned"
+          ? locationFilter
+          : isSubAdmin
+            ? userDistrict
+            : "",
       latitude: undefined,
       longitude: undefined,
       binDepthCm: 100,
@@ -1052,7 +1081,7 @@ export default function BinsPage() {
         onOwnerFilterChange={setOwnerFilter}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
-        locations={locationsList}
+        locations={districtsList}
         owners={owners}
         onResetFilters={() => {
           setSearchTerm("");

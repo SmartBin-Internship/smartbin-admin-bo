@@ -1641,18 +1641,28 @@ export default function UserManagement({
             <thead className="bg-zinc-50 dark:bg-zinc-900/60">
               <tr>
                 {isSelectionMode && (
-                  <th className="w-12 px-4 py-3.5 text-center align-middle">
-                    <input
-                      type="checkbox"
-                      checked={isAllPaginatedSelected}
-                      ref={(input) => {
-                        if (input) {
-                          input.indeterminate = isSomePaginatedSelected;
-                        }
-                      }}
-                      onChange={handleToggleSelectAll}
-                      className="h-4 w-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-900 cursor-pointer accent-blue-600"
-                    />
+                  <th
+                    onClick={handleToggleSelectAll}
+                    className="w-12 px-4 py-3.5 text-center align-middle cursor-pointer hover:bg-zinc-100/80 dark:hover:bg-zinc-800/80 transition-colors select-none"
+                    title="Select or deselect all on this page"
+                  >
+                    <div className="flex items-center justify-center p-1">
+                      <input
+                        type="checkbox"
+                        checked={isAllPaginatedSelected}
+                        ref={(input) => {
+                          if (input) {
+                            input.indeterminate = isSomePaginatedSelected;
+                          }
+                        }}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          handleToggleSelectAll();
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="h-4 w-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-900 cursor-pointer accent-blue-600"
+                      />
+                    </div>
                   </th>
                 )}
                 <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400 align-middle whitespace-nowrap">
@@ -1686,20 +1696,43 @@ export default function UserManagement({
                 return (
                   <tr
                     key={`${record.id}-${record.email}`}
+                    onClick={(e) => {
+                      if (isSelectionMode) {
+                        const target = e.target as HTMLElement;
+                        if (!target.closest("button, a, [role='button']")) {
+                          handleToggleSelectRow(record.id);
+                        }
+                      }
+                    }}
                     className={`group transition-colors ${
+                      isSelectionMode ? "cursor-pointer select-none" : ""
+                    } ${
                       isSelected
-                        ? "bg-blue-50/40 dark:bg-blue-950/20 hover:bg-blue-50/60 dark:hover:bg-blue-950/30"
+                        ? "bg-blue-50/70 dark:bg-blue-950/30 hover:bg-blue-50/90 dark:hover:bg-blue-950/40"
                         : "hover:bg-zinc-50/80 dark:hover:bg-zinc-900/50"
                     }`}
                   >
                     {isSelectionMode && (
-                      <td className="w-12 px-4 py-3.5 text-center align-middle">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => handleToggleSelectRow(record.id)}
-                          className="h-4 w-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-900 cursor-pointer accent-blue-600"
-                        />
+                      <td
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleSelectRow(record.id);
+                        }}
+                        className="w-12 px-4 py-3.5 text-center align-middle cursor-pointer"
+                        title={isSelected ? "Deselect row" : "Select row"}
+                      >
+                        <div className="flex items-center justify-center p-1.5 -m-1.5 rounded-lg hover:bg-blue-100/50 dark:hover:bg-blue-900/30 transition-colors">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={(e) => {
+                              e.stopPropagation();
+                              handleToggleSelectRow(record.id);
+                            }}
+                            onClick={(e) => e.stopPropagation()}
+                            className="h-4 w-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-900 cursor-pointer accent-blue-600"
+                          />
+                        </div>
                       </td>
                     )}
                     <td className="px-4 py-3.5 align-middle">
@@ -2410,13 +2443,21 @@ export default function UserManagement({
 
             <div className="mt-6 flex items-center justify-end gap-3">
               <button
+                type="button"
                 onClick={() => {
                   setIsViewModalOpen(false);
                   handleOpenEditModal(selectedRecord);
                 }}
-                className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+                className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100 transition-colors"
               >
                 <Pencil className="h-3.5 w-3.5" /> Edit Account
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsViewModalOpen(false)}
+                className="rounded-xl bg-blue-600 px-5 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition-colors shadow-sm"
+              >
+                OK
               </button>
             </div>
           </div>

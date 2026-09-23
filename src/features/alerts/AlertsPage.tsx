@@ -9,7 +9,6 @@ import {
   AlertStatus,
   AlertSourceType,
   AlertTimeRangePreset,
-  CreateAlertPayload,
   calculateAlertStats,
   applyClientFilter,
   fetchAllAlertsApi,
@@ -17,7 +16,6 @@ import {
   acknowledgeAlertsBatchApi,
   resolveAlertApi,
   resolveAlertsBatchApi,
-  createAlertApi,
   toggleAlertMaintenanceApi,
 } from "@/services/alert.service";
 import {
@@ -32,7 +30,8 @@ import AlertFilterBar from "./AlertFilterBar";
 import AlertDataTable from "./AlertDataTable";
 import AlertDetailsDrawer from "./AlertDetailsDrawer";
 import IncidentStatusSummaryCard from "./IncidentStatusSummaryCard";
-import { CreateIncidentModal, ResolveAlertModal } from "./AlertModals";
+import { ResolveAlertModal } from "./AlertModals";
+import DismissedAlertsModal from "./DismissedAlertsModal";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -42,6 +41,13 @@ import {
   WifiOff,
   MapPin,
 } from "lucide-react";
+import {
+  loadScopedDismissedAlertIds,
+  saveScopedDismissedAlert,
+  clearScopedDismissedAlerts,
+  restoreScopedDismissedAlert,
+  getScopedDismissedRecords,
+} from "./alertDismissal.utils";
 
 // Dynamically import Leaflet Map to ensure SSR safety
 const GeospatialAlertMap = dynamic(() => import("./GeospatialAlertMap"), {
@@ -125,6 +131,31 @@ export default function AlertsPage() {
   const [hasSucceededOnce, setHasSucceededOnce] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
+  // Current user account scope key
+  const currentAccountKey = `${currentUser?.id || currentUser?.email || "anon"}:${currentUser?.district || "all"}`;
+  const [prevAccountKey, setPrevAccountKey] = useState(currentAccountKey);
+
+  // Dismissed alerts – scoped by authenticated user and tenant/district with 24h expiry
+  const [dismissedAlertIds, setDismissedAlertIds] = useState<Set<string>>(
+    () => {
+      const user = getStoredUser();
+      return loadScopedDismissedAlertIds(
+        user?.id || user?.email,
+        user?.district,
+      );
+    },
+  );
+
+  // Reset or reload dismissed alerts whenever the active account or district changes
+  if (prevAccountKey !== currentAccountKey) {
+    setPrevAccountKey(currentAccountKey);
+    const userIdentifier = currentUser?.id || currentUser?.email || null;
+    const scopedIds = userIdentifier
+      ? loadScopedDismissedAlertIds(userIdentifier, currentUser?.district)
+      : new Set<string>();
+    setDismissedAlertIds(scopedIds);
+  }
+
   // UI / Loading states
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -152,13 +183,12 @@ export default function AlertsPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   // Modal states
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isResolveModalOpen, setIsResolveModalOpen] = useState(false);
+  const [isDismissedModalOpen, setIsDismissedModalOpen] = useState(false);
 
   const [activeAlertForModal, setActiveAlertForModal] =
     useState<AlertItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [modalError, setModalError] = useState<string | null>(null);
 
   // Toast notification helper
   const showToast = (
@@ -268,19 +298,104 @@ export default function AlertsPage() {
     };
   }, []);
 
-  // Scope alerts by district when currentUser is a SUB_ADMIN
+  // Action: Dismiss alert from view (scoped to authenticated user and tenant/district with 24h expiry)
+  const handleDismissAlert = useCallback(
+    (alert: AlertItem) => {
+      const userIdentifier = currentUser?.id || currentUser?.email || null;
+      const next = saveScopedDismissedAlert(
+        alert.id,
+        userIdentifier,
+        currentUser?.district,
+      );
+      setDismissedAlertIds(next);
+      // Also close drawer if this alert is currently selected
+      setSelectedAlert((prev) => (prev?.id === alert.id ? null : prev));
+      showToast(`Alert "${alert.title}" dismissed from view.`);
+    },
+    [currentUser?.id, currentUser?.email, currentUser?.district],
+  );
+
+  // In-product restore mechanism: Restore an individual dismissed alert
+  const handleRestoreOneAlert = useCallback(
+    (alertId: string, alertTitle: string) => {
+      const userIdentifier = currentUser?.id || currentUser?.email || null;
+      const remaining = restoreScopedDismissedAlert(
+        alertId,
+        userIdentifier,
+        currentUser?.district,
+      );
+      setDismissedAlertIds(remaining);
+      showToast(`Alert "${alertTitle}" restored to active view.`, "success");
+      if (remaining.size === 0) {
+        setIsDismissedModalOpen(false);
+      }
+    },
+    [currentUser?.id, currentUser?.email, currentUser?.district],
+  );
+
+  // In-product restore mechanism: Restore all dismissed alerts for this account
+  const handleRestoreAllDismissed = useCallback(() => {
+    const count = dismissedAlertIds.size;
+    if (count === 0) return;
+    const userIdentifier = currentUser?.id || currentUser?.email || null;
+    clearScopedDismissedAlerts(userIdentifier, currentUser?.district);
+    setDismissedAlertIds(new Set());
+    setIsDismissedModalOpen(false);
+    showToast(
+      `Restored ${count} dismissed alert${count > 1 ? "s" : ""} to active view.`,
+      "success",
+    );
+  }, [
+    currentUser?.id,
+    currentUser?.email,
+    currentUser?.district,
+    dismissedAlertIds.size,
+  ]);
+
+  // Dismissed items with telemetry / location info for the review modal
+  const dismissedAlertEntries = useMemo(() => {
+    const userIdentifier = currentUser?.id || currentUser?.email || null;
+    const records = getScopedDismissedRecords(
+      userIdentifier,
+      currentUser?.district,
+    );
+
+    return Array.from(dismissedAlertIds).map((id) => {
+      const known = rawAlerts.find((a) => a.id === id);
+      return {
+        id,
+        title: known?.title || `Alert #${id.slice(-6)}`,
+        severity: known?.severity || "INFO",
+        source: known?.source || known?.subSource,
+        locationName: known?.locationName,
+        district: known?.district,
+        dismissedAt: records[id],
+      };
+    });
+  }, [
+    dismissedAlertIds,
+    rawAlerts,
+    currentUser?.id,
+    currentUser?.email,
+    currentUser?.district,
+  ]);
+
+  // Scope alerts by district when currentUser is a SUB_ADMIN, and strip dismissed IDs
   const scopedRawAlerts = useMemo(() => {
+    const withoutDismissed = rawAlerts.filter(
+      (a) => !dismissedAlertIds.has(a.id),
+    );
     if (isSubAdmin) {
       // Unassigned sub-admin has no valid jurisdiction: return empty scope
       if (!userDistrict || !userDistrict.trim()) {
         return [];
       }
-      return rawAlerts.filter((a) =>
+      return withoutDismissed.filter((a) =>
         isMatchingDistrict(userDistrict, a.district, a.locationName),
       );
     }
-    return rawAlerts;
-  }, [rawAlerts, isSubAdmin, userDistrict]);
+    return withoutDismissed;
+  }, [rawAlerts, dismissedAlertIds, isSubAdmin, userDistrict]);
 
   // Compute stats directly from scoped raw alerts so KPI numbers always match the underlying data
   const stats: AlertStats = useMemo(() => {
@@ -571,24 +686,6 @@ export default function AlertsPage() {
     }
   };
 
-  // Action: Create Incident Submit
-  const handleCreateAlertSubmit = async (payload: CreateAlertPayload) => {
-    setSubmitting(true);
-    setModalError(null);
-    try {
-      const created = await createAlertApi(payload);
-      showToast(`Alert incident "${created.title}" broadcasted!`);
-      setIsCreateModalOpen(false);
-      setRawAlerts((prev) => deduplicateAlerts([created, ...prev]));
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : "Failed to create alert incident";
-      setModalError(msg);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   // Action: Resolve Alert Submit
   const handleResolveAlertSubmit = async (
     alertId: string,
@@ -782,15 +879,13 @@ export default function AlertsPage() {
                 counts={counts}
                 onRefresh={() => loadData(true)}
                 refreshing={refreshing}
-                onOpenCreateModal={() => {
-                  setModalError(null);
-                  setIsCreateModalOpen(true);
-                }}
                 onResetFilters={() => {
                   setTimeRangeFilter("30d");
                   setCustomStartDate("");
                   setCustomEndDate("");
                 }}
+                dismissedCount={dismissedAlertIds.size}
+                onRestoreDismissed={() => setIsDismissedModalOpen(true)}
                 selectedCount={selectedIds.length}
                 onBatchAcknowledge={handleBatchAcknowledge}
                 onBatchResolve={handleBatchResolve}
@@ -812,6 +907,7 @@ export default function AlertsPage() {
                   setActiveAlertForModal(a);
                   setIsResolveModalOpen(true);
                 }}
+                onDismissAlert={handleDismissAlert}
                 canManage={canManage}
                 canManageAlert={canManageAlert}
                 timeRange={timeRangeFilter}
@@ -852,10 +948,6 @@ export default function AlertsPage() {
                     alerts={scopedRawAlerts}
                     selectedStatusFilter={statusFilter}
                     onSelectStatusFilter={setStatusFilter}
-                    onOpenCreateModal={() => {
-                      setModalError(null);
-                      setIsCreateModalOpen(true);
-                    }}
                     canManage={canManage}
                   />
                 </div>
@@ -881,15 +973,6 @@ export default function AlertsPage() {
         )}
       </div>
 
-      {/* Create Incident / Report Alert Modal */}
-      <CreateIncidentModal
-        isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onCreate={handleCreateAlertSubmit}
-        submitting={submitting}
-        error={modalError}
-      />
-
       {/* Resolve Alert Modal */}
       <ResolveAlertModal
         isOpen={isResolveModalOpen}
@@ -897,6 +980,15 @@ export default function AlertsPage() {
         onClose={() => setIsResolveModalOpen(false)}
         onResolve={handleResolveAlertSubmit}
         submitting={submitting}
+      />
+
+      {/* Dismissed Alerts Review & Selective Restore Modal */}
+      <DismissedAlertsModal
+        isOpen={isDismissedModalOpen}
+        onClose={() => setIsDismissedModalOpen(false)}
+        dismissedAlerts={dismissedAlertEntries}
+        onRestoreOne={handleRestoreOneAlert}
+        onRestoreAll={handleRestoreAllDismissed}
       />
     </div>
   );

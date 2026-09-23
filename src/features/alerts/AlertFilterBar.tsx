@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect } from "react";
 import {
   RotateCw,
   RotateCcw,
-  Plus,
+  Eye,
   CheckCircle2,
   ChevronDown,
   Check,
@@ -195,8 +195,11 @@ interface AlertFilterBarProps {
   // Actions
   onRefresh: () => void;
   refreshing?: boolean;
-  onOpenCreateModal: () => void;
   onResetFilters?: () => void;
+
+  // Dismissal restoration
+  dismissedCount?: number;
+  onRestoreDismissed?: () => void;
 
   // Batch selections
   selectedCount?: number;
@@ -217,8 +220,9 @@ export default function AlertFilterBar({
   onSourceTypeFilterChange,
   onRefresh,
   refreshing = false,
-  onOpenCreateModal,
   onResetFilters,
+  dismissedCount = 0,
+  onRestoreDismissed,
   selectedCount = 0,
   onBatchAcknowledge,
   onBatchResolve,
@@ -347,6 +351,21 @@ export default function AlertFilterBar({
             </button>
           )}
 
+          {/* Restore Dismissed Alerts button */}
+          {Boolean(
+            dismissedCount && dismissedCount > 0 && onRestoreDismissed,
+          ) && (
+            <button
+              type="button"
+              onClick={onRestoreDismissed}
+              className="h-8.5 inline-flex items-center gap-1.5 rounded-xl border border-amber-300/80 bg-amber-50/80 px-2.5 text-xs font-semibold text-amber-700 transition-colors hover:border-amber-400 hover:bg-amber-100/80 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-300 dark:hover:bg-amber-900/40 cursor-pointer"
+              title="Restore all dismissed alerts back into view"
+            >
+              <Eye className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Restore Dismissed ({dismissedCount})</span>
+            </button>
+          )}
+
           {/* Refresh Action Button */}
           <button
             type="button"
@@ -364,18 +383,6 @@ export default function AlertFilterBar({
             />
             <span className="hidden sm:inline">Refresh</span>
           </button>
-
-          {/* Report Incident Action Button */}
-          {canManage && (
-            <button
-              type="button"
-              onClick={onOpenCreateModal}
-              className="h-8.5 inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 text-xs font-semibold text-white shadow-xs shadow-blue-600/20 hover:bg-blue-700 active:scale-95 dark:bg-blue-600 dark:hover:bg-blue-500 transition-all cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Report Incident</span>
-            </button>
-          )}
         </div>
 
         {/* Right Group: SearchBar matching SmartBin layout */}

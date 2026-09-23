@@ -14,9 +14,76 @@ import { DeviceUsage } from "../types";
 
 interface DeviceUsageViewProps {
   deviceUsage: DeviceUsage | null;
+  isLoading?: boolean;
 }
 
-export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
+function DeviceUsageSkeleton() {
+  return (
+    <div className="space-y-6 animate-pulse" aria-hidden="true">
+      {/* 1. Top Cards Skeleton */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {[...Array(3)].map((_, i) => (
+          <div
+            key={i}
+            className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950 space-y-4 min-h-[280px]"
+          >
+            <div className="flex items-center justify-between">
+              <div className="space-y-1.5">
+                <div className="h-3.5 w-32 rounded bg-zinc-200 dark:bg-zinc-800" />
+                <div className="h-2.5 w-44 rounded bg-zinc-100 dark:bg-zinc-850" />
+              </div>
+              <div className="h-8 w-8 rounded-xl bg-zinc-100 dark:bg-zinc-800" />
+            </div>
+            <div className="space-y-3 pt-2">
+              {[...Array(4)].map((_, j) => (
+                <div key={j} className="space-y-1.5">
+                  <div className="flex justify-between">
+                    <div className="h-3 w-24 rounded bg-zinc-200 dark:bg-zinc-800" />
+                    <div className="h-3 w-16 rounded bg-zinc-200 dark:bg-zinc-800" />
+                  </div>
+                  <div className="h-2 w-full rounded-full bg-zinc-100 dark:bg-zinc-800" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* 2. Top Utilized Bins Table Skeleton */}
+      <div className="rounded-3xl border border-zinc-200 bg-white p-6 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 space-y-4">
+        <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
+          <div className="space-y-1.5">
+            <div className="h-4 w-44 rounded bg-zinc-200 dark:bg-zinc-800" />
+            <div className="h-3 w-60 rounded bg-zinc-100 dark:bg-zinc-850" />
+          </div>
+          <div className="h-8 w-28 rounded-xl bg-zinc-100 dark:bg-zinc-800" />
+        </div>
+        <div className="space-y-3 pt-1">
+          {[...Array(5)].map((_, i) => (
+            <div
+              key={i}
+              className="flex items-center justify-between py-3 border-b border-zinc-50 dark:border-zinc-900"
+            >
+              <div className="h-4 w-1/4 rounded bg-zinc-200 dark:bg-zinc-800" />
+              <div className="h-4 w-1/6 rounded bg-zinc-100 dark:bg-zinc-800" />
+              <div className="h-4 w-1/6 rounded bg-zinc-100 dark:bg-zinc-800" />
+              <div className="h-6 w-20 rounded-full bg-zinc-200 dark:bg-zinc-800" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function DeviceUsageView({
+  deviceUsage,
+  isLoading = false,
+}: DeviceUsageViewProps) {
+  if (isLoading && !deviceUsage) {
+    return <DeviceUsageSkeleton />;
+  }
+
   const bins = deviceUsage?.smartBins;
   const gateways = deviceUsage?.gateways;
   const telemetry = deviceUsage?.telemetry;
@@ -39,7 +106,11 @@ export default function DeviceUsageView({ deviceUsage }: DeviceUsageViewProps) {
   const gatewayList = gateways?.gatewayList || [];
 
   return (
-    <div className="space-y-6">
+    <div
+      className={`space-y-6 transition-opacity duration-200 ${
+        isLoading ? "opacity-75 pointer-events-none" : "opacity-100"
+      }`}
+    >
       {/* 1. TOP CARDS: DISTRIBUTION HISTOGRAMS & TELEMETRY */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Fill Level Distribution */}

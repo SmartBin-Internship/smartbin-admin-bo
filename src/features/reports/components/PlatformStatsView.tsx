@@ -15,6 +15,7 @@ interface PlatformStatsViewProps {
   kpis: ReportKpis | null;
   trends: WeeklyTrendItem[];
   districts: DistrictStat[];
+  isLoading?: boolean;
 }
 
 const DEFAULT_WASTE_COMPOSITION = [
@@ -24,12 +25,100 @@ const DEFAULT_WASTE_COMPOSITION = [
   { type: "Hazardous / Other", percentage: "12%", color: "bg-rose-500" },
 ];
 
+function PlatformStatsSkeleton() {
+  return (
+    <div className="space-y-6 animate-pulse" aria-hidden="true">
+      {/* 1. Top Metric KPI Cards Skeleton */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {[...Array(4)].map((_, i) => (
+          <div
+            key={i}
+            className="p-5 bg-white dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800 rounded-xl shadow-xs space-y-3"
+          >
+            <div className="flex justify-between items-center">
+              <div className="h-3 w-28 rounded bg-slate-200 dark:bg-zinc-800" />
+              <div className="h-5 w-5 rounded bg-slate-100 dark:bg-zinc-800" />
+            </div>
+            <div className="h-8 w-24 rounded-lg bg-slate-200 dark:bg-zinc-800" />
+            <div className="h-3 w-32 rounded bg-slate-100 dark:bg-zinc-800" />
+          </div>
+        ))}
+      </div>
+
+      {/* 2. Charts Row Skeleton */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-6 min-h-[340px] space-y-4">
+          <div className="flex justify-between items-center pb-2">
+            <div className="space-y-1.5">
+              <div className="h-4 w-48 rounded bg-slate-200 dark:bg-zinc-800" />
+              <div className="h-3 w-64 rounded bg-slate-100 dark:bg-zinc-850" />
+            </div>
+            <div className="h-8 w-32 rounded-lg bg-slate-100 dark:bg-zinc-800" />
+          </div>
+          <div className="h-56 w-full rounded-lg bg-slate-100/70 dark:bg-zinc-900/70 flex items-center justify-center">
+            <div className="h-10 w-10 rounded-full border-2 border-blue-500/20 border-t-blue-500 animate-spin" />
+          </div>
+        </div>
+
+        <div className="rounded-3xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900 min-h-[340px] space-y-4">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-slate-100 dark:bg-zinc-800" />
+            <div className="space-y-1.5">
+              <div className="h-4 w-36 rounded bg-slate-200 dark:bg-zinc-800" />
+              <div className="h-3 w-48 rounded bg-slate-100 dark:bg-zinc-850" />
+            </div>
+          </div>
+          <div className="space-y-4 pt-4">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="space-y-2">
+                <div className="flex justify-between">
+                  <div className="h-3 w-28 rounded bg-slate-200 dark:bg-zinc-800" />
+                  <div className="h-3 w-10 rounded bg-slate-200 dark:bg-zinc-800" />
+                </div>
+                <div className="h-2 w-full rounded bg-slate-100 dark:bg-zinc-800" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Fleet Distribution Row Skeleton */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {[...Array(3)].map((_, i) => (
+          <div
+            key={i}
+            className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950 min-h-[260px] space-y-4"
+          >
+            <div className="flex justify-between items-center">
+              <div className="h-4 w-36 rounded bg-slate-200 dark:bg-zinc-800" />
+              <div className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-zinc-800" />
+            </div>
+            <div className="space-y-3 pt-2">
+              {[...Array(4)].map((_, j) => (
+                <div
+                  key={j}
+                  className="h-8 rounded-xl bg-slate-100 dark:bg-zinc-900"
+                />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function PlatformStatsView({
   platformStats,
   kpis,
   trends,
   districts,
+  isLoading = false,
 }: PlatformStatsViewProps) {
+  if (isLoading && !platformStats) {
+    return <PlatformStatsSkeleton />;
+  }
+
   const smartBins = platformStats?.smartBins ?? {
     total: 0,
     available: 0,
@@ -55,7 +144,11 @@ export default function PlatformStatsView({
   };
 
   return (
-    <div className="space-y-6">
+    <div
+      className={`space-y-6 transition-opacity duration-200 ${
+        isLoading ? "opacity-75 pointer-events-none" : "opacity-100"
+      }`}
+    >
       {/* 1. TOP METRIC KPI CARDS */}
       <AnalyticsKPIHeader kpis={kpis} platformStats={platformStats} />
 
