@@ -2,6 +2,7 @@ import Image from "next/image";
 import type { CmsContent } from "./types/content.type";
 import { resolveMediaReference } from "../media/data/mediaStore";
 import HomePagePreview from "./preview/HomePagePreview";
+import ContactPagePreview from "./preview/ContactPagePreview";
 
 interface ContentPreviewProps {
   content: CmsContent;
@@ -19,12 +20,18 @@ export default function ContentPreview({ content }: ContentPreviewProps) {
     : "";
   const isHome = content.page === "home";
   const isAbout = content.page === "about";
+  const isContact = content.page === "contact";
   const heading = content.heading || content.title || "Your title here";
   const body = content.body || "Your content description will appear here.";
 
-  // The Home page renders every section as a live, full-page preview.
+  // The Home and Contact pages render every section as a live, full-page
+  // preview of the public site.
   if (isHome) {
     return <HomePagePreview content={content} />;
+  }
+
+  if (isContact) {
+    return <ContactPagePreview content={content} />;
   }
 
   return (

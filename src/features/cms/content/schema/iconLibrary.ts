@@ -10,9 +10,13 @@ import {
   Cpu,
   Gauge,
   Globe,
+  HelpCircle,
   Leaf,
   Lock,
+  Mail,
   MapPin,
+  MessageSquare,
+  Phone,
   Radio,
   RefreshCcw,
   Settings,
@@ -65,6 +69,10 @@ export const ICON_LIBRARY: Record<string, LucideIcon> = {
   Boxes,
   Activity,
   RefreshCcw,
+  MessageSquare,
+  HelpCircle,
+  Phone,
+  Mail,
 };
 
 export const DEFAULT_CARD_ICON = "Sparkles";

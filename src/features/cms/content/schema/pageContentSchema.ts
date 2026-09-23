@@ -247,42 +247,59 @@ export const PAGE_CONTENT_SCHEMA: Record<PublishPage, PageSectionSchema[]> = {
       ],
     },
   ],
+  // Mirrors what the public Contact page actually renders (see
+  // `smartbin-fe/src/pages/public_web/Contact/page.tsx`): the hero banner, the
+  // row of contact-info cards, and the "Why Contact Us?" block. Sections the
+  // page does not render are deliberately absent — copy typed into them would
+  // never reach a visitor.
   contact: [
     {
       key: "hero",
       label: "Hero",
+      description: "Top banner with the eyebrow, headline and intro paragraph.",
       fields: [
+        {
+          key: "eyebrow",
+          label: "Eyebrow",
+          type: "text",
+          placeholder: "Contact Us",
+          width: "half",
+        },
         { key: "title", label: "Headline", type: "text", required: true },
-        { key: "subtitle", label: "Subtitle", type: "text" },
-        { key: "body", label: "Body", type: "textarea" },
+        { key: "body", label: "Intro", type: "textarea" },
+      ],
+    },
+    {
+      key: "info",
+      label: "Contact Info Cards",
+      description:
+        "The phone, location and office-hours cards under the banner. The FAQs card links to the FAQ page and is not editable.",
+      fields: [
+        { key: "phone", label: "Phone", type: "text", width: "half" },
+        { key: "location", label: "Location", type: "text", width: "half" },
+        { key: "hours", label: "Office hours", type: "text", width: "half" },
       ],
     },
     {
       key: "details",
-      label: "Contact Details",
+      label: "Why Contact Us",
+      description: "Heading, intro and the three support cards below it.",
       fields: [
-        { key: "address", label: "Address", type: "textarea", required: true },
-        { key: "phone", label: "Phone", type: "text" },
-        { key: "email", label: "Email", type: "text" },
-        { key: "hours", label: "Office hours", type: "text" },
-      ],
-    },
-    { key: "info", label: "Info", fields: titleBody() },
-    {
-      key: "faq",
-      label: "FAQ",
-      fields: [
-        { key: "title", label: "Title", type: "text", required: true },
-        { key: "subtitle", label: "Subtitle", type: "textarea" },
-      ],
-    },
-    {
-      key: "cta",
-      label: "Call to Action",
-      fields: [
-        { key: "title", label: "Title", type: "text", required: true },
-        { key: "body", label: "Body", type: "textarea" },
-        { key: "buttonLabel", label: "Button label", type: "text" },
+        {
+          key: "eyebrow",
+          label: "Eyebrow",
+          type: "text",
+          placeholder: "Why Contact Us?",
+          width: "half",
+        },
+        { key: "title", label: "Heading", type: "text", required: true },
+        { key: "body", label: "Intro", type: "textarea" },
+        {
+          key: "cards",
+          label: "Support cards",
+          type: "cards",
+          help: "Shown under the heading. Add, edit, reorder, or remove cards and pick an icon for each.",
+        },
       ],
     },
   ],

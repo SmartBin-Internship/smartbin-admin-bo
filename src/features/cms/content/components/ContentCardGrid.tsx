@@ -7,6 +7,9 @@ import type { CmsContent, PublishPage } from "../types/content.type";
 import ContentCard from "./ContentCard";
 import { getPageMeta, PAGE_ORDER } from "./pageMeta";
 
+/** Pages with a unified whole-page editor at `/cms/content/<page>`. */
+const WHOLE_PAGE_EDITORS: PublishPage[] = ["home", "contact"];
+
 interface ContentCardGridProps {
   contents: CmsContent[];
   /** When true, cards are grouped under a header per website page. */
@@ -101,9 +104,9 @@ export default function ContentCardGrid({
                 {pageContents.length === 1 ? "section" : "sections"}
                 {published > 0 && ` · ${published} live`}
               </span>
-              {page === "home" && (
+              {WHOLE_PAGE_EDITORS.includes(page as PublishPage) && (
                 <Link
-                  href="/cms/content/home"
+                  href={`/cms/content/${page}`}
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
                 >
                   Edit whole page <ArrowUpRight className="h-3.5 w-3.5" />
