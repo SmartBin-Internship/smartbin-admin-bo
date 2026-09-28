@@ -8,7 +8,7 @@ import ContentCard from "./ContentCard";
 import { getPageMeta, PAGE_ORDER } from "./pageMeta";
 
 /** Pages with a unified whole-page editor at `/cms/content/<page>`. */
-const WHOLE_PAGE_EDITORS: PublishPage[] = ["home", "contact"];
+const WHOLE_PAGE_EDITORS: PublishPage[] = ["home", "about", "contact"];
 
 interface ContentCardGridProps {
   contents: CmsContent[];

@@ -37,35 +37,36 @@ describe("ContentPreview", () => {
     expect(screen.getByText(/Live operational visibility/i)).toBeTruthy();
   });
 
-  it("renders the public about-page preview style with a CTA and media panel", () => {
+  it("renders About content as the full-page About preview", () => {
     const content: CmsContent = {
       ...mockContents[1],
       page: "about",
-      heading:
-        "Building smarter and cleaner cities with connected waste intelligence",
-      body: "SmartBin brings sensors, live data, and actionable insights together.",
-      imageUrl: "https://cdn.example.com/about-hero.jpg",
-      title: "About Smart Bin Overview",
+      sectionKey: "whatIs",
+      fields: { title: "Technology that keeps communities cleaner." },
     };
 
     render(<ContentPreview content={content} />);
 
     expect(
-      screen.getByRole("button", { name: /Talk to the team/i }),
+      screen.getByRole("heading", {
+        name: "Technology that keeps communities cleaner.",
+      }),
     ).toBeTruthy();
-    expect(screen.getByText(/Smart city innovation/i)).toBeTruthy();
-    expect(screen.getByText(/What is Smart Bin/i)).toBeTruthy();
+    // Sibling sections render from the site defaults.
+    expect(
+      screen.getByRole("heading", { name: "See SmartBin in action" }),
+    ).toBeTruthy();
   });
 
   it("falls back to imageUrl when legacy content has an empty image", () => {
     const content: CmsContent = {
       ...mockContents[1],
-      page: "about",
+      page: "products",
       heading: "Legacy content with a stale image slot",
       body: "SmartBin brings sensors, live data, and actionable insights together.",
       image: "",
       imageUrl: "https://cdn.example.com/legacy-about-hero.jpg",
-      title: "About Smart Bin Overview",
+      title: "Products hero",
     };
 
     render(<ContentPreview content={content} />);

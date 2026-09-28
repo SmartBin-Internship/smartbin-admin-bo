@@ -41,12 +41,14 @@ export default function ContentCard({ content, onDelete }: ContentCardProps) {
   });
   const snippet = getSnippet(content);
   const fieldCount = content.fields ? Object.keys(content.fields).length : 0;
-  // Home and Contact sections open their unified whole-page editor,
+  // Home, About and Contact sections open their unified whole-page editor,
   // pre-selected to the section that was clicked (otherwise it always lands on
   // the page's first section).
   const wholePageEditor =
     content.type === "page" &&
-    (content.page === "home" || content.page === "contact")
+    (content.page === "home" ||
+      content.page === "about" ||
+      content.page === "contact")
       ? content.page
       : null;
   const editHref = wholePageEditor

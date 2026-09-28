@@ -196,54 +196,73 @@ export const PAGE_CONTENT_SCHEMA: Record<PublishPage, PageSectionSchema[]> = {
       ],
     },
   ],
+  // Mirrors the four sections the public About page renders (see
+  // `smartbin-fe/src/pages/public_web/About/page.tsx`). The page used to list
+  // problems / objectives / focus / benefits / organization / support /
+  // summary sections too, but the site never showed them, so copy typed into
+  // them never reached a visitor. Buttons are navigation, not copy, and stay
+  // fixed on the site.
   about: [
     {
       key: "hero",
       label: "Hero",
+      description: "Top banner with the headline, intro and banner image.",
       fields: [
         {
           key: "eyebrow",
           label: "Eyebrow",
           type: "text",
-          placeholder: "Smart city innovation",
+          placeholder: "About SmartBin",
+          width: "half",
         },
         { key: "title", label: "Headline", type: "text", required: true },
-        { key: "body", label: "Body", type: "textarea" },
-        { key: "image", label: "Image", type: "image" },
-        { key: "primaryCtaLabel", label: "Primary button label", type: "text" },
-        {
-          key: "secondaryCtaLabel",
-          label: "Secondary button label",
-          type: "text",
-        },
+        { key: "body", label: "Intro", type: "textarea" },
+        { key: "image", label: "Banner image", type: "image" },
       ],
     },
     {
       key: "whatIs",
-      label: "What is Smart Bin?",
+      label: "What is SmartBin + How it works",
+      description:
+        "Short explanation of the product, the numbered steps, and the product photo.",
       fields: [
-        { key: "eyebrow", label: "Eyebrow", type: "text" },
+        { key: "eyebrow", label: "Eyebrow", type: "text", width: "half" },
         { key: "title", label: "Title", type: "text", required: true },
         { key: "body", label: "Body", type: "textarea" },
-        { key: "image", label: "Image", type: "image" },
+        {
+          key: "steps",
+          label: "How-it-works steps",
+          type: "cards",
+          help: "Shown as a numbered list under the body. Keep it to 3–4 short steps.",
+        },
+        { key: "image", label: "Product image", type: "image" },
       ],
     },
-    { key: "problems", label: "Problems", fields: titleBody() },
-    { key: "objectives", label: "Objectives", fields: titleBody() },
-    { key: "focus", label: "Focus", fields: titleBody() },
-    { key: "howItWorks", label: "How It Works", fields: titleBody() },
-    { key: "benefits", label: "Benefits", fields: titleBody() },
-    { key: "organization", label: "Organization", fields: titleBody() },
-    { key: "support", label: "Support", fields: titleBody() },
-    { key: "summary", label: "Summary", fields: titleBody() },
+    {
+      key: "why",
+      label: "Why it matters",
+      description: "Vision, mission and the benefit cards beside them.",
+      fields: [
+        { key: "eyebrow", label: "Eyebrow", type: "text", width: "half" },
+        { key: "title", label: "Title", type: "text", required: true },
+        { key: "vision", label: "Vision", type: "textarea" },
+        { key: "mission", label: "Mission", type: "textarea" },
+        {
+          key: "cards",
+          label: "Benefit cards",
+          type: "cards",
+          help: "Shown next to the vision and mission. Four cards fill the grid best.",
+        },
+      ],
+    },
     {
       key: "cta",
       label: "Call to Action",
+      description:
+        "Closing banner. Its two buttons (live map, contact) are fixed.",
       fields: [
         { key: "title", label: "Title", type: "text", required: true },
         { key: "body", label: "Body", type: "textarea" },
-        { key: "buttonLabel", label: "Button label", type: "text" },
-        { key: "buttonHref", label: "Button link", type: "text" },
       ],
     },
   ],
