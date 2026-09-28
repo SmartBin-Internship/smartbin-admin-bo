@@ -370,7 +370,7 @@ export default function ProductManagement() {
             <button
               type="button"
               onClick={clearFilters}
-              className="font-medium text-emerald-700 transition hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300"
+              className="cursor-pointer font-medium text-emerald-700 transition hover:text-emerald-800 hover:underline dark:text-emerald-400 dark:hover:text-emerald-300"
             >
               Clear filters
             </button>

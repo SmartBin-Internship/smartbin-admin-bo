@@ -2,7 +2,7 @@ import type { CmsProduct } from "./types/product.types";
 import { resolveMediaReference } from "../media/data/mediaStore";
 
 export const PRODUCT_REQUIRED_FIELDS_ERROR =
-  "Product name, tagline, description, price, and at least one image are required before saving.";
+  "Product name, tagline, description, price, and at least one image are required before publishing.";
 
 export const MISSING_MEDIA_REFERENCES_ERROR =
   "One or more selected images are no longer available. Please select them again before saving.";
