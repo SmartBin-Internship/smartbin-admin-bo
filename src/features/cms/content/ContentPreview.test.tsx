@@ -34,7 +34,8 @@ describe("ContentPreview", () => {
     expect(
       screen.getByRole("button", { name: /Explore Solutions/i }),
     ).toBeTruthy();
-    expect(screen.getByText(/Live operational visibility/i)).toBeTruthy();
+    expect(screen.getByText(/Smart bins registered/i)).toBeTruthy();
+    expect(screen.getByText("24/7")).toBeTruthy();
   });
 
   it("renders About content as the full-page About preview", () => {

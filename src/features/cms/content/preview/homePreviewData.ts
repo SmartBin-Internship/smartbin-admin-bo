@@ -16,14 +16,15 @@ export const HOME_HERO_DEFAULTS = {
 };
 
 /**
- * Hero highlight stats are pulled live from `fetchPlatformStats()` (see
- * HomePagePreview) rather than edited in the CMS form. These placeholders
- * are shown only while that request is loading or if it fails.
+ * Hero highlight stats: the first two are pulled live from
+ * `fetchPlatformStats()` (see HomePagePreview) rather than edited in the CMS
+ * form, and show "—" only while that request is loading or if it fails. The
+ * third (24/7 alerting) is static on the public site too.
  */
 export const HOME_HERO_STAT_FALLBACKS: { value: string; label: string }[] = [
-  { value: "—", label: "Live operational visibility" },
-  { value: "—", label: "Alerts resolved on time" },
-  { value: "—", label: "Less overflow and waste delay" },
+  { value: "—", label: "Smart bins registered" },
+  { value: "—", label: "Waste collected (last 30 days)" },
+  { value: "24/7", label: "Real-time bin alerts" },
 ];
 
 export const HOME_OVERVIEW_DEFAULTS = {

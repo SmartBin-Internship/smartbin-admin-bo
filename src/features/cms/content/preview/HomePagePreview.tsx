@@ -210,19 +210,20 @@ export default function HomePagePreview({
     fetchPlatformStats()
       .then((stats) => {
         if (cancelled) return;
+        const kg = stats.wasteAndOperations.totalWasteKg;
         setHeroStats([
           {
-            value: `${Math.round(stats.gateways.onlineRatePct)}%`,
-            label: "Live operational visibility",
+            value: stats.smartBins.total.toLocaleString(),
+            label: HOME_HERO_STAT_FALLBACKS[0].label,
           },
           {
-            value: `${Math.round(stats.alerts.resolutionRatePct)}%`,
-            label: "Alerts resolved on time",
+            value:
+              kg >= 1000
+                ? `${(kg / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })} t`
+                : `${Math.round(kg).toLocaleString()} kg`,
+            label: HOME_HERO_STAT_FALLBACKS[1].label,
           },
-          {
-            value: `${Math.round(stats.wasteAndOperations.overflowsTrendPct)}%`,
-            label: "Less overflow and waste delay",
-          },
+          HOME_HERO_STAT_FALLBACKS[2],
         ]);
       })
       .catch(() => {
