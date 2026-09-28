@@ -30,9 +30,8 @@ export const LEGACY_CONTACT_DETAIL_FIELDS = [
 /**
  * Which `info` field each legacy `details` value belongs to now.
  *
- * `email` is deliberately absent: the live Contact page has no email card —
- * the address visitors write to is the `mailto:` built into the enquiry form —
- * so there is no field to move it to. It is reported as stranded instead of
+ * `email` is deliberately absent: the live Contact page shows no email
+ * address, so there is no field to move it to. It is reported as stranded instead of
  * being dropped, and the save path keeps it on the record (see
  * `preserveUnknownFields`) so the admin can still read it off the API and
  * decide what to do with it.

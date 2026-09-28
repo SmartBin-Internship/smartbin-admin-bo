@@ -52,7 +52,7 @@ export const PAGE_META: Record<PublishPage, PageMeta> = {
   },
   contact: {
     label: "Contact",
-    description: "Contact details, office hours and enquiry form copy",
+    description: "Contact details, office hours and support copy",
     icon: Mail,
     chip: "bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300",
     gradient:

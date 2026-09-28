@@ -144,9 +144,6 @@ export default function ContactPagePreview({
                     <MessageCircle size={14} aria-hidden="true" />
                     Read FAQs
                   </span>
-                  <span className="inline-flex items-center gap-2 rounded-full border border-slate-300 bg-white/80 px-4 py-2 text-xs font-semibold text-slate-700 dark:border-slate-600 dark:bg-slate-900/60 dark:text-slate-200">
-                    Send a message <ArrowDown size={14} aria-hidden="true" />
-                  </span>
                 </div>
               </div>
             </section>
