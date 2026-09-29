@@ -157,15 +157,52 @@ describe("binUtils Unit Tests", () => {
       expect(deriveOperationalStatus(warningBin)).toBe(BinStatusEnum.WARNING);
     });
 
-    it("returns AVAILABLE when fill level is normal", () => {
+    it("returns AVAILABLE when fill level is normal and telemetry is fresh", () => {
+      const freshTime = new Date(Date.now() - 5 * 60 * 1000).toISOString();
       const bin = {
         id: "6",
         name: "BIN-006",
         criticalThreshold: 90,
         warningThreshold: 80,
-        status: { status: BinStatusEnum.AVAILABLE, fillLevelPct: 35 },
+        status: {
+          status: BinStatusEnum.AVAILABLE,
+          fillLevelPct: 35,
+          recordedAt: freshTime,
+        },
       } as unknown as SmartBinRecord;
       expect(deriveOperationalStatus(bin)).toBe(BinStatusEnum.AVAILABLE);
+    });
+
+    it("evaluates telemetry staleness: transitions AVAILABLE to WARNING when inactive >= 15 mins", () => {
+      const fifteenMinsAgo = new Date(
+        Date.now() - 16 * 60 * 1000,
+      ).toISOString();
+      const bin = {
+        id: "stale-warn",
+        name: "BIN-STALE-WARN",
+        status: {
+          status: BinStatusEnum.AVAILABLE,
+          fillLevelPct: 20,
+          recordedAt: fifteenMinsAgo,
+        },
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(bin)).toBe(BinStatusEnum.WARNING);
+    });
+
+    it("evaluates telemetry staleness: transitions to OFFLINE when inactive >= 30 mins", () => {
+      const thirtyOneMinsAgo = new Date(
+        Date.now() - 31 * 60 * 1000,
+      ).toISOString();
+      const bin = {
+        id: "stale-offline",
+        name: "BIN-STALE-OFFLINE",
+        status: {
+          status: BinStatusEnum.AVAILABLE,
+          fillLevelPct: 20,
+          recordedAt: thirtyOneMinsAgo,
+        },
+      } as unknown as SmartBinRecord;
+      expect(deriveOperationalStatus(bin)).toBe(BinStatusEnum.OFFLINE);
     });
   });
 

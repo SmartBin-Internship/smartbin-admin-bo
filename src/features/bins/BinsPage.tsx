@@ -41,6 +41,10 @@ import {
   recomputeOperationalStatus,
   deriveOperationalStatus,
 } from "./binUtils";
+import {
+  websocketService,
+  BinUpdatedPayload,
+} from "@/services/websocket.service";
 
 const BinFleetMapView = dynamic(() => import("./BinFleetMapView"), {
   ssr: false,
@@ -152,6 +156,30 @@ export default function BinsPage() {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
+  const computeStatsFromBins = useCallback(
+    (binList: SmartBinRecord[]): BinStatsRecord => {
+      return {
+        total: binList.length,
+        available: binList.filter(
+          (b) => deriveOperationalStatus(b) === BinStatusEnum.AVAILABLE,
+        ).length,
+        warning: binList.filter(
+          (b) => deriveOperationalStatus(b) === BinStatusEnum.WARNING,
+        ).length,
+        full: binList.filter(
+          (b) => deriveOperationalStatus(b) === BinStatusEnum.FULL,
+        ).length,
+        offline: binList.filter(
+          (b) => deriveOperationalStatus(b) === BinStatusEnum.OFFLINE,
+        ).length,
+        maintenance: binList.filter(
+          (b) => deriveOperationalStatus(b) === BinStatusEnum.MAINTENANCE,
+        ).length,
+      };
+    },
+    [],
+  );
+
   // Load Bins, Stats & Owners
   const loadData = useCallback(
     async (isRefresh = false) => {
@@ -182,25 +210,7 @@ export default function BinsPage() {
         if (fetchedStats && !isSubAdmin) {
           setStats(fetchedStats);
         } else {
-          // Operational calculation aligned with dashboard fill thresholds
-          setStats({
-            total: effectiveBins.length,
-            available: effectiveBins.filter(
-              (b) => deriveOperationalStatus(b) === BinStatusEnum.AVAILABLE,
-            ).length,
-            warning: effectiveBins.filter(
-              (b) => deriveOperationalStatus(b) === BinStatusEnum.WARNING,
-            ).length,
-            full: effectiveBins.filter(
-              (b) => deriveOperationalStatus(b) === BinStatusEnum.FULL,
-            ).length,
-            offline: effectiveBins.filter(
-              (b) => deriveOperationalStatus(b) === BinStatusEnum.OFFLINE,
-            ).length,
-            maintenance: effectiveBins.filter(
-              (b) => deriveOperationalStatus(b) === BinStatusEnum.MAINTENANCE,
-            ).length,
-          });
+          setStats(computeStatsFromBins(effectiveBins));
         }
       } catch (err: any) {
         console.error("Failed to load bins data:", err);
@@ -214,7 +224,7 @@ export default function BinsPage() {
         setRefreshing(false);
       }
     },
-    [isSubAdmin, userDistrict],
+    [isSubAdmin, userDistrict, computeStatsFromBins],
   );
 
   useEffect(() => {
@@ -241,25 +251,7 @@ export default function BinsPage() {
 
         setBins(fetchedBins);
         setLoadError(null);
-
-        setStats({
-          total: fetchedBins.length,
-          available: fetchedBins.filter(
-            (b) => deriveOperationalStatus(b) === BinStatusEnum.AVAILABLE,
-          ).length,
-          warning: fetchedBins.filter(
-            (b) => deriveOperationalStatus(b) === BinStatusEnum.WARNING,
-          ).length,
-          full: fetchedBins.filter(
-            (b) => deriveOperationalStatus(b) === BinStatusEnum.FULL,
-          ).length,
-          offline: fetchedBins.filter(
-            (b) => deriveOperationalStatus(b) === BinStatusEnum.OFFLINE,
-          ).length,
-          maintenance: fetchedBins.filter(
-            (b) => deriveOperationalStatus(b) === BinStatusEnum.MAINTENANCE,
-          ).length,
-        });
+        setStats(computeStatsFromBins(fetchedBins));
       } else {
         const errMsg =
           binsResult.reason?.message ||
@@ -273,7 +265,74 @@ export default function BinsPage() {
     return () => {
       cancelled = true;
     };
-  }, [isSubAdmin, userDistrict]);
+  }, [isSubAdmin, userDistrict, computeStatsFromBins]);
+
+  // Real-time WebSocket synchronization for bin status & telemetry
+  useEffect(() => {
+    const unsubscribe = websocketService.on(
+      "bin:updated",
+      (payload: BinUpdatedPayload) => {
+        if (!payload?.binId) return;
+
+        setBins((prev) => {
+          const exists = prev.some((b) => b.id === payload.binId);
+          if (!exists) return prev;
+
+          const updated = prev.map((b) => {
+            if (b.id !== payload.binId) return b;
+            return {
+              ...b,
+              status: {
+                ...(b.status ?? {
+                  id: `status-${payload.binId}`,
+                  binId: payload.binId,
+                  fillLevelPct: 0,
+                  status: BinStatusEnum.AVAILABLE,
+                  recordedAt: null,
+                  batteryPct: null,
+                  rssi: null,
+                  snr: null,
+                  lastCollectedAt: null,
+                }),
+                binId: payload.binId,
+                fillLevelPct:
+                  typeof payload.fillLevelPct === "number"
+                    ? payload.fillLevelPct
+                    : (b.status?.fillLevelPct ?? 0),
+                batteryPct:
+                  payload.batteryPct !== undefined &&
+                  payload.batteryPct !== null
+                    ? payload.batteryPct
+                    : b.status?.batteryPct,
+                status: payload.status as BinStatusEnum,
+                recordedAt: payload.recordedAt || new Date().toISOString(),
+              },
+            };
+          });
+
+          setStats(computeStatsFromBins(updated));
+          return updated;
+        });
+      },
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [computeStatsFromBins]);
+
+  // Automatic periodic ticker to re-evaluate staleness transitions (15m warning, 30m offline)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setBins((prev) => {
+        if (prev.length === 0) return prev;
+        setStats(computeStatsFromBins(prev));
+        return [...prev];
+      });
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, [computeStatsFromBins]);
 
   // Unique District List for Dropdown (Phnom Penh Municipal Districts)
   const districtsList = useMemo(() => {

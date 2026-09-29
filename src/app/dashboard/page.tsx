@@ -46,6 +46,10 @@ import {
   fetchGatewaysApi,
   GatewayRecord,
 } from "../../services/gateway.service";
+import {
+  websocketService,
+  BinUpdatedPayload,
+} from "../../services/websocket.service";
 import AdminAnalyticsCharts from "../../components/dashboard/AdminAnalyticsCharts";
 import GlobalFilterControls, {
   DateRangeOption,
@@ -258,6 +262,42 @@ export default function DashboardPage() {
 
     loadData();
   }, [router, dateRange, effectiveDistrict]);
+
+  // Real-time WebSocket synchronization for bin status & telemetry on Dashboard
+  useEffect(() => {
+    const unsubscribe = websocketService.on(
+      "bin:updated",
+      (payload: BinUpdatedPayload) => {
+        if (!payload?.binId) return;
+
+        setBins((prev) => {
+          const exists = prev.some((b) => b.id === payload.binId);
+          if (!exists) return prev;
+
+          return prev.map((b) => {
+            if (b.id !== payload.binId) return b;
+            return {
+              ...b,
+              fillLevelPct:
+                typeof payload.fillLevelPct === "number"
+                  ? payload.fillLevelPct
+                  : b.fillLevelPct,
+              batteryPct:
+                payload.batteryPct !== undefined && payload.batteryPct !== null
+                  ? payload.batteryPct
+                  : b.batteryPct,
+              status: payload.status as MapBin["status"],
+              recordedAt: payload.recordedAt || new Date().toISOString(),
+            };
+          });
+        });
+      },
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
 
   // Filter bins according to selected district, gateway & search query.
   // Physical hardware assets remain visible on the status map according to their live status.

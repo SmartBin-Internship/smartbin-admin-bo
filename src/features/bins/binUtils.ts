@@ -39,6 +39,23 @@ export function deriveOperationalStatus(bin: SmartBinRecord): BinStatusEnum {
     return BinStatusEnum.MAINTENANCE;
   }
 
+  // Evaluate telemetry staleness: >= 30 mins inactive -> OFFLINE, >= 15 mins inactive -> WARNING
+  if (bin.status.recordedAt) {
+    const rec = new Date(bin.status.recordedAt);
+    if (!isNaN(rec.getTime())) {
+      const elapsedMs = Date.now() - rec.getTime();
+      if (elapsedMs >= 30 * 60 * 1000) {
+        return BinStatusEnum.OFFLINE;
+      }
+      if (
+        elapsedMs >= 15 * 60 * 1000 &&
+        bin.status.status === BinStatusEnum.AVAILABLE
+      ) {
+        return BinStatusEnum.WARNING;
+      }
+    }
+  }
+
   const fillPct = bin.status.fillLevelPct;
   if (fillPct == null) {
     return bin.status.status;
