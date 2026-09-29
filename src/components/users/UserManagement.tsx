@@ -59,6 +59,7 @@ import {
   getStoredUser,
   canManageUsers,
   isSubAdminRole,
+  getAvatarUrl,
 } from "../../services/auth.service";
 import {
   isMatchingDistrict,
@@ -77,6 +78,7 @@ export type UserRecord = {
   status: "Active" | "Invited" | "Suspended";
   location: string;
   district?: string | null;
+  avatar_url?: string | null;
   createdAt: string;
 };
 
@@ -606,6 +608,7 @@ export default function UserManagement({
           location: o.location || o.district || "",
           district:
             o.district || extractDistrictFromLocation(o.location) || null,
+          avatar_url: o.avatar_url || null,
           createdAt: o.createdAt
             ? new Date(o.createdAt).toISOString().split("T")[0]
             : new Date().toISOString().split("T")[0],
@@ -648,6 +651,7 @@ export default function UserManagement({
           location: c.location || "",
           district:
             c.district || extractDistrictFromLocation(c.location) || null,
+          avatar_url: c.avatar_url || null,
           createdAt: c.createdAt
             ? new Date(c.createdAt).toISOString().split("T")[0]
             : new Date().toISOString().split("T")[0],
@@ -696,6 +700,7 @@ export default function UserManagement({
             location: s.district || s.location || "",
             district:
               s.district || extractDistrictFromLocation(s.location) || null,
+            avatar_url: s.avatar_url || null,
             createdAt: s.createdAt
               ? new Date(s.createdAt).toISOString().split("T")[0]
               : new Date().toISOString().split("T")[0],
@@ -1738,17 +1743,28 @@ export default function UserManagement({
                     <td className="px-4 py-3.5 align-middle">
                       <div className="flex items-center gap-3">
                         <div
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold overflow-hidden border border-zinc-200/80 dark:border-zinc-800 ${
                             record.role === "owner"
                               ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
-                              : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                              : record.role === "sub_admin"
+                                ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                                : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
                           }`}
                         >
-                          {record.name
-                            .split(" ")
-                            .map((part) => part.charAt(0))
-                            .join("")
-                            .slice(0, 2)}
+                          {record.avatar_url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={getAvatarUrl(record.avatar_url) || ""}
+                              alt={record.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            record.name
+                              .split(" ")
+                              .map((part) => part.charAt(0))
+                              .join("")
+                              .slice(0, 2)
+                          )}
                         </div>
                         <div className="min-w-0">
                           <p className="font-semibold text-xs sm:text-sm text-zinc-900 dark:text-zinc-50 truncate">
@@ -2349,17 +2365,28 @@ export default function UserManagement({
             <div className="mt-4 space-y-4">
               <div className="flex items-center gap-4 rounded-xl bg-zinc-50 p-4 dark:bg-zinc-900/60">
                 <div
-                  className={`flex h-12 w-12 items-center justify-center rounded-full text-base font-bold ${
+                  className={`flex h-12 w-12 items-center justify-center rounded-full text-base font-bold overflow-hidden border border-zinc-200/80 dark:border-zinc-800 ${
                     selectedRecord.role === "owner"
                       ? "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
-                      : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+                      : selectedRecord.role === "sub_admin"
+                        ? "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200"
+                        : "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
                   }`}
                 >
-                  {selectedRecord.name
-                    .split(" ")
-                    .map((p) => p.charAt(0))
-                    .join("")
-                    .slice(0, 2)}
+                  {selectedRecord.avatar_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={getAvatarUrl(selectedRecord.avatar_url) || ""}
+                      alt={selectedRecord.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    selectedRecord.name
+                      .split(" ")
+                      .map((p) => p.charAt(0))
+                      .join("")
+                      .slice(0, 2)
+                  )}
                 </div>
                 <div>
                   <h4 className="font-bold text-zinc-900 dark:text-zinc-50">

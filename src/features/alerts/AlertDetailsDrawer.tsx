@@ -164,6 +164,21 @@ export default function AlertDetailsDrawer({
                 {formatAlertProblemText(alert.description)}
               </span>
             </div>
+
+            {alert.sourceType === "GATEWAY" && alert.status !== "RESOLVED" && (
+              <div className="flex items-start gap-2.5 mt-3 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/50 text-xs text-blue-800 dark:text-blue-300">
+                <Radio className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                <div className="leading-relaxed">
+                  <span className="font-bold">
+                    Automated Gateway Resolution:
+                  </span>{" "}
+                  This alert will automatically resolve once the gateway
+                  reconnects and sends its next heartbeat. Super admins and
+                  sub-admins can also acknowledge or manually resolve it if
+                  handled on-site.
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Source & Hardware Card */}
@@ -451,23 +466,25 @@ export default function AlertDetailsDrawer({
                 </button>
               )}
 
-              {/* Set Maintenance Toggle Action */}
-              <button
-                type="button"
-                onClick={() => onToggleMaintenance(alert)}
-                className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  alert.isUnderMaintenance
-                    ? "bg-amber-100 hover:bg-amber-200 text-amber-900 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
-                    : "bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white"
-                }`}
-              >
-                <Wrench className="w-4 h-4" />
-                <span>
-                  {alert.isUnderMaintenance
-                    ? "In Maintenance"
-                    : "Set Maintenance"}
-                </span>
-              </button>
+              {/* Set Maintenance Toggle Action (SmartBins only) */}
+              {alert.sourceType !== "GATEWAY" && (
+                <button
+                  type="button"
+                  onClick={() => onToggleMaintenance(alert)}
+                  className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    alert.isUnderMaintenance
+                      ? "bg-amber-100 hover:bg-amber-200 text-amber-900 dark:bg-amber-950/60 dark:hover:bg-amber-900/80 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                      : "bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-white"
+                  }`}
+                >
+                  <Wrench className="w-4 h-4" />
+                  <span>
+                    {alert.isUnderMaintenance
+                      ? "In Maintenance"
+                      : "Set Maintenance"}
+                  </span>
+                </button>
+              )}
 
               {/* Resolve Action */}
               <button

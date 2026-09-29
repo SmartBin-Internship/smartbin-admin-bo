@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import Navbar from "./Navbar";
+import Navbar, { isGatewayAlert } from "./Navbar";
 import * as alertService from "@/services/alert.service";
 import * as authService from "@/services/auth.service";
 
@@ -218,6 +218,97 @@ describe("Navbar Notifications Component", () => {
     expect(mockPush).toHaveBeenCalledWith(
       `/alerts?search=${encodeURIComponent("Critical Fill Level Exceeded")}`,
     );
+  });
+
+  it("navigates to /gateways when a gateway alert card is clicked", async () => {
+    render(<Navbar isSidebarOpen={true} onMenuToggle={onMenuToggle} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("2")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByLabelText(/View notifications/i));
+
+    const gatewayCard = screen.getByText("Packet Loss Spike");
+    fireEvent.click(gatewayCard);
+
+    expect(mockPush).toHaveBeenCalledWith("/gateways");
+  });
+
+  it("navigates to /alerts search and NOT /gateways when an integration alert with 'gateway' in the title is clicked", async () => {
+    const integrationAlert: alertService.AlertItem = {
+      id: "int-gateway-1",
+      severity: "CRITICAL",
+      sourceType: "INTEGRATION",
+      source: "Kong API Gateway",
+      subSource: "WH-KONG-GATEWAY",
+      title: "API Gateway timeout",
+      description: "Gateway response timeout on upstream microservice",
+      timestamp: "5 mins ago",
+      createdAt: new Date().toISOString(),
+      status: "NEW",
+      district: "Daun Penh",
+    };
+
+    vi.spyOn(alertService, "fetchUnresolvedAlertsApi").mockResolvedValue([
+      integrationAlert,
+    ]);
+
+    render(<Navbar isSidebarOpen={true} onMenuToggle={onMenuToggle} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("1")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByLabelText(/View notifications/i));
+
+    const alertCard = screen.getByText("API Gateway timeout");
+    fireEvent.click(alertCard);
+
+    expect(mockPush).toHaveBeenCalledWith(
+      `/alerts?search=${encodeURIComponent("API Gateway timeout")}`,
+    );
+    expect(mockPush).not.toHaveBeenCalledWith("/gateways");
+  });
+
+  it("navigates to /alerts search and NOT /gateways when a smartbin alert with 'gateway' in the title is clicked", async () => {
+    const smartbinAlert: alertService.AlertItem = {
+      id: "bin-gateway-1",
+      severity: "WARNING",
+      sourceType: "SMARTBIN",
+      source: "Bin #105",
+      subSource: "DEV-105",
+      title: "LoRaWAN Gateway Disconnected From Sensor",
+      description: "Sensor unable to reach uplink gateway",
+      timestamp: "3 mins ago",
+      createdAt: new Date().toISOString(),
+      status: "NEW",
+      district: "Daun Penh",
+    };
+
+    vi.spyOn(alertService, "fetchUnresolvedAlertsApi").mockResolvedValue([
+      smartbinAlert,
+    ]);
+
+    render(<Navbar isSidebarOpen={true} onMenuToggle={onMenuToggle} />);
+
+    await waitFor(() => {
+      expect(screen.getByText("1")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByLabelText(/View notifications/i));
+
+    const alertCard = screen.getByText(
+      "LoRaWAN Gateway Disconnected From Sensor",
+    );
+    fireEvent.click(alertCard);
+
+    expect(mockPush).toHaveBeenCalledWith(
+      `/alerts?search=${encodeURIComponent(
+        "LoRaWAN Gateway Disconnected From Sensor",
+      )}`,
+    );
+    expect(mockPush).not.toHaveBeenCalledWith("/gateways");
   });
 
   it("navigates to /alerts when 'View All Alerts →' is clicked", async () => {
@@ -685,5 +776,60 @@ describe("Navbar Notifications Component", () => {
       ).toBeInTheDocument();
       expect(screen.getByText("1 new")).toBeInTheDocument();
     });
+  });
+});
+
+describe("isGatewayAlert helper", () => {
+  it("returns true for authoritative GATEWAY sourceType", () => {
+    expect(isGatewayAlert({ sourceType: "GATEWAY" })).toBe(true);
+    expect(
+      isGatewayAlert({
+        sourceType: "GATEWAY",
+        subSource: "0908070605040302",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns false for non-GATEWAY sourceTypes even if title or subsource contains gateway", () => {
+    expect(
+      isGatewayAlert({
+        sourceType: "INTEGRATION",
+        subSource: "WH-KONG-GATEWAY",
+      }),
+    ).toBe(false);
+    expect(
+      isGatewayAlert({
+        sourceType: "SMARTBIN",
+        subSource: "GW-MOCK",
+      }),
+    ).toBe(false);
+    expect(
+      isGatewayAlert({
+        sourceType: "SERVER",
+      }),
+    ).toBe(false);
+    expect(
+      isGatewayAlert({
+        sourceType: "NETWORK",
+      }),
+    ).toBe(false);
+  });
+
+  it("returns true when sourceType is unspecified but has a validated GW- prefix subSource", () => {
+    expect(
+      isGatewayAlert({
+        sourceType: undefined,
+        subSource: "GW-12",
+      }),
+    ).toBe(true);
+  });
+
+  it("returns false when sourceType is unspecified and subSource is not a gateway prefix", () => {
+    expect(
+      isGatewayAlert({
+        sourceType: undefined,
+        subSource: "DEV-104",
+      }),
+    ).toBe(false);
   });
 });

@@ -1,7 +1,14 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import { X, AlertTriangle, CheckCircle2, Trash2, Wrench } from "lucide-react";
+import {
+  X,
+  AlertTriangle,
+  CheckCircle2,
+  Trash2,
+  Wrench,
+  Radio,
+} from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -452,6 +459,18 @@ export function ResolveAlertModal({
           </div>
         )}
 
+        {alert.sourceType === "GATEWAY" && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-blue-200 bg-blue-50/80 p-3 text-xs text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-300">
+            <Radio className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+            <div className="leading-relaxed">
+              <strong>Gateway Auto-Resolution:</strong> The system automatically
+              resolves this alert as soon as the LoRaWAN gateway reconnects and
+              sends telemetry to ChirpStack. You can also manually resolve it
+              here if the issue was inspected or resolved on-site.
+            </div>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="block text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
@@ -460,7 +479,11 @@ export function ResolveAlertModal({
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Gateway antenna replaced, MQTT connection restored, telemetry nominal..."
+              placeholder={
+                alert.sourceType === "GATEWAY"
+                  ? "e.g. Gateway power cycled, Ethernet reconnected, verified operational on-site..."
+                  : "e.g. Bin sensor recalibrated, debris cleared, tested normal..."
+              }
               rows={3}
               className="w-full p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-xs text-zinc-900 dark:text-white placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />

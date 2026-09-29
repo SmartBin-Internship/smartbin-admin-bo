@@ -27,7 +27,7 @@ interface IncidentStatusSummaryCardProps {
 
 export default function IncidentStatusSummaryCard({
   alerts,
-  canManage = true,
+  canManage: _canManage = true,
   selectedStatusFilter = "all",
   onSelectStatusFilter,
 }: IncidentStatusSummaryCardProps) {
@@ -200,11 +200,11 @@ export default function IncidentStatusSummaryCard({
             Equipment & Service Distribution
           </span>
 
-          <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
             <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800/60">
               <div className="flex items-center justify-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                <Trash2 className="w-3 h-3 text-blue-500" />
-                <span>Bins</span>
+                <Trash2 className="w-3 h-3 text-blue-500 shrink-0" />
+                <span className="truncate">Bins</span>
               </div>
               <p className="text-xs font-bold text-zinc-900 dark:text-white mt-0.5">
                 {summary.sourceCounts.SMARTBIN}
@@ -213,8 +213,8 @@ export default function IncidentStatusSummaryCard({
 
             <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800/60">
               <div className="flex items-center justify-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                <Radio className="w-3 h-3 text-emerald-500" />
-                <span>Gateways</span>
+                <Radio className="w-3 h-3 text-emerald-500 shrink-0" />
+                <span className="truncate">Gateways</span>
               </div>
               <p className="text-xs font-bold text-zinc-900 dark:text-white mt-0.5">
                 {summary.sourceCounts.GATEWAY}
@@ -223,13 +223,22 @@ export default function IncidentStatusSummaryCard({
 
             <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800/60">
               <div className="flex items-center justify-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                <Server className="w-3 h-3 text-purple-500" />
-                <span>Servers</span>
+                <Layers className="w-3 h-3 text-amber-500 shrink-0" />
+                <span className="truncate">DB & APIs</span>
               </div>
               <p className="text-xs font-bold text-zinc-900 dark:text-white mt-0.5">
-                {summary.sourceCounts.SERVER +
-                  summary.sourceCounts.DATABASE +
+                {summary.sourceCounts.DATABASE +
                   summary.sourceCounts.INTEGRATION}
+              </p>
+            </div>
+
+            <div className="p-2 rounded-lg bg-zinc-50 dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800/60">
+              <div className="flex items-center justify-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                <Server className="w-3 h-3 text-purple-500 shrink-0" />
+                <span className="truncate">Servers</span>
+              </div>
+              <p className="text-xs font-bold text-zinc-900 dark:text-white mt-0.5">
+                {summary.sourceCounts.SERVER + summary.sourceCounts.NETWORK}
               </p>
             </div>
           </div>

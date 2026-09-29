@@ -141,7 +141,7 @@ export default function GatewayFilterBar({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">
-                  <span>All Districts (Phnom Penh)</span>
+                  <span>All Districts</span>
                 </SelectItem>
                 {PHNOM_PENH_DISTRICTS.map((d) => (
                   <SelectItem key={d} value={d}>

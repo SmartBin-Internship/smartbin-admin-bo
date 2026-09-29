@@ -957,6 +957,8 @@ export function normalizeStatus(
 function normalizeSourceType(
   sourceType: unknown,
   bin?: unknown,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  raw?: any,
 ): AlertSourceType {
   if (typeof sourceType === "string") {
     const st = sourceType.toUpperCase();
@@ -972,6 +974,14 @@ function normalizeSourceType(
     ) {
       return st as AlertSourceType;
     }
+  }
+  if (
+    raw?.gatewayId ||
+    raw?.gateway ||
+    (typeof raw?.type === "string" &&
+      raw.type.toLowerCase().includes("gateway"))
+  ) {
+    return "GATEWAY";
   }
   if (bin) return "SMARTBIN";
   return "SMARTBIN";
@@ -1049,7 +1059,7 @@ export function normalizeAlertItem(raw: any): AlertItem {
     id,
     Boolean(raw.isAcknowledged ?? raw.is_acknowledged),
   );
-  const sourceType = normalizeSourceType(raw.sourceType, raw.bin);
+  const sourceType = normalizeSourceType(raw.sourceType, raw.bin, raw);
 
   const bin = raw.bin;
   const binId =
@@ -1062,12 +1072,17 @@ export function normalizeAlertItem(raw: any): AlertItem {
 
   const source =
     raw.source ||
+    raw.gateway?.name ||
+    raw.gatewayName ||
     bin?.name ||
     raw.binName ||
     (sourceType === "GATEWAY" ? "Gateway Station" : "SmartBin Telemetry Node");
 
   const subSource =
     raw.subSource ||
+    raw.gateway?.eui ||
+    raw.gatewayEui ||
+    (raw.gatewayId ? `GW-${String(raw.gatewayId).slice(0, 8)}` : null) ||
     bin?.deviceEui ||
     raw.deviceEui ||
     (raw.binId ? `BIN-${String(raw.binId).slice(0, 8)}` : "DEV-EUI-DEFAULT");
@@ -1104,7 +1119,9 @@ export function normalizeAlertItem(raw: any): AlertItem {
 
   const locationName =
     raw.locationName ||
+    raw.gateway?.locationName ||
     bin?.locationName ||
+    raw.gateway?.district ||
     (bin?.name ? `${bin.name} Location` : "Phnom Penh Municipality");
 
   const rawLatNum =
@@ -1115,7 +1132,11 @@ export function normalizeAlertItem(raw: any): AlertItem {
     bin?.latitude != null && !isNaN(Number(bin.latitude))
       ? Number(bin.latitude)
       : null;
-  const latitude = rawLatNum ?? binLatNum ?? 11.5564;
+  const gwLatNum =
+    raw.gateway?.latitude != null && !isNaN(Number(raw.gateway.latitude))
+      ? Number(raw.gateway.latitude)
+      : null;
+  const latitude = rawLatNum ?? gwLatNum ?? binLatNum ?? 11.5564;
 
   const rawLngNum =
     raw.longitude != null && !isNaN(Number(raw.longitude))
@@ -1125,7 +1146,11 @@ export function normalizeAlertItem(raw: any): AlertItem {
     bin?.longitude != null && !isNaN(Number(bin.longitude))
       ? Number(bin.longitude)
       : null;
-  const longitude = rawLngNum ?? binLngNum ?? 104.9282;
+  const gwLngNum =
+    raw.gateway?.longitude != null && !isNaN(Number(raw.gateway.longitude))
+      ? Number(raw.gateway.longitude)
+      : null;
+  const longitude = rawLngNum ?? gwLngNum ?? binLngNum ?? 104.9282;
 
   return {
     id,
@@ -1154,6 +1179,7 @@ export function normalizeAlertItem(raw: any): AlertItem {
     locationName,
     district:
       raw.district ||
+      raw.gateway?.district ||
       raw.bin?.district ||
       bin?.district ||
       (locationName ? extractDistrictFromLocation(locationName) : null) ||
@@ -1589,12 +1615,22 @@ function extractArray<T>(responseJson: unknown, fallback: T[] = []): T[] {
 
 export async function fetchAllAlertsApi(options?: {
   signal?: AbortSignal;
+  includeGateways?: boolean;
 }): Promise<AlertItem[]> {
+  const includeGateways = options?.includeGateways ?? true;
+
   if (isFixtureModeEnabled()) {
-    return inMemoryAlerts.map(normalizeAlertItem);
+    const list = inMemoryAlerts.map(normalizeAlertItem);
+    return includeGateways
+      ? list
+      : list.filter((a) => a.sourceType !== "GATEWAY");
   }
 
-  const res = await authenticatedFetch("/alerts?limit=100", {
+  const endpoint = includeGateways
+    ? "/alerts?limit=100"
+    : "/alerts?limit=100&excludeGateways=true";
+
+  const res = await authenticatedFetch(endpoint, {
     signal: options?.signal,
   });
   if (!res.ok) {
@@ -1605,8 +1641,11 @@ export async function fetchAllAlertsApi(options?: {
   const json = await res.json();
   const rawItems = extractArray<unknown>(json, []);
   const normalized = rawItems.map(normalizeAlertItem);
-  inMemoryAlerts = normalized;
-  return normalized;
+  const filtered = includeGateways
+    ? normalized
+    : normalized.filter((a) => a.sourceType !== "GATEWAY");
+  inMemoryAlerts = filtered;
+  return filtered;
 }
 
 export async function fetchUnresolvedAlertsApi(options?: {

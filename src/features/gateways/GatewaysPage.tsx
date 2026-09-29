@@ -636,6 +636,19 @@ export default function GatewaysPage() {
       const binsToAdd = binIds.filter((id) => !originalSet.has(id));
       const binsToRemove = originalBinIds.filter((id) => !selectedSet.has(id));
 
+      // Validate that bins being newly assigned do not belong to another gateway
+      const hasOtherGatewayBin = binsToAdd.some((id) => {
+        const bin = allBins.find((b) => b.id === id);
+        const binGwId = bin?.gatewayId || bin?.gateway?.id;
+        return Boolean(binGwId && binGwId !== gatewayId);
+      });
+
+      if (hasOtherGatewayBin) {
+        throw new Error(
+          "Cannot assign smart bins that are already assigned to another gateway. Unassign them first.",
+        );
+      }
+
       if (binsToRemove.length > 0) {
         await Promise.all(
           binsToRemove.map((binId) =>

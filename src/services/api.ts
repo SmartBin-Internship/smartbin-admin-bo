@@ -111,8 +111,13 @@ export async function authenticatedFetch(
   if (response.status === 401 && typeof window !== "undefined") {
     // Avoid infinite loop if the refresh endpoint itself returns 401
     if (path.includes("/auth/refresh")) {
+      console.error(
+        "[refreshToken] 401 on refresh endpoint - destroying session",
+      );
       logout();
-      window.location.href = "/login";
+      if (window.location.pathname !== "/login") {
+        window.location.href = "/login";
+      }
       return response;
     }
 

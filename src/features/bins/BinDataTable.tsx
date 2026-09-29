@@ -281,9 +281,22 @@ export default function BinDataTable({
           </div>
 
           <div className="w-full overflow-x-auto scrollbar-thin">
-            <table className="w-full text-left text-xs border-collapse">
+            <table className="w-full min-w-[960px] text-left text-xs border-collapse">
+              <colgroup>
+                {showCheckboxes && <col className="w-9" />}
+                <col className="w-auto min-w-[190px]" />
+                <col className="w-[190px]" />
+                <col className="w-[160px]" />
+                <col className="w-[140px]" />
+                <col className="w-[130px]" />
+                <col className="w-[100px]" />
+                <col className="w-[85px]" />
+                <col className="w-[115px]" />
+                <col className="w-[52px]" />
+              </colgroup>
+
               {/* Header */}
-              <thead className="border-b border-zinc-200 bg-zinc-50/90 text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-400">
+              <thead className="border-b border-zinc-200 bg-zinc-50/90 text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/90 dark:text-zinc-400 select-none">
                 <tr>
                   {/* Select All Checkbox */}
                   {showCheckboxes && (
@@ -312,10 +325,7 @@ export default function BinDataTable({
                   <th scope="col" className="px-3.5 py-2.5 font-bold">
                     Owner Name
                   </th>
-                  <th
-                    scope="col"
-                    className="px-3.5 py-2.5 font-bold min-w-[120px]"
-                  >
+                  <th scope="col" className="px-3.5 py-2.5 font-bold">
                     Fill Level
                   </th>
                   <th scope="col" className="px-3.5 py-2.5 font-bold">
@@ -332,9 +342,9 @@ export default function BinDataTable({
                   </th>
                   <th
                     scope="col"
-                    className="w-24 px-3.5 py-2.5 text-right font-bold"
+                    className="w-[52px] py-2.5 pr-3 text-right font-bold"
                   >
-                    Actions
+                    <span className="sr-only">Actions</span>
                   </th>
                 </tr>
               </thead>
@@ -390,9 +400,17 @@ export default function BinDataTable({
                             <Radio className="h-3.5 w-3.5" />
                           </div>
                           <div className="flex flex-col min-w-0">
-                            <span className="font-bold text-xs text-zinc-900 dark:text-zinc-50 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onViewDetails(bin);
+                              }}
+                              className="text-left font-bold text-xs text-zinc-900 dark:text-zinc-50 hover:text-blue-600 dark:hover:text-blue-400 transition-colors truncate cursor-pointer hover:underline"
+                              title="View Bin Details"
+                            >
                               {bin.name}
-                            </span>
+                            </button>
                             <div className="flex items-center gap-1 text-zinc-500 dark:text-zinc-400">
                               <span className="font-mono text-[11px] text-zinc-600 dark:text-zinc-400 truncate">
                                 {bin.deviceEui}
@@ -584,33 +602,8 @@ export default function BinDataTable({
                       </td>
 
                       {/* Actions Column */}
-                      <td className="px-3.5 py-2.5 text-right">
-                        <div className="flex items-center justify-end gap-0.5">
-                          <button
-                            type="button"
-                            onClick={() => onViewDetails(bin)}
-                            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-blue-600 dark:hover:bg-zinc-800 dark:hover:text-blue-400 transition-all active:scale-90 cursor-pointer"
-                            title="View Details"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onEdit(bin)}
-                            className="rounded-md p-1 text-zinc-400 hover:bg-zinc-100 hover:text-amber-600 dark:hover:bg-zinc-800 dark:hover:text-amber-400 transition-all active:scale-90 cursor-pointer"
-                            title="Edit Bin"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDelete(bin)}
-                            className="rounded-md p-1 text-zinc-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 transition-all active:scale-90 cursor-pointer"
-                            title="Delete Bin"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-
+                      <td className="w-[52px] py-2.5 pr-3 text-right">
+                        <div className="flex items-center justify-end">
                           <BinActionMenu
                             bin={bin}
                             onViewDetails={onViewDetails}

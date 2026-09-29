@@ -757,4 +757,151 @@ describe("GatewayFormModal with Location Zone", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  it("filters out bins assigned to another gateway even if in the same district and different location", () => {
+    vi.spyOn(authService, "getStoredUser").mockReturnValue({
+      id: "admin-1",
+      name: "Global Admin",
+      email: "admin@smartbin.com",
+      role: "SUPER_ADMIN",
+    });
+
+    const mockGateway = {
+      id: "gw-dp-1",
+      eui: "1122334455667788",
+      name: "Daun Penh Gateway 1",
+      district: "Daun Penh",
+      locationName: "Riverside Walk",
+      isOnline: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      bins: [
+        {
+          id: "bin-dp-connected",
+          name: "Connected Bin",
+          deviceEui: "E001",
+        },
+      ] as unknown as GatewayRecord["bins"],
+    };
+
+    const bins = [
+      {
+        id: "bin-dp-connected",
+        name: "Connected Bin",
+        deviceEui: "E001",
+        district: "Daun Penh",
+        locationName: "Riverside Walk",
+        gatewayId: "gw-dp-1",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: "bin-dp-free",
+        name: "Free Daun Penh Bin",
+        deviceEui: "E002",
+        district: "Daun Penh",
+        locationName: "Central Market",
+        gatewayId: null,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+      {
+        id: "bin-dp-other-gw",
+        name: "Already Assigned to Other Gateway",
+        deviceEui: "E003",
+        district: "Daun Penh",
+        locationName: "Wat Phnom",
+        gatewayId: "gw-dp-2", // Assigned to Gateway 2 in the same district!
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+
+    render(
+      <AssignBinsModal
+        isOpen={true}
+        gateway={mockGateway}
+        allBins={bins as unknown as SmartBinRecord[]}
+        onClose={vi.fn()}
+        onAssign={vi.fn()}
+        submitting={false}
+      />,
+    );
+
+    // Connected bin (already on this gateway) and Free bin (no gateway) should be visible
+    expect(screen.getByText("Connected Bin")).toBeInTheDocument();
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(screen.getByText("Free Daun Penh Bin")).toBeInTheDocument();
+    expect(screen.getByText("Free")).toBeInTheDocument();
+
+    // Bin already assigned to other gateway (even in same district) MUST NOT be in the modal list
+    expect(
+      screen.queryByText("Already Assigned to Other Gateway"),
+    ).not.toBeInTheDocument();
+
+    // Header counter reflects only available bins
+    expect(screen.getByText(/1 of 2 bins available/i)).toBeInTheDocument();
+  });
+
+  it("blocks submission if a bin assigned to another gateway is selected", async () => {
+    vi.spyOn(authService, "getStoredUser").mockReturnValue({
+      id: "admin-1",
+      name: "Global Admin",
+      email: "admin@smartbin.com",
+      role: "SUPER_ADMIN",
+    });
+
+    const mockGateway = {
+      id: "gw-dp-1",
+      eui: "1122334455667788",
+      name: "Daun Penh Gateway 1",
+      district: "Daun Penh",
+      isOnline: true,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      bins: [
+        {
+          id: "bin-dp-other",
+          name: "Other Gateway Bin",
+        },
+      ] as unknown as GatewayRecord["bins"],
+    };
+
+    const bins = [
+      {
+        id: "bin-dp-other",
+        name: "Other Gateway Bin",
+        deviceEui: "E003",
+        district: "Daun Penh",
+        gatewayId: "gw-dp-2",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ];
+
+    const handleAssign = vi.fn();
+
+    render(
+      <AssignBinsModal
+        isOpen={true}
+        gateway={mockGateway}
+        allBins={bins as unknown as SmartBinRecord[]}
+        onClose={vi.fn()}
+        onAssign={handleAssign}
+        submitting={false}
+      />,
+    );
+
+    const saveBtn = screen.getByRole("button", {
+      name: /Save Bin Assignments/i,
+    });
+    fireEvent.click(saveBtn);
+
+    expect(handleAssign).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(
+        /Cannot assign smart bins that are already assigned to another gateway/i,
+      ),
+    ).toBeInTheDocument();
+  });
 });

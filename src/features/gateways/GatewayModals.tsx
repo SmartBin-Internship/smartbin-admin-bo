@@ -1068,13 +1068,30 @@ function AssignBinsModalContent({
     );
   }, [allBins, isSubAdmin, userDistrict, isNoDistrictSubAdmin]);
 
-  const filteredBins = districtScopedBins.filter(
-    (bin) =>
-      bin.name.toLowerCase().includes(search.toLowerCase()) ||
-      bin.deviceEui.toLowerCase().includes(search.toLowerCase()) ||
-      (bin.locationName &&
-        bin.locationName.toLowerCase().includes(search.toLowerCase())),
-  );
+  // Only show bins that are free (unassigned to any gateway) OR already assigned to THIS gateway.
+  // Bins already assigned to other gateways must NOT be shown, even if they share the same district/location.
+  const availableBins = useMemo(() => {
+    return districtScopedBins.filter((bin) => {
+      const isAssignedToThisGateway =
+        bin.gatewayId === gateway.id ||
+        bin.gateway?.id === gateway.id ||
+        gateway.bins?.some((b) => b.id === bin.id);
+
+      const hasNoGateway = !bin.gatewayId && !bin.gateway?.id;
+
+      return isAssignedToThisGateway || hasNoGateway;
+    });
+  }, [districtScopedBins, gateway]);
+
+  const filteredBins = useMemo(() => {
+    return availableBins.filter(
+      (bin) =>
+        bin.name.toLowerCase().includes(search.toLowerCase()) ||
+        bin.deviceEui.toLowerCase().includes(search.toLowerCase()) ||
+        (bin.locationName &&
+          bin.locationName.toLowerCase().includes(search.toLowerCase())),
+    );
+  }, [availableBins, search]);
 
   const toggleBin = (binId: string) => {
     setSelectedBinIds((prev) =>
@@ -1116,6 +1133,21 @@ function AssignBinsModalContent({
         );
         return;
       }
+    }
+
+    // Re-validate that no selected bin is already assigned to another gateway
+    const hasOtherGatewayBin = selectedBinIds.some((id) => {
+      const bin = allBins.find((b) => b.id === id);
+      if (!bin) return false;
+      const binGwId = bin.gatewayId || bin.gateway?.id;
+      return Boolean(binGwId && binGwId !== gateway.id);
+    });
+
+    if (hasOtherGatewayBin) {
+      setLocalModalError(
+        "Cannot assign smart bins that are already assigned to another gateway. Unassign them first.",
+      );
+      return;
     }
 
     setLocalModalError(null);
@@ -1190,8 +1222,7 @@ function AssignBinsModalContent({
 
           <div className="flex items-center justify-between text-xs text-zinc-500 dark:text-zinc-400 px-1">
             <span>
-              {selectedBinIds.length} of {districtScopedBins.length} bins
-              selected
+              {selectedBinIds.length} of {availableBins.length} bins available
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -1217,11 +1248,15 @@ function AssignBinsModalContent({
         <div className="mt-3 flex-1 overflow-y-auto space-y-1.5 pr-1 max-h-72 border border-zinc-100 rounded-xl p-2 bg-zinc-50/40 dark:border-zinc-800 dark:bg-zinc-900/30">
           {filteredBins.length === 0 ? (
             <div className="p-8 text-center text-xs text-zinc-400">
-              No smart bins matching search criteria.
+              No available smart bins found.
             </div>
           ) : (
             filteredBins.map((bin) => {
               const isSelected = selectedBinIds.includes(bin.id);
+              const isCurrentlyConnected =
+                bin.gatewayId === gateway.id ||
+                bin.gateway?.id === gateway.id ||
+                gateway.bins?.some((b) => b.id === bin.id);
 
               return (
                 <div
@@ -1244,9 +1279,20 @@ function AssignBinsModalContent({
                       {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
                     </div>
                     <div>
-                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
-                        {bin.name}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                          {bin.name}
+                        </span>
+                        {isCurrentlyConnected ? (
+                          <span className="inline-flex items-center rounded-md bg-purple-50 px-1.5 py-0.5 text-[10px] font-medium text-purple-700 ring-1 ring-inset ring-purple-700/10 dark:bg-purple-950/40 dark:text-purple-300 dark:ring-purple-400/20">
+                            Connected
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-700/10 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-400/20">
+                            Free
+                          </span>
+                        )}
+                      </div>
                       <span className="font-mono text-[10px] text-zinc-400 block">
                         {bin.deviceEui}{" "}
                         {bin.locationName ? `• ${bin.locationName}` : ""}

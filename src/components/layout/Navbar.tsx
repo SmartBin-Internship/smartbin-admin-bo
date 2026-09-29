@@ -315,6 +315,30 @@ const getClearedNotificationsStorageKey = () => {
   return `${CLEARED_NOTIFICATIONS_STORAGE_PREFIX}${user?.id ? `-${user.id}` : ""}`;
 };
 
+/**
+ * Determines whether an alert originated from an authoritative LoRaWAN Gateway.
+ * Alerts must possess authoritative gateway identity (sourceType === "GATEWAY",
+ * or if sourceType is unspecified, a validated gateway device identifier like GW-*).
+ * This prevents integration, API, server, or other infrastructure alerts with titles
+ * containing "gateway" from misrouting to the LoRaWAN gateways page.
+ */
+export const isGatewayAlert = (item: {
+  sourceType?: AlertItem["sourceType"] | string | null;
+  subSource?: string | null;
+}): boolean => {
+  if (item.sourceType?.toUpperCase() === "GATEWAY") {
+    return true;
+  }
+  if (
+    !item.sourceType &&
+    typeof item.subSource === "string" &&
+    item.subSource.startsWith("GW-")
+  ) {
+    return true;
+  }
+  return false;
+};
+
 export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -764,8 +788,12 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
       handleAcknowledgeNotification(item);
     }
     setShowNotifications(false);
-    const query = item.title || item.source || "";
-    router.push(`/alerts?search=${encodeURIComponent(query)}`);
+    if (isGatewayAlert(item)) {
+      router.push("/gateways");
+    } else {
+      const query = item.title || item.source || "";
+      router.push(`/alerts?search=${encodeURIComponent(query)}`);
+    }
   };
 
   useEffect(() => {
@@ -1079,14 +1107,20 @@ export default function Navbar({ isSidebarOpen, onMenuToggle }: NavbarProps) {
                           {/* Severity Icon Badge */}
                           <div
                             className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-                              item.severity === "CRITICAL"
-                                ? "bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400"
-                                : item.severity === "WARNING"
-                                  ? "bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400"
-                                  : "bg-sky-100 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400"
+                              isGatewayAlert(item)
+                                ? item.severity === "CRITICAL"
+                                  ? "bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400"
+                                  : "bg-emerald-100 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400"
+                                : item.severity === "CRITICAL"
+                                  ? "bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400"
+                                  : item.severity === "WARNING"
+                                    ? "bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400"
+                                    : "bg-sky-100 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400"
                             }`}
                           >
-                            {item.severity === "CRITICAL" ? (
+                            {isGatewayAlert(item) ? (
+                              <Radio className="h-4 w-4" />
+                            ) : item.severity === "CRITICAL" ? (
                               <ShieldAlert className="h-4 w-4" />
                             ) : item.severity === "WARNING" ? (
                               <AlertTriangle className="h-4 w-4" />

@@ -724,6 +724,13 @@ export default function AlertDataTable({
                             "Telemetry threshold crossed or anomaly reported."}
                         </span>
                       </div>
+                      {alert.sourceType === "GATEWAY" &&
+                        alert.status !== "RESOLVED" && (
+                          <div className="flex items-center gap-1 text-[10px] text-blue-600 dark:text-blue-400 mt-0.5 font-medium">
+                            <Radio className="w-3 h-3 text-blue-500 shrink-0" />
+                            <span>Auto-resolves when gateway reconnects</span>
+                          </div>
+                        )}
                       {(alert.locationName || alert.source) && (
                         <div className="flex items-center gap-1 text-[10px] text-zinc-400 dark:text-zinc-500 mt-0.5 truncate">
                           <MapPin className="w-3 h-3 text-zinc-400 shrink-0" />
