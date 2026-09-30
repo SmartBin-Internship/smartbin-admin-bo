@@ -82,14 +82,15 @@ class WebsocketClient {
       reconnectionDelayMax: 10000,
     });
 
+    // Register pre-existing handlers on the new socket instance exactly once
+    for (const [event, set] of this.handlers) {
+      for (const fn of set) {
+        this.socket.on(event, fn);
+      }
+    }
+
     this.socket.on("connect", () => {
       console.info("[WS] Connected to SmartBin Gateway:", this.socket?.id);
-      // Re-bind all active listeners to new socket instance
-      for (const [event, set] of this.handlers) {
-        for (const fn of set) {
-          this.socket?.on(event, fn);
-        }
-      }
     });
 
     this.socket.on("disconnect", (reason) => {
@@ -129,7 +130,9 @@ class WebsocketClient {
     if (!this.handlers.has(event)) {
       this.handlers.set(event, new Set());
     }
-    this.handlers.get(event)!.add(handler as Handler);
+    const set = this.handlers.get(event)!;
+    const isNew = !set.has(handler as Handler);
+    set.add(handler as Handler);
 
     // Lazy auto-connect if socket not initialized yet
     if (!this.socket) {
@@ -137,10 +140,8 @@ class WebsocketClient {
       if (token) {
         this.connect();
       }
-    }
-
-    // Register listener on active socket
-    if (this.socket) {
+    } else if (isNew) {
+      // Register listener on active socket
       this.socket.on(event, handler as Handler);
     }
 

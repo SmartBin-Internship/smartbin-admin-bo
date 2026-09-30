@@ -50,6 +50,7 @@ import {
   websocketService,
   BinUpdatedPayload,
 } from "../../services/websocket.service";
+import { deriveMapBinStatus } from "../../features/bins/binUtils";
 import AdminAnalyticsCharts from "../../components/dashboard/AdminAnalyticsCharts";
 import GlobalFilterControls, {
   DateRangeOption,
@@ -299,6 +300,18 @@ export default function DashboardPage() {
     };
   }, []);
 
+  // Automatic periodic ticker to re-evaluate staleness transitions (15m warning, 30m offline)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setBins((prev) => {
+        if (prev.length === 0) return prev;
+        return [...prev];
+      });
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, []);
+
   // Filter bins according to selected district, gateway & search query.
   // Physical hardware assets remain visible on the status map according to their live status.
   const filteredBins = useMemo(() => {
@@ -406,30 +419,41 @@ export default function DashboardPage() {
     searchQuery,
   ]);
 
-  // Compute dynamic stats based on filters
+  // Compute dynamic stats based on filters & live bin telemetry
   const effectiveStats = useMemo(() => {
-    if (!stats) return null;
-
-    if (
-      selectedDistrict === "all" &&
-      selectedGateway === "all" &&
-      searchQuery.trim() === "" &&
-      dateRange === "7d"
-    ) {
-      return stats;
-    }
+    if (!stats && bins.length === 0) return null;
 
     const total = filteredBins.length;
-    const offline = filteredBins.filter((b) => b.status === "offline").length;
-    const online = filteredBins.filter((b) => b.status !== "offline").length;
-    const warning = filteredBins.filter((b) => b.status === "warning").length;
-    const full = filteredBins.filter((b) => b.status === "full").length;
-    const available = filteredBins.filter(
-      (b) => b.status === "available",
+    const offline = filteredBins.filter(
+      (b) => deriveMapBinStatus(b) === "offline",
     ).length;
+    const warning = filteredBins.filter(
+      (b) => deriveMapBinStatus(b) === "warning",
+    ).length;
+    const full = filteredBins.filter(
+      (b) => deriveMapBinStatus(b) === "full",
+    ).length;
+    const available = filteredBins.filter(
+      (b) => deriveMapBinStatus(b) === "available",
+    ).length;
+    const online = total - offline;
+
+    const baseStats: DashboardStats = stats ?? {
+      totalBins: total,
+      onlineCount: online,
+      offlineCount: offline,
+      availableCount: available,
+      warningCount: warning,
+      fullCount: full,
+      activeOwners: 0,
+      activeAlerts: filteredAlerts.length,
+      systemUptime: "N/A",
+      onlinePercentage:
+        total > 0 ? `${((online / total) * 100).toFixed(1)}%` : "N/A",
+    };
 
     return {
-      ...stats,
+      ...baseStats,
       totalBins: total,
       onlineCount: online,
       offlineCount: offline,
@@ -440,15 +464,7 @@ export default function DashboardPage() {
       onlinePercentage:
         total > 0 ? `${((online / total) * 100).toFixed(1)}%` : "N/A",
     };
-  }, [
-    stats,
-    filteredBins,
-    filteredAlerts,
-    selectedDistrict,
-    selectedGateway,
-    searchQuery,
-    dateRange,
-  ]);
+  }, [stats, bins.length, filteredBins, filteredAlerts]);
 
   const mapBinsForComponent = useMemo(() => {
     return filteredBins
@@ -465,7 +481,7 @@ export default function DashboardPage() {
         id: b.id,
         latitude: Number(b.latitude),
         longitude: Number(b.longitude),
-        status: b.status,
+        status: deriveMapBinStatus(b),
         name: b.name,
         locationName: b.locationName,
         batteryPct: b.batteryPct,
@@ -907,6 +923,11 @@ export default function DashboardPage() {
                 <span className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
                   Active / Online
+                </span>
+
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                  Warning / Inactive
                 </span>
 
                 <span className="flex items-center gap-1.5">

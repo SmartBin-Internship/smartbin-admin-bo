@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { websocketService } from "./websocket.service";
@@ -82,5 +83,59 @@ describe("websocketService Unit Tests", () => {
     expect(mockSocket.removeAllListeners).toHaveBeenCalled();
     expect(mockSocket.disconnect).toHaveBeenCalled();
     expect(websocketService.isConnected()).toBe(false);
+  });
+
+  it("registers handlers once and does not duplicate invocations across multiple connect or reconnect cycles", () => {
+    vi.spyOn(authService, "getStoredToken").mockReturnValue("valid-jwt-token");
+    const testHandler = vi.fn();
+
+    const socketListeners = new Map<string, Array<(...args: any[]) => void>>();
+    mockSocket.on.mockImplementation(
+      (event: string, cb: (...args: any[]) => void) => {
+        if (!socketListeners.has(event)) {
+          socketListeners.set(event, []);
+        }
+        socketListeners.get(event)!.push(cb);
+        return mockSocket;
+      },
+    );
+
+    const unsubscribe = websocketService.on("bin:updated", testHandler);
+
+    // Initial registration check
+    expect(mockSocket.on).toHaveBeenCalledWith("bin:updated", testHandler);
+    const initialRegistrationCount = mockSocket.on.mock.calls.filter(
+      (call) => call[0] === "bin:updated",
+    ).length;
+    expect(initialRegistrationCount).toBe(1);
+
+    // Simulate multiple socket 'connect' events (e.g. repeated reconnects)
+    const connectListeners = socketListeners.get("connect") || [];
+    expect(connectListeners.length).toBeGreaterThan(0);
+    connectListeners.forEach((fn) => fn());
+    connectListeners.forEach((fn) => fn());
+    connectListeners.forEach((fn) => fn());
+
+    // Verify bin:updated was NOT re-registered on the socket instance
+    const registrationCountAfterReconnects = mockSocket.on.mock.calls.filter(
+      (call) => call[0] === "bin:updated",
+    ).length;
+    expect(registrationCountAfterReconnects).toBe(1);
+
+    // Trigger an incoming event from the socket
+    const binListeners = socketListeners.get("bin:updated") || [];
+    const samplePayload = {
+      binId: "bin-1",
+      fillLevelPct: 75,
+      status: "available",
+      recordedAt: new Date().toISOString(),
+    };
+    binListeners.forEach((fn) => fn(samplePayload));
+
+    // Must be invoked exactly once
+    expect(testHandler).toHaveBeenCalledTimes(1);
+    expect(testHandler).toHaveBeenCalledWith(samplePayload);
+
+    unsubscribe();
   });
 });

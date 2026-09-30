@@ -73,6 +73,63 @@ export function deriveOperationalStatus(bin: SmartBinRecord): BinStatusEnum {
   return BinStatusEnum.AVAILABLE;
 }
 
+/**
+ * Derives the operational status of a MapBin record on the dashboard,
+ * taking into account fill level thresholds and the inactivity staleness policy:
+ * - Inactive >= 30 mins -> 'offline'
+ * - Inactive >= 15 mins (and 'available' or 'online') -> 'warning'
+ * - fillLevelPct >= 90 (or 'full') -> 'full'
+ * - fillLevelPct >= 80 (or 'warning') -> 'warning'
+ * - otherwise -> 'available'
+ */
+export function deriveMapBinStatus(
+  bin: {
+    status?: string | null;
+    recordedAt?: string | null;
+    fillLevelPct?: number | null;
+  },
+  now: number = Date.now(),
+): "available" | "warning" | "full" | "offline" | "unprovisioned" {
+  const rawStatus = (bin.status || "").toLowerCase().trim();
+
+  if (!rawStatus || rawStatus === "offline" || rawStatus === "no_signal") {
+    return "offline";
+  }
+  if (
+    rawStatus === "unprovisioned" ||
+    rawStatus === "pending" ||
+    rawStatus === "not_provisioned"
+  ) {
+    return "unprovisioned";
+  }
+
+  // Staleness policy evaluation
+  if (bin.recordedAt) {
+    const rec = new Date(bin.recordedAt);
+    if (!isNaN(rec.getTime())) {
+      const elapsedMs = now - rec.getTime();
+      if (elapsedMs >= 30 * 60 * 1000) {
+        return "offline";
+      }
+      if (
+        elapsedMs >= 15 * 60 * 1000 &&
+        (rawStatus === "available" || rawStatus === "online" || !rawStatus)
+      ) {
+        return "warning";
+      }
+    }
+  }
+
+  const fillPct = bin.fillLevelPct;
+  if (rawStatus === "full" || (fillPct != null && fillPct >= 90)) {
+    return "full";
+  }
+  if (rawStatus === "warning" || (fillPct != null && fillPct >= 80)) {
+    return "warning";
+  }
+  return "available";
+}
+
 export function formatRelativeTime(dateString?: string | null): string {
   if (!dateString) return "No heartbeat";
   const date = new Date(dateString);

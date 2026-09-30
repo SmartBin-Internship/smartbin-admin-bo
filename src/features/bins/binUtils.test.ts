@@ -3,6 +3,7 @@ import { BinStatusEnum, SmartBinRecord } from "@/services/bin.service";
 import {
   recomputeOperationalStatus,
   deriveOperationalStatus,
+  deriveMapBinStatus,
   formatRelativeTime,
   getStatusBadgeStyle,
   getFillLevelColor,
@@ -313,6 +314,98 @@ describe("binUtils Unit Tests", () => {
       expect(getBatteryIconStyle(40).colorClass).toContain("amber");
       expect(getBatteryIconStyle(50).colorClass).toContain("amber");
       expect(getBatteryIconStyle(80).colorClass).toContain("emerald");
+    });
+  });
+
+  describe("deriveMapBinStatus", () => {
+    it("returns 'offline' for empty status, missing status, or explicit 'offline'", () => {
+      expect(deriveMapBinStatus({ status: null })).toBe("offline");
+      expect(deriveMapBinStatus({ status: "" })).toBe("offline");
+      expect(deriveMapBinStatus({ status: "offline" })).toBe("offline");
+      expect(deriveMapBinStatus({ status: "no_signal" })).toBe("offline");
+    });
+
+    it("returns 'unprovisioned' for unprovisioned, pending, or not_provisioned", () => {
+      expect(deriveMapBinStatus({ status: "unprovisioned" })).toBe(
+        "unprovisioned",
+      );
+      expect(deriveMapBinStatus({ status: "pending" })).toBe("unprovisioned");
+      expect(deriveMapBinStatus({ status: "not_provisioned" })).toBe(
+        "unprovisioned",
+      );
+    });
+
+    it("evaluates telemetry staleness: transitions AVAILABLE to 'warning' when inactive >= 15 mins", () => {
+      const now = Date.now();
+      const sixteenMinsAgo = new Date(now - 16 * 60 * 1000).toISOString();
+      const result = deriveMapBinStatus(
+        {
+          status: "available",
+          recordedAt: sixteenMinsAgo,
+          fillLevelPct: 30,
+        },
+        now,
+      );
+      expect(result).toBe("warning");
+    });
+
+    it("evaluates telemetry staleness: transitions to 'offline' when inactive >= 30 mins", () => {
+      const now = Date.now();
+      const thirtyFiveMinsAgo = new Date(now - 35 * 60 * 1000).toISOString();
+      const result = deriveMapBinStatus(
+        {
+          status: "available",
+          recordedAt: thirtyFiveMinsAgo,
+          fillLevelPct: 30,
+        },
+        now,
+      );
+      expect(result).toBe("offline");
+    });
+
+    it("returns 'full' when fillLevelPct >= 90", () => {
+      const now = Date.now();
+      const freshTime = new Date(now - 2 * 60 * 1000).toISOString();
+      expect(
+        deriveMapBinStatus(
+          {
+            status: "available",
+            recordedAt: freshTime,
+            fillLevelPct: 92,
+          },
+          now,
+        ),
+      ).toBe("full");
+    });
+
+    it("returns 'warning' when fillLevelPct >= 80", () => {
+      const now = Date.now();
+      const freshTime = new Date(now - 2 * 60 * 1000).toISOString();
+      expect(
+        deriveMapBinStatus(
+          {
+            status: "available",
+            recordedAt: freshTime,
+            fillLevelPct: 83,
+          },
+          now,
+        ),
+      ).toBe("warning");
+    });
+
+    it("returns 'available' when fresh and fill level is below warning threshold", () => {
+      const now = Date.now();
+      const freshTime = new Date(now - 2 * 60 * 1000).toISOString();
+      expect(
+        deriveMapBinStatus(
+          {
+            status: "available",
+            recordedAt: freshTime,
+            fillLevelPct: 45,
+          },
+          now,
+        ),
+      ).toBe("available");
     });
   });
 });
