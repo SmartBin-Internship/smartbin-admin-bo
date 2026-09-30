@@ -407,5 +407,46 @@ describe("binUtils Unit Tests", () => {
         ),
       ).toBe("available");
     });
+
+    // ── Maintenance regression tests (Finding 1) ──────────────────────────────
+    it("returns 'maintenance' for backend status 'maintenance'", () => {
+      expect(deriveMapBinStatus({ status: "maintenance" })).toBe("maintenance");
+    });
+
+    it("returns 'maintenance' for backend status 'disabled'", () => {
+      expect(deriveMapBinStatus({ status: "disabled" })).toBe("maintenance");
+    });
+
+    it("returns 'maintenance' for backend status 'inactive'", () => {
+      expect(deriveMapBinStatus({ status: "inactive" })).toBe("maintenance");
+    });
+
+    it("returns 'maintenance' for backend status 'under_repair'", () => {
+      expect(deriveMapBinStatus({ status: "under_repair" })).toBe(
+        "maintenance",
+      );
+    });
+
+    it("never returns 'available' for a maintenance/disabled/inactive/under_repair bin regardless of fill level", () => {
+      const now = Date.now();
+      const freshTime = new Date(now - 1 * 60 * 1000).toISOString();
+      for (const s of ["maintenance", "disabled", "inactive", "under_repair"]) {
+        const result = deriveMapBinStatus(
+          { status: s, recordedAt: freshTime, fillLevelPct: 10 },
+          now,
+        );
+        expect(result).not.toBe("available");
+        expect(result).toBe("maintenance");
+      }
+    });
+
+    it("handles mixed-case maintenance statuses correctly", () => {
+      expect(deriveMapBinStatus({ status: "Maintenance" })).toBe("maintenance");
+      expect(deriveMapBinStatus({ status: "DISABLED" })).toBe("maintenance");
+      expect(deriveMapBinStatus({ status: "Inactive" })).toBe("maintenance");
+      expect(deriveMapBinStatus({ status: "Under_Repair" })).toBe(
+        "maintenance",
+      );
+    });
   });
 });

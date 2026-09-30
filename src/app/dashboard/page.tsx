@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import {
   Activity,
   ArrowRight,
@@ -164,6 +164,12 @@ export default function DashboardPage() {
   const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Pending WebSocket events buffered while the initial API load is in-flight.
+  // Keyed by binId so only the latest event per bin is retained.
+  const pendingSocketEvents = useRef<Map<string, BinUpdatedPayload>>(new Map());
+  // True once the very first successful API load has settled (bins are in state).
+  const binsLoadedRef = useRef(false);
+
   const [currentUser] = useState(() => getStoredUser());
   const isSubAdmin = isSubAdminRole(currentUser?.role);
   const userDistrict = isSubAdmin ? currentUser?.district?.trim() || "" : "";
@@ -232,7 +238,38 @@ export default function DashboardPage() {
         }
 
         if (mapRes.status === "fulfilled") {
-          setBins(mapRes.value);
+          // Merge queued socket events into the API snapshot using recordedAt so
+          // newer telemetry always wins over a stale HTTP response.
+          const queued = pendingSocketEvents.current;
+          const merged = mapRes.value.map((bin) => {
+            const evt = queued.get(bin.id);
+            if (!evt) return bin;
+            const evtTime = evt.recordedAt
+              ? new Date(evt.recordedAt).getTime()
+              : Infinity;
+            const binTime = bin.recordedAt
+              ? new Date(bin.recordedAt).getTime()
+              : 0;
+            if (evtTime >= binTime) {
+              return {
+                ...bin,
+                fillLevelPct:
+                  typeof evt.fillLevelPct === "number"
+                    ? evt.fillLevelPct
+                    : bin.fillLevelPct,
+                batteryPct:
+                  evt.batteryPct !== undefined && evt.batteryPct !== null
+                    ? evt.batteryPct
+                    : bin.batteryPct,
+                status: evt.status as MapBin["status"],
+                recordedAt: evt.recordedAt || bin.recordedAt,
+              };
+            }
+            return bin;
+          });
+          queued.clear();
+          binsLoadedRef.current = true;
+          setBins(merged);
         } else {
           setBinsError(true);
         }
@@ -264,16 +301,36 @@ export default function DashboardPage() {
     loadData();
   }, [router, dateRange, effectiveDistrict]);
 
-  // Real-time WebSocket synchronization for bin status & telemetry on Dashboard
+  // Real-time WebSocket synchronization for bin status & telemetry on Dashboard.
+  // Events arriving before the initial load are queued by binId and flushed
+  // after the API snapshot is committed.  During subsequent reloads the same
+  // queue absorbs events so the pending setBins call cannot overwrite fresher
+  // socket telemetry.
   useEffect(() => {
     const unsubscribe = websocketService.on(
       "bin:updated",
       (payload: BinUpdatedPayload) => {
         if (!payload?.binId) return;
 
+        // If bins are not yet loaded, buffer the event and apply it after the
+        // API snapshot has settled.
+        if (!binsLoadedRef.current) {
+          pendingSocketEvents.current.set(payload.binId, payload);
+          return;
+        }
+
         setBins((prev) => {
-          const exists = prev.some((b) => b.id === payload.binId);
-          if (!exists) return prev;
+          const existing = prev.find((b) => b.id === payload.binId);
+          if (!existing) return prev;
+
+          // Newer-wins: ignore stale events that pre-date the current record.
+          const evtTime = payload.recordedAt
+            ? new Date(payload.recordedAt).getTime()
+            : Infinity;
+          const curTime = existing.recordedAt
+            ? new Date(existing.recordedAt).getTime()
+            : 0;
+          if (evtTime < curTime) return prev;
 
           return prev.map((b) => {
             if (b.id !== payload.binId) return b;

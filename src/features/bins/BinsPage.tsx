@@ -2,7 +2,13 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Bin API errors have a legacy untyped shape. */
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+} from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { MapPin, RefreshCw, Plus, CheckCircle2 } from "lucide-react";
@@ -96,6 +102,12 @@ export default function BinsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Pending WebSocket events buffered while the initial API load is in-flight.
+  // Keyed by binId so only the latest event per bin is retained.
+  const pendingSocketEvents = useRef<Map<string, BinUpdatedPayload>>(new Map());
+  // True once the very first successful API load has settled (bins are in state).
+  const binsLoadedRef = useRef(false);
 
   // Filter State
   const [searchTerm, setSearchTerm] = useState("");
@@ -201,10 +213,55 @@ export default function BinsPage() {
               )
             : fetchedBins;
 
-        setBins(effectiveBins);
+        // Merge any queued socket events using recordedAt so newer
+        // telemetry always wins over a stale HTTP snapshot.
+        const queued = pendingSocketEvents.current;
+        const mergedBins = effectiveBins.map((bin) => {
+          const evt = queued.get(bin.id);
+          if (!evt) return bin;
+          const evtTime = evt.recordedAt
+            ? new Date(evt.recordedAt).getTime()
+            : Infinity;
+          const binTime = bin.status?.recordedAt
+            ? new Date(bin.status.recordedAt).getTime()
+            : 0;
+          if (evtTime >= binTime) {
+            return {
+              ...bin,
+              status: {
+                ...(bin.status ?? {
+                  id: `status-${bin.id}`,
+                  binId: bin.id,
+                  fillLevelPct: 0,
+                  status: BinStatusEnum.AVAILABLE,
+                  recordedAt: null,
+                  batteryPct: null,
+                  rssi: null,
+                  snr: null,
+                  lastCollectedAt: null,
+                }),
+                fillLevelPct:
+                  typeof evt.fillLevelPct === "number"
+                    ? evt.fillLevelPct
+                    : (bin.status?.fillLevelPct ?? 0),
+                batteryPct:
+                  evt.batteryPct !== undefined && evt.batteryPct !== null
+                    ? evt.batteryPct
+                    : bin.status?.batteryPct,
+                status: evt.status as BinStatusEnum,
+                recordedAt: evt.recordedAt || new Date().toISOString(),
+              },
+            };
+          }
+          return bin;
+        });
+        queued.clear();
+        binsLoadedRef.current = true;
+
+        setBins(mergedBins);
         setOwners(fetchedOwners);
         setSelectedBinIds((prev) =>
-          prev.filter((id) => effectiveBins.some((b) => b.id === id)),
+          prev.filter((id) => mergedBins.some((b) => b.id === id)),
         );
 
         if (fetchedStats && !isSubAdmin) {
@@ -249,9 +306,53 @@ export default function BinsPage() {
               )
             : rawBins;
 
-        setBins(fetchedBins);
+        // Merge any queued socket events so newer telemetry wins.
+        const queued = pendingSocketEvents.current;
+        const mergedBins = fetchedBins.map((bin) => {
+          const evt = queued.get(bin.id);
+          if (!evt) return bin;
+          const evtTime = evt.recordedAt
+            ? new Date(evt.recordedAt).getTime()
+            : Infinity;
+          const binTime = bin.status?.recordedAt
+            ? new Date(bin.status.recordedAt).getTime()
+            : 0;
+          if (evtTime >= binTime) {
+            return {
+              ...bin,
+              status: {
+                ...(bin.status ?? {
+                  id: `status-${bin.id}`,
+                  binId: bin.id,
+                  fillLevelPct: 0,
+                  status: BinStatusEnum.AVAILABLE,
+                  recordedAt: null,
+                  batteryPct: null,
+                  rssi: null,
+                  snr: null,
+                  lastCollectedAt: null,
+                }),
+                fillLevelPct:
+                  typeof evt.fillLevelPct === "number"
+                    ? evt.fillLevelPct
+                    : (bin.status?.fillLevelPct ?? 0),
+                batteryPct:
+                  evt.batteryPct !== undefined && evt.batteryPct !== null
+                    ? evt.batteryPct
+                    : bin.status?.batteryPct,
+                status: evt.status as BinStatusEnum,
+                recordedAt: evt.recordedAt || new Date().toISOString(),
+              },
+            };
+          }
+          return bin;
+        });
+        queued.clear();
+        binsLoadedRef.current = true;
+
+        setBins(mergedBins);
         setLoadError(null);
-        setStats(computeStatsFromBins(fetchedBins));
+        setStats(computeStatsFromBins(mergedBins));
       } else {
         const errMsg =
           binsResult.reason?.message ||
@@ -267,16 +368,35 @@ export default function BinsPage() {
     };
   }, [isSubAdmin, userDistrict, computeStatsFromBins]);
 
-  // Real-time WebSocket synchronization for bin status & telemetry
+  // Real-time WebSocket synchronization for bin status & telemetry.
+  // Events arriving before the initial load are queued by binId and flushed
+  // after the API snapshot is committed.  During subsequent reloads the same
+  // queue absorbs events so the pending setBins call cannot overwrite fresher
+  // socket telemetry.
   useEffect(() => {
     const unsubscribe = websocketService.on(
       "bin:updated",
       (payload: BinUpdatedPayload) => {
         if (!payload?.binId) return;
 
+        // Buffer events that arrive before the initial API snapshot is ready.
+        if (!binsLoadedRef.current) {
+          pendingSocketEvents.current.set(payload.binId, payload);
+          return;
+        }
+
         setBins((prev) => {
-          const exists = prev.some((b) => b.id === payload.binId);
-          if (!exists) return prev;
+          const existing = prev.find((b) => b.id === payload.binId);
+          if (!existing) return prev;
+
+          // Newer-wins: ignore stale events that pre-date the current record.
+          const evtTime = payload.recordedAt
+            ? new Date(payload.recordedAt).getTime()
+            : Infinity;
+          const curTime = existing.status?.recordedAt
+            ? new Date(existing.status.recordedAt).getTime()
+            : 0;
+          if (evtTime < curTime) return prev;
 
           const updated = prev.map((b) => {
             if (b.id !== payload.binId) return b;

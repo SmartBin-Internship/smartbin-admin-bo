@@ -78,6 +78,7 @@ export function deriveOperationalStatus(bin: SmartBinRecord): BinStatusEnum {
  * taking into account fill level thresholds and the inactivity staleness policy:
  * - Inactive >= 30 mins -> 'offline'
  * - Inactive >= 15 mins (and 'available' or 'online') -> 'warning'
+ * - maintenance / disabled / inactive / under_repair -> 'maintenance'
  * - fillLevelPct >= 90 (or 'full') -> 'full'
  * - fillLevelPct >= 80 (or 'warning') -> 'warning'
  * - otherwise -> 'available'
@@ -89,7 +90,13 @@ export function deriveMapBinStatus(
     fillLevelPct?: number | null;
   },
   now: number = Date.now(),
-): "available" | "warning" | "full" | "offline" | "unprovisioned" {
+):
+  | "available"
+  | "warning"
+  | "full"
+  | "offline"
+  | "unprovisioned"
+  | "maintenance" {
   const rawStatus = (bin.status || "").toLowerCase().trim();
 
   if (!rawStatus || rawStatus === "offline" || rawStatus === "no_signal") {
@@ -101,6 +108,15 @@ export function deriveMapBinStatus(
     rawStatus === "not_provisioned"
   ) {
     return "unprovisioned";
+  }
+  // Explicitly non-operational statuses must not fall through to 'available'
+  if (
+    rawStatus === "maintenance" ||
+    rawStatus === "disabled" ||
+    rawStatus === "inactive" ||
+    rawStatus === "under_repair"
+  ) {
+    return "maintenance";
   }
 
   // Staleness policy evaluation
