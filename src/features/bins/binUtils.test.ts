@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { BinStatusEnum, SmartBinRecord } from "@/services/bin.service";
+import { BinUpdatedPayload } from "@/services/websocket.service";
 import {
   recomputeOperationalStatus,
   deriveOperationalStatus,
@@ -8,6 +9,7 @@ import {
   getStatusBadgeStyle,
   getFillLevelColor,
   getBatteryIconStyle,
+  mergeSocketEventsIntoSnapshot,
 } from "./binUtils";
 
 describe("binUtils Unit Tests", () => {
@@ -448,5 +450,112 @@ describe("binUtils Unit Tests", () => {
         "maintenance",
       );
     });
+  });
+
+  // ---------------------------------------------------------------------------
+  // mergeSocketEventsIntoSnapshot — regression tests for Finding 1
+  // (telemetry overwrite race during a dashboard reload / filter change)
+  // ---------------------------------------------------------------------------
+  describe("mergeSocketEventsIntoSnapshot", () => {
+    /** Minimal SmartBinRecord factory */
+    const makeBin = (
+      id: string,
+      fillLevelPct: number,
+      recordedAt: string,
+    ): SmartBinRecord =>
+      ({
+        id,
+        name: `BIN-${id}`,
+        deviceEui: `EUI-${id}`,
+        status: {
+          id: `status-${id}`,
+          binId: id,
+          status: BinStatusEnum.AVAILABLE,
+          fillLevelPct,
+          recordedAt,
+          batteryPct: 80,
+          rssi: null,
+          snr: null,
+          lastCollectedAt: null,
+        },
+      }) as unknown as SmartBinRecord;
+
+    it("returns the snapshot unchanged when the queue is empty", () => {
+      const bins = [
+        makeBin("1", 30, new Date(Date.now() - 60_000).toISOString()),
+      ];
+      const queue = new Map<string, BinUpdatedPayload>();
+      const result = mergeSocketEventsIntoSnapshot(bins, queue);
+      expect(result).toBe(bins); // same reference — no copy made
+    });
+
+    it(
+      "applies a WS event that arrived during a filter-change reload " +
+        "(newer telemetry must win over stale HTTP snapshot)",
+      () => {
+        const httpRecordedAt = new Date(Date.now() - 30_000).toISOString(); // 30 s old
+        const wsRecordedAt = new Date(Date.now() - 5_000).toISOString(); // 5 s old — fresher
+
+        const bins = [makeBin("bin-1", 20, httpRecordedAt)];
+
+        // Simulate a bin:updated event buffered while the re-fetch was in-flight
+        const queue = new Map<string, BinUpdatedPayload>([
+          [
+            "bin-1",
+            {
+              binId: "bin-1",
+              fillLevelPct: 75,
+              batteryPct: 60,
+              status: BinStatusEnum.WARNING,
+              recordedAt: wsRecordedAt,
+            } as BinUpdatedPayload,
+          ],
+        ]);
+
+        const result = mergeSocketEventsIntoSnapshot(bins, queue);
+
+        // The newer socket telemetry must be applied
+        expect(result[0].status?.fillLevelPct).toBe(75);
+        expect(result[0].status?.batteryPct).toBe(60);
+        expect(result[0].status?.status).toBe(BinStatusEnum.WARNING);
+        expect(result[0].status?.recordedAt).toBe(wsRecordedAt);
+
+        // Queue must be cleared so the next snapshot starts clean
+        expect(queue.size).toBe(0);
+      },
+    );
+
+    it(
+      "does NOT apply a WS event whose recordedAt pre-dates the HTTP snapshot " +
+        "(stale event must be discarded, not overwrite fresher HTTP data)",
+      () => {
+        const httpRecordedAt = new Date(Date.now() - 5_000).toISOString(); // 5 s old — fresher
+        const wsRecordedAt = new Date(Date.now() - 60_000).toISOString(); // 60 s old — stale
+
+        const bins = [makeBin("bin-2", 45, httpRecordedAt)];
+
+        const queue = new Map<string, BinUpdatedPayload>([
+          [
+            "bin-2",
+            {
+              binId: "bin-2",
+              fillLevelPct: 95, // would incorrectly mark as full
+              batteryPct: 10,
+              status: BinStatusEnum.FULL,
+              recordedAt: wsRecordedAt,
+            } as BinUpdatedPayload,
+          ],
+        ]);
+
+        const result = mergeSocketEventsIntoSnapshot(bins, queue);
+
+        // The stale socket event must NOT overwrite the fresher HTTP snapshot
+        expect(result[0].status?.fillLevelPct).toBe(45);
+        expect(result[0].status?.status).toBe(BinStatusEnum.AVAILABLE);
+
+        // Queue is still cleared
+        expect(queue.size).toBe(0);
+      },
+    );
   });
 });

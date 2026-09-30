@@ -46,6 +46,7 @@ import BinModals from "./BinModals";
 import {
   recomputeOperationalStatus,
   deriveOperationalStatus,
+  mergeSocketEventsIntoSnapshot,
 } from "./binUtils";
 import {
   websocketService,
@@ -103,10 +104,13 @@ export default function BinsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Pending WebSocket events buffered while the initial API load is in-flight.
+  // Pending WebSocket events buffered while ANY API load is in-flight.
   // Keyed by binId so only the latest event per bin is retained.
   const pendingSocketEvents = useRef<Map<string, BinUpdatedPayload>>(new Map());
-  // True once the very first successful API load has settled (bins are in state).
+  // False while a fetch is in-flight; true only after the HTTP snapshot has settled.
+  // Reset to false at the start of every fetch (not only the first) so that
+  // events arriving during a manual refresh are buffered and merged into the
+  // new snapshot rather than being applied then overwritten.
   const binsLoadedRef = useRef(false);
 
   // Filter State
@@ -195,6 +199,10 @@ export default function BinsPage() {
   // Load Bins, Stats & Owners
   const loadData = useCallback(
     async (isRefresh = false) => {
+      // Re-arm the buffer gate so WS events arriving during this fetch are
+      // queued rather than applied directly to the (about-to-be-replaced) state.
+      binsLoadedRef.current = false;
+
       try {
         if (isRefresh) setRefreshing(true);
         else setLoading(true);
@@ -215,47 +223,10 @@ export default function BinsPage() {
 
         // Merge any queued socket events using recordedAt so newer
         // telemetry always wins over a stale HTTP snapshot.
-        const queued = pendingSocketEvents.current;
-        const mergedBins = effectiveBins.map((bin) => {
-          const evt = queued.get(bin.id);
-          if (!evt) return bin;
-          const evtTime = evt.recordedAt
-            ? new Date(evt.recordedAt).getTime()
-            : Infinity;
-          const binTime = bin.status?.recordedAt
-            ? new Date(bin.status.recordedAt).getTime()
-            : 0;
-          if (evtTime >= binTime) {
-            return {
-              ...bin,
-              status: {
-                ...(bin.status ?? {
-                  id: `status-${bin.id}`,
-                  binId: bin.id,
-                  fillLevelPct: 0,
-                  status: BinStatusEnum.AVAILABLE,
-                  recordedAt: null,
-                  batteryPct: null,
-                  rssi: null,
-                  snr: null,
-                  lastCollectedAt: null,
-                }),
-                fillLevelPct:
-                  typeof evt.fillLevelPct === "number"
-                    ? evt.fillLevelPct
-                    : (bin.status?.fillLevelPct ?? 0),
-                batteryPct:
-                  evt.batteryPct !== undefined && evt.batteryPct !== null
-                    ? evt.batteryPct
-                    : bin.status?.batteryPct,
-                status: evt.status as BinStatusEnum,
-                recordedAt: evt.recordedAt || new Date().toISOString(),
-              },
-            };
-          }
-          return bin;
-        });
-        queued.clear();
+        const mergedBins = mergeSocketEventsIntoSnapshot(
+          effectiveBins,
+          pendingSocketEvents.current,
+        );
         binsLoadedRef.current = true;
 
         setBins(mergedBins);
@@ -287,6 +258,10 @@ export default function BinsPage() {
   useEffect(() => {
     let cancelled = false;
 
+    // Re-arm the buffer gate for the initial load so WS events arriving
+    // during the first fetch are queued and merged after the snapshot settles.
+    binsLoadedRef.current = false;
+
     Promise.allSettled([
       fetchBinsApi(userDistrict ? { district: userDistrict } : undefined),
       fetchOwnersApi(),
@@ -307,47 +282,10 @@ export default function BinsPage() {
             : rawBins;
 
         // Merge any queued socket events so newer telemetry wins.
-        const queued = pendingSocketEvents.current;
-        const mergedBins = fetchedBins.map((bin) => {
-          const evt = queued.get(bin.id);
-          if (!evt) return bin;
-          const evtTime = evt.recordedAt
-            ? new Date(evt.recordedAt).getTime()
-            : Infinity;
-          const binTime = bin.status?.recordedAt
-            ? new Date(bin.status.recordedAt).getTime()
-            : 0;
-          if (evtTime >= binTime) {
-            return {
-              ...bin,
-              status: {
-                ...(bin.status ?? {
-                  id: `status-${bin.id}`,
-                  binId: bin.id,
-                  fillLevelPct: 0,
-                  status: BinStatusEnum.AVAILABLE,
-                  recordedAt: null,
-                  batteryPct: null,
-                  rssi: null,
-                  snr: null,
-                  lastCollectedAt: null,
-                }),
-                fillLevelPct:
-                  typeof evt.fillLevelPct === "number"
-                    ? evt.fillLevelPct
-                    : (bin.status?.fillLevelPct ?? 0),
-                batteryPct:
-                  evt.batteryPct !== undefined && evt.batteryPct !== null
-                    ? evt.batteryPct
-                    : bin.status?.batteryPct,
-                status: evt.status as BinStatusEnum,
-                recordedAt: evt.recordedAt || new Date().toISOString(),
-              },
-            };
-          }
-          return bin;
-        });
-        queued.clear();
+        const mergedBins = mergeSocketEventsIntoSnapshot(
+          fetchedBins,
+          pendingSocketEvents.current,
+        );
         binsLoadedRef.current = true;
 
         setBins(mergedBins);
@@ -369,17 +307,18 @@ export default function BinsPage() {
   }, [isSubAdmin, userDistrict, computeStatsFromBins]);
 
   // Real-time WebSocket synchronization for bin status & telemetry.
-  // Events arriving before the initial load are queued by binId and flushed
-  // after the API snapshot is committed.  During subsequent reloads the same
-  // queue absorbs events so the pending setBins call cannot overwrite fresher
-  // socket telemetry.
+  // binsLoadedRef.current is false while ANY fetch is in-flight (initial load
+  // OR a manual refresh via loadData).  Events that arrive during an in-flight
+  // request are queued by binId; the fetch callback merges them into the HTTP
+  // snapshot using newer-wins (recordedAt) logic before committing state, so
+  // fresher telemetry is never overwritten by a stale HTTP response.
   useEffect(() => {
     const unsubscribe = websocketService.on(
       "bin:updated",
       (payload: BinUpdatedPayload) => {
         if (!payload?.binId) return;
 
-        // Buffer events that arrive before the initial API snapshot is ready.
+        // Buffer events while a fetch is in-flight (initial load OR any reload).
         if (!binsLoadedRef.current) {
           pendingSocketEvents.current.set(payload.binId, payload);
           return;

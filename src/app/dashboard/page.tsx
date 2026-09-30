@@ -164,10 +164,13 @@ export default function DashboardPage() {
   const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
 
-  // Pending WebSocket events buffered while the initial API load is in-flight.
+  // Pending WebSocket events buffered while ANY API load is in-flight.
   // Keyed by binId so only the latest event per bin is retained.
   const pendingSocketEvents = useRef<Map<string, BinUpdatedPayload>>(new Map());
-  // True once the very first successful API load has settled (bins are in state).
+  // False while a fetch is in-flight; true only after the HTTP snapshot has settled.
+  // Reset to false at the start of every fetch (not only the first) so that
+  // events arriving during a filter change / manual refresh are buffered and
+  // merged into the new snapshot rather than being applied then overwritten.
   const binsLoadedRef = useRef(false);
 
   const [currentUser] = useState(() => getStoredUser());
@@ -207,6 +210,10 @@ export default function DashboardPage() {
     }
 
     async function loadData() {
+      // Re-arm the buffer gate so WS events arriving during this fetch are
+      // queued rather than applied directly to the (about-to-be-replaced) state.
+      binsLoadedRef.current = false;
+
       try {
         setLoading(true);
         setStatsError(false);
@@ -302,18 +309,19 @@ export default function DashboardPage() {
   }, [router, dateRange, effectiveDistrict]);
 
   // Real-time WebSocket synchronization for bin status & telemetry on Dashboard.
-  // Events arriving before the initial load are queued by binId and flushed
-  // after the API snapshot is committed.  During subsequent reloads the same
-  // queue absorbs events so the pending setBins call cannot overwrite fresher
-  // socket telemetry.
+  // binsLoadedRef.current is false while ANY fetch is in-flight (including
+  // reloads triggered by date-range / district changes).  Events that arrive
+  // during an in-flight request are queued by binId; the fetch callback merges
+  // them into the HTTP snapshot using newer-wins (recordedAt) logic before
+  // committing state, so fresher telemetry is never overwritten by a stale
+  // HTTP response.
   useEffect(() => {
     const unsubscribe = websocketService.on(
       "bin:updated",
       (payload: BinUpdatedPayload) => {
         if (!payload?.binId) return;
 
-        // If bins are not yet loaded, buffer the event and apply it after the
-        // API snapshot has settled.
+        // Buffer events while a fetch is in-flight (initial load OR any reload).
         if (!binsLoadedRef.current) {
           pendingSocketEvents.current.set(payload.binId, payload);
           return;

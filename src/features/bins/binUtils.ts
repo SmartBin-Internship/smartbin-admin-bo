@@ -1,4 +1,71 @@
 import { BinStatusEnum, SmartBinRecord } from "@/services/bin.service";
+import { BinUpdatedPayload } from "@/services/websocket.service";
+
+/**
+ * Merges queued WebSocket events (buffered while an HTTP fetch was in-flight)
+ * into a freshly-received HTTP snapshot using a "newer-wins" policy keyed on
+ * `recordedAt`.  Clears the queue after merging.
+ *
+ * Call this at the end of every `fetchBins` invocation, immediately before
+ * committing the result to state, to ensure that telemetry events that arrived
+ * during the reload are not silently overwritten by the stale HTTP response.
+ *
+ * @param bins   The HTTP snapshot as returned by the API.
+ * @param queue  The live `pendingSocketEvents` Map (keyed by binId).
+ *               The map is cleared in-place after merging.
+ * @returns      The merged bin list with fresher socket telemetry applied.
+ */
+export function mergeSocketEventsIntoSnapshot(
+  bins: SmartBinRecord[],
+  queue: Map<string, BinUpdatedPayload>,
+): SmartBinRecord[] {
+  if (queue.size === 0) return bins;
+
+  const merged = bins.map((bin) => {
+    const evt = queue.get(bin.id);
+    if (!evt) return bin;
+
+    const evtTime = evt.recordedAt
+      ? new Date(evt.recordedAt).getTime()
+      : Infinity; // event has no timestamp → always prefer it
+    const binTime = bin.status?.recordedAt
+      ? new Date(bin.status.recordedAt).getTime()
+      : 0;
+
+    if (evtTime >= binTime) {
+      return {
+        ...bin,
+        status: {
+          ...(bin.status ?? {
+            id: `status-${bin.id}`,
+            binId: bin.id,
+            fillLevelPct: 0,
+            status: BinStatusEnum.AVAILABLE,
+            recordedAt: null,
+            batteryPct: null,
+            rssi: null,
+            snr: null,
+            lastCollectedAt: null,
+          }),
+          fillLevelPct:
+            typeof evt.fillLevelPct === "number"
+              ? evt.fillLevelPct
+              : (bin.status?.fillLevelPct ?? 0),
+          batteryPct:
+            evt.batteryPct !== undefined && evt.batteryPct !== null
+              ? evt.batteryPct
+              : bin.status?.batteryPct,
+          status: evt.status as BinStatusEnum,
+          recordedAt: evt.recordedAt || new Date().toISOString(),
+        },
+      };
+    }
+    return bin;
+  });
+
+  queue.clear();
+  return merged;
+}
 
 /**
  * Recomputes the real operational status of a bin from its fill telemetry and threshold settings.
