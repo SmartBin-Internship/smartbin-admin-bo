@@ -47,6 +47,7 @@ import {
   recomputeOperationalStatus,
   deriveOperationalStatus,
   mergeSocketEventsIntoSnapshot,
+  queueSocketEvent,
 } from "./binUtils";
 import {
   websocketService,
@@ -247,6 +248,15 @@ export default function BinsPage() {
           "Failed to load smart bins telemetry. Please check server connection.";
         setLoadError(errMsg);
         showToast("Error loading bins: " + errMsg);
+        setBins((prev) => {
+          const merged = mergeSocketEventsIntoSnapshot(
+            prev,
+            pendingSocketEvents.current,
+          );
+          setStats(computeStatsFromBins(merged));
+          return merged;
+        });
+        binsLoadedRef.current = true;
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -297,6 +307,15 @@ export default function BinsPage() {
           "Failed to load smart bins telemetry. Please check server connection.";
         setLoadError(errMsg);
         showToast("Error loading bins: " + errMsg);
+        setBins((prev) => {
+          const merged = mergeSocketEventsIntoSnapshot(
+            prev,
+            pendingSocketEvents.current,
+          );
+          setStats(computeStatsFromBins(merged));
+          return merged;
+        });
+        binsLoadedRef.current = true;
       }
       setLoading(false);
     });
@@ -320,7 +339,7 @@ export default function BinsPage() {
 
         // Buffer events while a fetch is in-flight (initial load OR any reload).
         if (!binsLoadedRef.current) {
-          pendingSocketEvents.current.set(payload.binId, payload);
+          queueSocketEvent(pendingSocketEvents.current, payload);
           return;
         }
 

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { BinStatusEnum, SmartBinRecord } from "@/services/bin.service";
 import { BinUpdatedPayload } from "@/services/websocket.service";
+import { MapBin } from "@/services/dashboard.service";
 import {
   recomputeOperationalStatus,
   deriveOperationalStatus,
@@ -10,6 +11,8 @@ import {
   getFillLevelColor,
   getBatteryIconStyle,
   mergeSocketEventsIntoSnapshot,
+  queueSocketEvent,
+  mergeMapSocketEventsIntoSnapshot,
 } from "./binUtils";
 
 describe("binUtils Unit Tests", () => {
@@ -557,5 +560,250 @@ describe("binUtils Unit Tests", () => {
         expect(queue.size).toBe(0);
       },
     );
+
+    it(
+      "retains the newest event and applies it when two out-of-order events arrive during one reload " +
+        "(Finding 1 regression test: delayed older event must not overwrite newer buffered event)",
+      () => {
+        const tBase = new Date(Date.now() - 30_000).toISOString(); // 30 s ago (HTTP snapshot)
+        const tNewer = new Date(Date.now() - 5_000).toISOString(); // 5 s ago (fresher event)
+        const tOlder = new Date(Date.now() - 15_000).toISOString(); // 15 s ago (delayed out-of-order event)
+
+        const bins = [makeBin("bin-race", 20, tBase)];
+        const queue = new Map<string, BinUpdatedPayload>();
+
+        // Event 1 (newer telemetry) arrives first during reload
+        const newerEvent: BinUpdatedPayload = {
+          binId: "bin-race",
+          fillLevelPct: 88,
+          batteryPct: 92,
+          status: BinStatusEnum.FULL,
+          recordedAt: tNewer,
+        };
+        queueSocketEvent(queue, newerEvent);
+
+        // Event 2 (delayed older telemetry) arrives second during the same reload
+        const olderDelayedEvent: BinUpdatedPayload = {
+          binId: "bin-race",
+          fillLevelPct: 35,
+          batteryPct: 90,
+          status: BinStatusEnum.AVAILABLE,
+          recordedAt: tOlder,
+        };
+        queueSocketEvent(queue, olderDelayedEvent);
+
+        // Queue must have retained the newer event, not been overwritten by the older delayed event
+        expect(queue.get("bin-race")?.fillLevelPct).toBe(88);
+        expect(queue.get("bin-race")?.recordedAt).toBe(tNewer);
+
+        // Now snapshot resolves and merges the queue
+        const result = mergeSocketEventsIntoSnapshot(bins, queue);
+
+        // Newer telemetry (88% FULL) must be applied, preventing regression to (35% AVAILABLE)
+        expect(result[0].status?.fillLevelPct).toBe(88);
+        expect(result[0].status?.status).toBe(BinStatusEnum.FULL);
+        expect(result[0].status?.recordedAt).toBe(tNewer);
+        expect(queue.size).toBe(0);
+      },
+    );
+  });
+
+  describe("queueSocketEvent Unit Tests", () => {
+    it("buffers an event into an empty queue", () => {
+      const queue = new Map<string, BinUpdatedPayload>();
+      const event: BinUpdatedPayload = {
+        binId: "bin-100",
+        fillLevelPct: 50,
+        batteryPct: 80,
+        status: BinStatusEnum.AVAILABLE,
+        recordedAt: new Date().toISOString(),
+      };
+      queueSocketEvent(queue, event);
+      expect(queue.get("bin-100")).toEqual(event);
+    });
+
+    it("replaces an older event with a newer event for the same bin", () => {
+      const queue = new Map<string, BinUpdatedPayload>();
+      const olderTime = new Date(Date.now() - 10_000).toISOString();
+      const newerTime = new Date().toISOString();
+
+      const olderEvent: BinUpdatedPayload = {
+        binId: "bin-101",
+        fillLevelPct: 20,
+        status: BinStatusEnum.AVAILABLE,
+        recordedAt: olderTime,
+      };
+      const newerEvent: BinUpdatedPayload = {
+        binId: "bin-101",
+        fillLevelPct: 90,
+        status: BinStatusEnum.FULL,
+        recordedAt: newerTime,
+      };
+
+      queueSocketEvent(queue, olderEvent);
+      queueSocketEvent(queue, newerEvent);
+
+      expect(queue.get("bin-101")?.fillLevelPct).toBe(90);
+      expect(queue.get("bin-101")?.status).toBe(BinStatusEnum.FULL);
+      expect(queue.get("bin-101")?.recordedAt).toBe(newerTime);
+    });
+
+    it("does NOT replace a newer event with an older delayed event (out-of-order)", () => {
+      const queue = new Map<string, BinUpdatedPayload>();
+      const newerTime = new Date().toISOString();
+      const olderTime = new Date(Date.now() - 20_000).toISOString();
+
+      const newerEvent: BinUpdatedPayload = {
+        binId: "bin-102",
+        fillLevelPct: 95,
+        status: BinStatusEnum.FULL,
+        recordedAt: newerTime,
+      };
+      const olderEvent: BinUpdatedPayload = {
+        binId: "bin-102",
+        fillLevelPct: 15,
+        status: BinStatusEnum.AVAILABLE,
+        recordedAt: olderTime,
+      };
+
+      queueSocketEvent(queue, newerEvent);
+      queueSocketEvent(queue, olderEvent); // delayed arrival
+
+      expect(queue.get("bin-102")?.fillLevelPct).toBe(95);
+      expect(queue.get("bin-102")?.status).toBe(BinStatusEnum.FULL);
+      expect(queue.get("bin-102")?.recordedAt).toBe(newerTime);
+    });
+
+    it("rejects replacing a valid event with an event containing an invalid date string", () => {
+      const queue = new Map<string, BinUpdatedPayload>();
+      const validEvent: BinUpdatedPayload = {
+        binId: "bin-103",
+        fillLevelPct: 60,
+        status: BinStatusEnum.WARNING,
+        recordedAt: new Date().toISOString(),
+      };
+      const invalidEvent: BinUpdatedPayload = {
+        binId: "bin-103",
+        fillLevelPct: 10,
+        status: BinStatusEnum.AVAILABLE,
+        recordedAt: "not-a-valid-date",
+      };
+
+      queueSocketEvent(queue, validEvent);
+      queueSocketEvent(queue, invalidEvent);
+
+      expect(queue.get("bin-103")?.fillLevelPct).toBe(60);
+    });
+
+    it("ignores payloads without binId", () => {
+      const queue = new Map<string, BinUpdatedPayload>();
+      queueSocketEvent(queue, {} as unknown as BinUpdatedPayload);
+      expect(queue.size).toBe(0);
+    });
+  });
+
+  describe("mergeMapSocketEventsIntoSnapshot Unit Tests", () => {
+    const makeMapBin = (
+      id: string,
+      fillLevelPct: number,
+      recordedAt: string,
+    ): MapBin => ({
+      id,
+      deviceEui: `EUI-${id}`,
+      name: `Bin ${id}`,
+      locationName: `Location ${id}`,
+      latitude: 11.55,
+      longitude: 104.92,
+      fillLevelPct,
+      batteryPct: 85,
+      status: "available",
+      recordedAt,
+    });
+
+    it("returns snapshot unchanged when queue is empty", () => {
+      const bins = [makeMapBin("map-1", 30, new Date().toISOString())];
+      const queue = new Map<string, BinUpdatedPayload>();
+      const result = mergeMapSocketEventsIntoSnapshot(bins, queue);
+      expect(result).toBe(bins);
+    });
+
+    it("merges newer telemetry into MapBin snapshot and clears queue", () => {
+      const httpTime = new Date(Date.now() - 30_000).toISOString();
+      const wsTime = new Date(Date.now() - 2_000).toISOString();
+      const bins = [makeMapBin("map-2", 40, httpTime)];
+      const queue = new Map<string, BinUpdatedPayload>([
+        [
+          "map-2",
+          {
+            binId: "map-2",
+            fillLevelPct: 92,
+            batteryPct: 50,
+            status: "full",
+            recordedAt: wsTime,
+          },
+        ],
+      ]);
+
+      const result = mergeMapSocketEventsIntoSnapshot(bins, queue);
+      expect(result[0].fillLevelPct).toBe(92);
+      expect(result[0].batteryPct).toBe(50);
+      expect(result[0].status).toBe("full");
+      expect(result[0].recordedAt).toBe(wsTime);
+      expect(queue.size).toBe(0);
+    });
+
+    it("does NOT apply stale event that pre-dates MapBin snapshot", () => {
+      const httpTime = new Date(Date.now() - 5_000).toISOString();
+      const wsTime = new Date(Date.now() - 40_000).toISOString();
+      const bins = [makeMapBin("map-3", 50, httpTime)];
+      const queue = new Map<string, BinUpdatedPayload>([
+        [
+          "map-3",
+          {
+            binId: "map-3",
+            fillLevelPct: 10,
+            batteryPct: 20,
+            status: "offline",
+            recordedAt: wsTime,
+          },
+        ],
+      ]);
+
+      const result = mergeMapSocketEventsIntoSnapshot(bins, queue);
+      expect(result[0].fillLevelPct).toBe(50);
+      expect(result[0].status).toBe("available");
+      expect(queue.size).toBe(0);
+    });
+
+    it("applies freshest event when out-of-order events are queued and merged into MapBin", () => {
+      const httpTime = new Date(Date.now() - 60_000).toISOString();
+      const tNewer = new Date(Date.now() - 5_000).toISOString();
+      const tOlder = new Date(Date.now() - 20_000).toISOString();
+
+      const bins = [makeMapBin("map-race", 25, httpTime)];
+      const queue = new Map<string, BinUpdatedPayload>();
+
+      queueSocketEvent(queue, {
+        binId: "map-race",
+        fillLevelPct: 95,
+        batteryPct: 70,
+        status: "full",
+        recordedAt: tNewer,
+      });
+
+      queueSocketEvent(queue, {
+        binId: "map-race",
+        fillLevelPct: 30,
+        batteryPct: 90,
+        status: "available",
+        recordedAt: tOlder,
+      });
+
+      const result = mergeMapSocketEventsIntoSnapshot(bins, queue);
+      expect(result[0].fillLevelPct).toBe(95);
+      expect(result[0].status).toBe("full");
+      expect(result[0].recordedAt).toBe(tNewer);
+      expect(queue.size).toBe(0);
+    });
   });
 });

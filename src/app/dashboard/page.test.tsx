@@ -11,8 +11,9 @@ import * as authService from "../../services/auth.service";
 import { websocketService } from "../../services/websocket.service";
 
 // Mock next/navigation
+const mockRouter = { push: vi.fn(), replace: vi.fn() };
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useRouter: () => mockRouter,
   useSearchParams: () => ({ get: () => null }),
 }));
 
@@ -279,5 +280,181 @@ describe("DashboardPage Real-time & Staleness Tests", () => {
     });
 
     vi.restoreAllMocks();
+  });
+
+  it("retains newer telemetry when two out-of-order events arrive during a reload (Finding 1)", async () => {
+    let socketHandler: ((payload: any) => void) | null = null;
+    vi.spyOn(websocketService, "on").mockImplementation((event, handler) => {
+      if (event === "bin:updated") {
+        socketHandler = handler as (payload: any) => void;
+      }
+      return () => {};
+    });
+
+    let resolveSecondFetch: ((bins: dashboardService.MapBin[]) => void) | null =
+      null;
+    let fetchCount = 0;
+    vi.spyOn(dashboardService, "fetchMapBins").mockImplementation(() => {
+      fetchCount++;
+      if (fetchCount === 1) {
+        return Promise.resolve(initialBins);
+      }
+      return new Promise<dashboardService.MapBin[]>((resolve) => {
+        resolveSecondFetch = resolve;
+      });
+    });
+
+    render(<DashboardPage />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("map-bin-bin-1")).toHaveAttribute(
+        "data-status",
+        "available",
+      );
+    });
+
+    // Trigger reload by switching date range
+    act(() => {
+      screen.getByText("Today").click();
+    });
+
+    await waitFor(() => {
+      expect(fetchCount).toBe(2);
+    });
+
+    const now = Date.now();
+    const tNewer = new Date(now - 2_000).toISOString();
+    const tOlder = new Date(now - 20_000).toISOString();
+
+    // Event 1 (newer telemetry: offline) arrives first during reload
+    act(() => {
+      socketHandler?.({
+        binId: "bin-1",
+        fillLevelPct: 20,
+        batteryPct: 80,
+        status: "offline",
+        recordedAt: tNewer,
+      });
+    });
+
+    // Event 2 (delayed older telemetry: available) arrives second during reload
+    act(() => {
+      socketHandler?.({
+        binId: "bin-1",
+        fillLevelPct: 20,
+        batteryPct: 80,
+        status: "available",
+        recordedAt: tOlder,
+      });
+    });
+
+    // HTTP snapshot resolves with older baseline timestamp (now - 30s)
+    const snapshotTime = new Date(now - 30_000).toISOString();
+    act(() => {
+      resolveSecondFetch?.([
+        {
+          ...initialBins[0],
+          fillLevelPct: 20,
+          status: "available",
+          recordedAt: snapshotTime,
+        },
+        initialBins[1],
+      ]);
+    });
+
+    // The newer telemetry (offline) must win over the delayed older event (available)
+    await waitFor(() => {
+      expect(screen.getByTestId("map-bin-bin-1")).toHaveAttribute(
+        "data-status",
+        "offline",
+      );
+      expect(screen.getByText("1 Offline")).toBeInTheDocument();
+      expect(screen.getByText("1 Online")).toBeInTheDocument();
+    });
+  });
+
+  it("restores live-update gate and flushes queued events when fetchMapBins fails (Finding 2)", async () => {
+    let socketHandler: ((payload: any) => void) | null = null;
+    vi.spyOn(websocketService, "on").mockImplementation((event, handler) => {
+      if (event === "bin:updated") {
+        socketHandler = handler as (payload: any) => void;
+      }
+      return () => {};
+    });
+
+    let rejectSecondFetch: ((err: any) => void) | null = null;
+    let fetchCount = 0;
+    vi.spyOn(dashboardService, "fetchMapBins").mockImplementation(() => {
+      fetchCount++;
+      if (fetchCount === 1) {
+        return Promise.resolve(initialBins);
+      }
+      return new Promise<dashboardService.MapBin[]>((_, reject) => {
+        rejectSecondFetch = reject;
+      });
+    });
+
+    render(<DashboardPage />);
+
+    // Wait for initial load
+    await waitFor(() => {
+      expect(screen.getByTestId("map-bin-bin-1")).toHaveAttribute(
+        "data-status",
+        "available",
+      );
+      expect(screen.getByText("2 Online")).toBeInTheDocument();
+    });
+
+    // Trigger reload
+    act(() => {
+      screen.getByText("Today").click();
+    });
+
+    await waitFor(() => {
+      expect(fetchCount).toBe(2);
+    });
+
+    const now = Date.now();
+    // Socket event arrives while fetch is in-flight (queued)
+    act(() => {
+      socketHandler?.({
+        binId: "bin-1",
+        fillLevelPct: 20,
+        batteryPct: 75,
+        status: "offline",
+        recordedAt: new Date(now).toISOString(),
+      });
+    });
+
+    // The fetch rejects
+    act(() => {
+      rejectSecondFetch?.(new Error("Network Error"));
+    });
+
+    // Service degraded notice appears and the queued event is merged into the displayed state
+    await waitFor(() => {
+      expect(
+        screen.getByText("Service Degraded / API Outage"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("1 Offline")).toBeInTheDocument();
+      expect(screen.getByText("1 Online")).toBeInTheDocument();
+    });
+
+    // Live-update gate must be restored: a subsequent socket event must render immediately
+    act(() => {
+      socketHandler?.({
+        binId: "bin-2",
+        fillLevelPct: 15,
+        batteryPct: 70,
+        status: "offline",
+        recordedAt: new Date(now + 1000).toISOString(),
+      });
+    });
+
+    // Both bins are now offline (rendered immediately through reopened gate)
+    await waitFor(() => {
+      expect(screen.getByText("2 Offline")).toBeInTheDocument();
+      expect(screen.getByText("0 Online")).toBeInTheDocument();
+    });
   });
 });

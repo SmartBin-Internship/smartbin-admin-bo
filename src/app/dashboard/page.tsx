@@ -50,7 +50,11 @@ import {
   websocketService,
   BinUpdatedPayload,
 } from "../../services/websocket.service";
-import { deriveMapBinStatus } from "../../features/bins/binUtils";
+import {
+  deriveMapBinStatus,
+  queueSocketEvent,
+  mergeMapSocketEventsIntoSnapshot,
+} from "../../features/bins/binUtils";
 import AdminAnalyticsCharts from "../../components/dashboard/AdminAnalyticsCharts";
 import GlobalFilterControls, {
   DateRangeOption,
@@ -247,38 +251,19 @@ export default function DashboardPage() {
         if (mapRes.status === "fulfilled") {
           // Merge queued socket events into the API snapshot using recordedAt so
           // newer telemetry always wins over a stale HTTP response.
-          const queued = pendingSocketEvents.current;
-          const merged = mapRes.value.map((bin) => {
-            const evt = queued.get(bin.id);
-            if (!evt) return bin;
-            const evtTime = evt.recordedAt
-              ? new Date(evt.recordedAt).getTime()
-              : Infinity;
-            const binTime = bin.recordedAt
-              ? new Date(bin.recordedAt).getTime()
-              : 0;
-            if (evtTime >= binTime) {
-              return {
-                ...bin,
-                fillLevelPct:
-                  typeof evt.fillLevelPct === "number"
-                    ? evt.fillLevelPct
-                    : bin.fillLevelPct,
-                batteryPct:
-                  evt.batteryPct !== undefined && evt.batteryPct !== null
-                    ? evt.batteryPct
-                    : bin.batteryPct,
-                status: evt.status as MapBin["status"],
-                recordedAt: evt.recordedAt || bin.recordedAt,
-              };
-            }
-            return bin;
-          });
-          queued.clear();
+          const merged = mergeMapSocketEventsIntoSnapshot(
+            mapRes.value,
+            pendingSocketEvents.current,
+          );
           binsLoadedRef.current = true;
           setBins(merged);
         } else {
           setBinsError(true);
+          // On fetch failure, retain the prior snapshot as live-update-ready and apply queued events to it
+          setBins((prev) =>
+            mergeMapSocketEventsIntoSnapshot(prev, pendingSocketEvents.current),
+          );
+          binsLoadedRef.current = true;
         }
 
         if (alertsRes.status === "fulfilled") {
@@ -300,6 +285,10 @@ export default function DashboardPage() {
         }
       } catch (err) {
         console.error("Error loading dashboard data:", err);
+        setBins((prev) =>
+          mergeMapSocketEventsIntoSnapshot(prev, pendingSocketEvents.current),
+        );
+        binsLoadedRef.current = true;
       } finally {
         setLoading(false);
       }
@@ -323,7 +312,7 @@ export default function DashboardPage() {
 
         // Buffer events while a fetch is in-flight (initial load OR any reload).
         if (!binsLoadedRef.current) {
-          pendingSocketEvents.current.set(payload.binId, payload);
+          queueSocketEvent(pendingSocketEvents.current, payload);
           return;
         }
 

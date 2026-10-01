@@ -1,5 +1,43 @@
 import { BinStatusEnum, SmartBinRecord } from "@/services/bin.service";
 import { BinUpdatedPayload } from "@/services/websocket.service";
+import { MapBin } from "@/services/dashboard.service";
+
+/**
+ * Buffers a WebSocket bin update event into the pending queue.
+ * Retains the newest valid event per bin based on `recordedAt` timestamp,
+ * preventing older out-of-order events from overwriting newer buffered events.
+ *
+ * @param queue    The live `pendingSocketEvents` Map (keyed by binId).
+ * @param payload  The incoming `BinUpdatedPayload` from the WebSocket.
+ */
+export function queueSocketEvent(
+  queue: Map<string, BinUpdatedPayload>,
+  payload: BinUpdatedPayload,
+): void {
+  if (!payload?.binId) return;
+
+  const existing = queue.get(payload.binId);
+  if (!existing) {
+    queue.set(payload.binId, payload);
+    return;
+  }
+
+  const newTime = payload.recordedAt
+    ? new Date(payload.recordedAt).getTime()
+    : Infinity;
+  const existingTime = existing.recordedAt
+    ? new Date(existing.recordedAt).getTime()
+    : 0;
+
+  const validNewTime = isNaN(newTime) ? -Infinity : newTime;
+  const validExistingTime = isNaN(existingTime) ? -Infinity : existingTime;
+
+  if (validNewTime < validExistingTime) {
+    return;
+  }
+
+  queue.set(payload.binId, payload);
+}
 
 /**
  * Merges queued WebSocket events (buffered while an HTTP fetch was in-flight)
@@ -32,7 +70,10 @@ export function mergeSocketEventsIntoSnapshot(
       ? new Date(bin.status.recordedAt).getTime()
       : 0;
 
-    if (evtTime >= binTime) {
+    const validEvtTime = isNaN(evtTime) ? -Infinity : evtTime;
+    const validBinTime = isNaN(binTime) ? 0 : binTime;
+
+    if (validEvtTime >= validBinTime) {
       return {
         ...bin,
         status: {
@@ -58,6 +99,56 @@ export function mergeSocketEventsIntoSnapshot(
           status: evt.status as BinStatusEnum,
           recordedAt: evt.recordedAt || new Date().toISOString(),
         },
+      };
+    }
+    return bin;
+  });
+
+  queue.clear();
+  return merged;
+}
+
+/**
+ * Merges queued WebSocket events (buffered while an HTTP fetch was in-flight)
+ * into a freshly-received or prior MapBin snapshot (for dashboard map views)
+ * using a "newer-wins" policy keyed on `recordedAt`. Clears the queue after merging.
+ *
+ * @param bins   The MapBin snapshot.
+ * @param queue  The live `pendingSocketEvents` Map (keyed by binId).
+ *               The map is cleared in-place after merging.
+ * @returns      The merged MapBin list with fresher socket telemetry applied.
+ */
+export function mergeMapSocketEventsIntoSnapshot(
+  bins: MapBin[],
+  queue: Map<string, BinUpdatedPayload>,
+): MapBin[] {
+  if (queue.size === 0) return bins;
+
+  const merged = bins.map((bin) => {
+    const evt = queue.get(bin.id);
+    if (!evt) return bin;
+
+    const evtTime = evt.recordedAt
+      ? new Date(evt.recordedAt).getTime()
+      : Infinity;
+    const binTime = bin.recordedAt ? new Date(bin.recordedAt).getTime() : 0;
+
+    const validEvtTime = isNaN(evtTime) ? -Infinity : evtTime;
+    const validBinTime = isNaN(binTime) ? 0 : binTime;
+
+    if (validEvtTime >= validBinTime) {
+      return {
+        ...bin,
+        fillLevelPct:
+          typeof evt.fillLevelPct === "number"
+            ? evt.fillLevelPct
+            : bin.fillLevelPct,
+        batteryPct:
+          evt.batteryPct !== undefined && evt.batteryPct !== null
+            ? evt.batteryPct
+            : bin.batteryPct,
+        status: evt.status as MapBin["status"],
+        recordedAt: evt.recordedAt || bin.recordedAt,
       };
     }
     return bin;
