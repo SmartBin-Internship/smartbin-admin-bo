@@ -11,7 +11,7 @@ import { initLeaflet } from "@/utils/leaflet.utils";
 initLeaflet();
 
 export type AdminHardwareStatus =
-  "online" | "offline" | "unprovisioned" | "maintenance" | string;
+  "online" | "warning" | "offline" | "unprovisioned" | "maintenance" | string;
 
 export interface BinMarker {
   id: string;
@@ -46,7 +46,7 @@ export interface HardwareStatusConfig {
 }
 
 export const HARDWARE_STATUS_MAP: Record<
-  "online" | "offline" | "unprovisioned" | "maintenance",
+  "online" | "warning" | "offline" | "unprovisioned" | "maintenance",
   HardwareStatusConfig
 > = {
   online: {
@@ -60,11 +60,23 @@ export const HARDWARE_STATUS_MAP: Record<
     focusBg: "bg-emerald-100 dark:bg-emerald-900/50",
     focusText: "text-emerald-800 dark:text-emerald-200",
   },
+  warning: {
+    label: "Warning / Inactive",
+    focus: "Stale Signal",
+    description:
+      "Bin telemetry is delayed (> 15 mins inactive) or warning threshold reached.",
+    color: "#f59e0b", // Amber
+    badgeBg: "bg-amber-50 dark:bg-amber-950/40",
+    badgeText: "text-amber-700 dark:text-amber-300",
+    border: "border-amber-200 dark:border-amber-800",
+    focusBg: "bg-amber-100 dark:bg-amber-900/50",
+    focusText: "text-amber-800 dark:text-amber-200",
+  },
   offline: {
     label: "Offline / No Signal",
     focus: "Hardware Health",
     description:
-      "Bin hasn't sent a telemetry ping in > 24 hours (hardware or battery issue).",
+      "Bin hasn't sent a telemetry ping in > 30 minutes (hardware or battery issue).",
     color: "#ef4444", // Red
     badgeBg: "bg-rose-50 dark:bg-rose-950/40",
     badgeText: "text-rose-700 dark:text-rose-300",
@@ -100,7 +112,8 @@ export const HARDWARE_STATUS_MAP: Record<
 
 export function getHardwareStatusKey(
   rawStatus: string,
-): "online" | "offline" | "unprovisioned" | "maintenance" {
+  recordedAt?: string | null,
+): "online" | "warning" | "offline" | "unprovisioned" | "maintenance" {
   const s = (rawStatus || "").toLowerCase().trim();
 
   // 1. Unprovisioned / Pending Setup
@@ -133,7 +146,29 @@ export function getHardwareStatusKey(
     return "offline";
   }
 
-  // 4. Default: Any bin sending valid telemetry (whether empty, warning, or full) is "Online" for Admin
+  // 4. Telemetry staleness evaluation if recordedAt is provided
+  if (recordedAt) {
+    const rec = new Date(recordedAt);
+    if (!isNaN(rec.getTime())) {
+      const elapsedMs = Date.now() - rec.getTime();
+      if (elapsedMs >= 30 * 60 * 1000) {
+        return "offline";
+      }
+      if (
+        elapsedMs >= 15 * 60 * 1000 &&
+        (s === "available" || s === "online" || !s)
+      ) {
+        return "warning";
+      }
+    }
+  }
+
+  // 5. Warning state
+  if (s === "warning" || s === "warn") {
+    return "warning";
+  }
+
+  // 6. Default: Valid telemetry online
   return "online";
 }
 
@@ -201,12 +236,13 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
   const statusCounts = React.useMemo(() => {
     const counts: Record<string, number> = {
       online: 0,
+      warning: 0,
       offline: 0,
       unprovisioned: 0,
       maintenance: 0,
     };
     bins.forEach((b) => {
-      const key = getHardwareStatusKey(b.status);
+      const key = getHardwareStatusKey(b.status, b.recordedAt);
       counts[key] = (counts[key] || 0) + 1;
     });
     return counts;
@@ -294,7 +330,7 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
                 isFinite(bin.longitude),
             )
             .map((bin) => {
-              const key = getHardwareStatusKey(bin.status);
+              const key = getHardwareStatusKey(bin.status, bin.recordedAt);
               const config = HARDWARE_STATUS_MAP[key];
               const isMatch = activeFilter === null || activeFilter === key;
               const isHighlighted =
@@ -473,7 +509,7 @@ const SmartBinMap: React.FC<SmartBinMapProps> = ({
           )}
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {Object.entries(HARDWARE_STATUS_MAP).map(([statusKey, info]) => {
             const isSelected = activeFilter === statusKey;
             const count = statusCounts[statusKey] || 0;

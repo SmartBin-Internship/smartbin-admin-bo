@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import {
   Activity,
   ArrowRight,
@@ -46,6 +46,15 @@ import {
   fetchGatewaysApi,
   GatewayRecord,
 } from "../../services/gateway.service";
+import {
+  websocketService,
+  BinUpdatedPayload,
+} from "../../services/websocket.service";
+import {
+  deriveMapBinStatus,
+  queueSocketEvent,
+  mergeMapSocketEventsIntoSnapshot,
+} from "../../features/bins/binUtils";
 import AdminAnalyticsCharts from "../../components/dashboard/AdminAnalyticsCharts";
 import GlobalFilterControls, {
   DateRangeOption,
@@ -159,6 +168,15 @@ export default function DashboardPage() {
   const [analytics, setAnalytics] = useState<DashboardAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Pending WebSocket events buffered while ANY API load is in-flight.
+  // Keyed by binId so only the latest event per bin is retained.
+  const pendingSocketEvents = useRef<Map<string, BinUpdatedPayload>>(new Map());
+  // False while a fetch is in-flight; true only after the HTTP snapshot has settled.
+  // Reset to false at the start of every fetch (not only the first) so that
+  // events arriving during a filter change / manual refresh are buffered and
+  // merged into the new snapshot rather than being applied then overwritten.
+  const binsLoadedRef = useRef(false);
+
   const [currentUser] = useState(() => getStoredUser());
   const isSubAdmin = isSubAdminRole(currentUser?.role);
   const userDistrict = isSubAdmin ? currentUser?.district?.trim() || "" : "";
@@ -196,6 +214,10 @@ export default function DashboardPage() {
     }
 
     async function loadData() {
+      // Re-arm the buffer gate so WS events arriving during this fetch are
+      // queued rather than applied directly to the (about-to-be-replaced) state.
+      binsLoadedRef.current = false;
+
       try {
         setLoading(true);
         setStatsError(false);
@@ -227,9 +249,21 @@ export default function DashboardPage() {
         }
 
         if (mapRes.status === "fulfilled") {
-          setBins(mapRes.value);
+          // Merge queued socket events into the API snapshot using recordedAt so
+          // newer telemetry always wins over a stale HTTP response.
+          const merged = mergeMapSocketEventsIntoSnapshot(
+            mapRes.value,
+            pendingSocketEvents.current,
+          );
+          binsLoadedRef.current = true;
+          setBins(merged);
         } else {
           setBinsError(true);
+          // On fetch failure, retain the prior snapshot as live-update-ready and apply queued events to it
+          setBins((prev) =>
+            mergeMapSocketEventsIntoSnapshot(prev, pendingSocketEvents.current),
+          );
+          binsLoadedRef.current = true;
         }
 
         if (alertsRes.status === "fulfilled") {
@@ -251,6 +285,10 @@ export default function DashboardPage() {
         }
       } catch (err) {
         console.error("Error loading dashboard data:", err);
+        setBins((prev) =>
+          mergeMapSocketEventsIntoSnapshot(prev, pendingSocketEvents.current),
+        );
+        binsLoadedRef.current = true;
       } finally {
         setLoading(false);
       }
@@ -258,6 +296,75 @@ export default function DashboardPage() {
 
     loadData();
   }, [router, dateRange, effectiveDistrict]);
+
+  // Real-time WebSocket synchronization for bin status & telemetry on Dashboard.
+  // binsLoadedRef.current is false while ANY fetch is in-flight (including
+  // reloads triggered by date-range / district changes).  Events that arrive
+  // during an in-flight request are queued by binId; the fetch callback merges
+  // them into the HTTP snapshot using newer-wins (recordedAt) logic before
+  // committing state, so fresher telemetry is never overwritten by a stale
+  // HTTP response.
+  useEffect(() => {
+    const unsubscribe = websocketService.on(
+      "bin:updated",
+      (payload: BinUpdatedPayload) => {
+        if (!payload?.binId) return;
+
+        // Buffer events while a fetch is in-flight (initial load OR any reload).
+        if (!binsLoadedRef.current) {
+          queueSocketEvent(pendingSocketEvents.current, payload);
+          return;
+        }
+
+        setBins((prev) => {
+          const existing = prev.find((b) => b.id === payload.binId);
+          if (!existing) return prev;
+
+          // Newer-wins: ignore stale events that pre-date the current record.
+          const evtTime = payload.recordedAt
+            ? new Date(payload.recordedAt).getTime()
+            : Infinity;
+          const curTime = existing.recordedAt
+            ? new Date(existing.recordedAt).getTime()
+            : 0;
+          if (evtTime < curTime) return prev;
+
+          return prev.map((b) => {
+            if (b.id !== payload.binId) return b;
+            return {
+              ...b,
+              fillLevelPct:
+                typeof payload.fillLevelPct === "number"
+                  ? payload.fillLevelPct
+                  : b.fillLevelPct,
+              batteryPct:
+                payload.batteryPct !== undefined && payload.batteryPct !== null
+                  ? payload.batteryPct
+                  : b.batteryPct,
+              status: payload.status as MapBin["status"],
+              recordedAt: payload.recordedAt || new Date().toISOString(),
+            };
+          });
+        });
+      },
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, []);
+
+  // Automatic periodic ticker to re-evaluate staleness transitions (15m warning, 30m offline)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setBins((prev) => {
+        if (prev.length === 0) return prev;
+        return [...prev];
+      });
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, []);
 
   // Filter bins according to selected district, gateway & search query.
   // Physical hardware assets remain visible on the status map according to their live status.
@@ -366,30 +473,41 @@ export default function DashboardPage() {
     searchQuery,
   ]);
 
-  // Compute dynamic stats based on filters
+  // Compute dynamic stats based on filters & live bin telemetry
   const effectiveStats = useMemo(() => {
-    if (!stats) return null;
-
-    if (
-      selectedDistrict === "all" &&
-      selectedGateway === "all" &&
-      searchQuery.trim() === "" &&
-      dateRange === "7d"
-    ) {
-      return stats;
-    }
+    if (!stats && bins.length === 0) return null;
 
     const total = filteredBins.length;
-    const offline = filteredBins.filter((b) => b.status === "offline").length;
-    const online = filteredBins.filter((b) => b.status !== "offline").length;
-    const warning = filteredBins.filter((b) => b.status === "warning").length;
-    const full = filteredBins.filter((b) => b.status === "full").length;
-    const available = filteredBins.filter(
-      (b) => b.status === "available",
+    const offline = filteredBins.filter(
+      (b) => deriveMapBinStatus(b) === "offline",
     ).length;
+    const warning = filteredBins.filter(
+      (b) => deriveMapBinStatus(b) === "warning",
+    ).length;
+    const full = filteredBins.filter(
+      (b) => deriveMapBinStatus(b) === "full",
+    ).length;
+    const available = filteredBins.filter(
+      (b) => deriveMapBinStatus(b) === "available",
+    ).length;
+    const online = total - offline;
+
+    const baseStats: DashboardStats = stats ?? {
+      totalBins: total,
+      onlineCount: online,
+      offlineCount: offline,
+      availableCount: available,
+      warningCount: warning,
+      fullCount: full,
+      activeOwners: 0,
+      activeAlerts: filteredAlerts.length,
+      systemUptime: "N/A",
+      onlinePercentage:
+        total > 0 ? `${((online / total) * 100).toFixed(1)}%` : "N/A",
+    };
 
     return {
-      ...stats,
+      ...baseStats,
       totalBins: total,
       onlineCount: online,
       offlineCount: offline,
@@ -400,15 +518,7 @@ export default function DashboardPage() {
       onlinePercentage:
         total > 0 ? `${((online / total) * 100).toFixed(1)}%` : "N/A",
     };
-  }, [
-    stats,
-    filteredBins,
-    filteredAlerts,
-    selectedDistrict,
-    selectedGateway,
-    searchQuery,
-    dateRange,
-  ]);
+  }, [stats, bins.length, filteredBins, filteredAlerts]);
 
   const mapBinsForComponent = useMemo(() => {
     return filteredBins
@@ -425,7 +535,7 @@ export default function DashboardPage() {
         id: b.id,
         latitude: Number(b.latitude),
         longitude: Number(b.longitude),
-        status: b.status,
+        status: deriveMapBinStatus(b),
         name: b.name,
         locationName: b.locationName,
         batteryPct: b.batteryPct,
@@ -867,6 +977,11 @@ export default function DashboardPage() {
                 <span className="flex items-center gap-1.5">
                   <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
                   Active / Online
+                </span>
+
+                <span className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
+                  Warning / Inactive
                 </span>
 
                 <span className="flex items-center gap-1.5">

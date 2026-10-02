@@ -2,7 +2,13 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- Bin API errors have a legacy untyped shape. */
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+} from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { MapPin, RefreshCw, Plus, CheckCircle2 } from "lucide-react";
@@ -40,7 +46,13 @@ import BinModals from "./BinModals";
 import {
   recomputeOperationalStatus,
   deriveOperationalStatus,
+  mergeSocketEventsIntoSnapshot,
+  queueSocketEvent,
 } from "./binUtils";
+import {
+  websocketService,
+  BinUpdatedPayload,
+} from "@/services/websocket.service";
 
 const BinFleetMapView = dynamic(() => import("./BinFleetMapView"), {
   ssr: false,
@@ -92,6 +104,15 @@ export default function BinsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Pending WebSocket events buffered while ANY API load is in-flight.
+  // Keyed by binId so only the latest event per bin is retained.
+  const pendingSocketEvents = useRef<Map<string, BinUpdatedPayload>>(new Map());
+  // False while a fetch is in-flight; true only after the HTTP snapshot has settled.
+  // Reset to false at the start of every fetch (not only the first) so that
+  // events arriving during a manual refresh are buffered and merged into the
+  // new snapshot rather than being applied then overwritten.
+  const binsLoadedRef = useRef(false);
 
   // Filter State
   const [searchTerm, setSearchTerm] = useState("");
@@ -152,9 +173,37 @@ export default function BinsPage() {
     setTimeout(() => setToastMessage(null), 4000);
   };
 
+  const computeStatsFromBins = useCallback(
+    (binList: SmartBinRecord[]): BinStatsRecord => {
+      return {
+        total: binList.length,
+        available: binList.filter(
+          (b) => deriveOperationalStatus(b) === BinStatusEnum.AVAILABLE,
+        ).length,
+        warning: binList.filter(
+          (b) => deriveOperationalStatus(b) === BinStatusEnum.WARNING,
+        ).length,
+        full: binList.filter(
+          (b) => deriveOperationalStatus(b) === BinStatusEnum.FULL,
+        ).length,
+        offline: binList.filter(
+          (b) => deriveOperationalStatus(b) === BinStatusEnum.OFFLINE,
+        ).length,
+        maintenance: binList.filter(
+          (b) => deriveOperationalStatus(b) === BinStatusEnum.MAINTENANCE,
+        ).length,
+      };
+    },
+    [],
+  );
+
   // Load Bins, Stats & Owners
   const loadData = useCallback(
     async (isRefresh = false) => {
+      // Re-arm the buffer gate so WS events arriving during this fetch are
+      // queued rather than applied directly to the (about-to-be-replaced) state.
+      binsLoadedRef.current = false;
+
       try {
         if (isRefresh) setRefreshing(true);
         else setLoading(true);
@@ -173,34 +222,24 @@ export default function BinsPage() {
               )
             : fetchedBins;
 
-        setBins(effectiveBins);
+        // Merge any queued socket events using recordedAt so newer
+        // telemetry always wins over a stale HTTP snapshot.
+        const mergedBins = mergeSocketEventsIntoSnapshot(
+          effectiveBins,
+          pendingSocketEvents.current,
+        );
+        binsLoadedRef.current = true;
+
+        setBins(mergedBins);
         setOwners(fetchedOwners);
         setSelectedBinIds((prev) =>
-          prev.filter((id) => effectiveBins.some((b) => b.id === id)),
+          prev.filter((id) => mergedBins.some((b) => b.id === id)),
         );
 
         if (fetchedStats && !isSubAdmin) {
           setStats(fetchedStats);
         } else {
-          // Operational calculation aligned with dashboard fill thresholds
-          setStats({
-            total: effectiveBins.length,
-            available: effectiveBins.filter(
-              (b) => deriveOperationalStatus(b) === BinStatusEnum.AVAILABLE,
-            ).length,
-            warning: effectiveBins.filter(
-              (b) => deriveOperationalStatus(b) === BinStatusEnum.WARNING,
-            ).length,
-            full: effectiveBins.filter(
-              (b) => deriveOperationalStatus(b) === BinStatusEnum.FULL,
-            ).length,
-            offline: effectiveBins.filter(
-              (b) => deriveOperationalStatus(b) === BinStatusEnum.OFFLINE,
-            ).length,
-            maintenance: effectiveBins.filter(
-              (b) => deriveOperationalStatus(b) === BinStatusEnum.MAINTENANCE,
-            ).length,
-          });
+          setStats(computeStatsFromBins(effectiveBins));
         }
       } catch (err: any) {
         console.error("Failed to load bins data:", err);
@@ -209,16 +248,29 @@ export default function BinsPage() {
           "Failed to load smart bins telemetry. Please check server connection.";
         setLoadError(errMsg);
         showToast("Error loading bins: " + errMsg);
+        setBins((prev) => {
+          const merged = mergeSocketEventsIntoSnapshot(
+            prev,
+            pendingSocketEvents.current,
+          );
+          setStats(computeStatsFromBins(merged));
+          return merged;
+        });
+        binsLoadedRef.current = true;
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [isSubAdmin, userDistrict],
+    [isSubAdmin, userDistrict, computeStatsFromBins],
   );
 
   useEffect(() => {
     let cancelled = false;
+
+    // Re-arm the buffer gate for the initial load so WS events arriving
+    // during the first fetch are queued and merged after the snapshot settles.
+    binsLoadedRef.current = false;
 
     Promise.allSettled([
       fetchBinsApi(userDistrict ? { district: userDistrict } : undefined),
@@ -239,33 +291,31 @@ export default function BinsPage() {
               )
             : rawBins;
 
-        setBins(fetchedBins);
-        setLoadError(null);
+        // Merge any queued socket events so newer telemetry wins.
+        const mergedBins = mergeSocketEventsIntoSnapshot(
+          fetchedBins,
+          pendingSocketEvents.current,
+        );
+        binsLoadedRef.current = true;
 
-        setStats({
-          total: fetchedBins.length,
-          available: fetchedBins.filter(
-            (b) => deriveOperationalStatus(b) === BinStatusEnum.AVAILABLE,
-          ).length,
-          warning: fetchedBins.filter(
-            (b) => deriveOperationalStatus(b) === BinStatusEnum.WARNING,
-          ).length,
-          full: fetchedBins.filter(
-            (b) => deriveOperationalStatus(b) === BinStatusEnum.FULL,
-          ).length,
-          offline: fetchedBins.filter(
-            (b) => deriveOperationalStatus(b) === BinStatusEnum.OFFLINE,
-          ).length,
-          maintenance: fetchedBins.filter(
-            (b) => deriveOperationalStatus(b) === BinStatusEnum.MAINTENANCE,
-          ).length,
-        });
+        setBins(mergedBins);
+        setLoadError(null);
+        setStats(computeStatsFromBins(mergedBins));
       } else {
         const errMsg =
           binsResult.reason?.message ||
           "Failed to load smart bins telemetry. Please check server connection.";
         setLoadError(errMsg);
         showToast("Error loading bins: " + errMsg);
+        setBins((prev) => {
+          const merged = mergeSocketEventsIntoSnapshot(
+            prev,
+            pendingSocketEvents.current,
+          );
+          setStats(computeStatsFromBins(merged));
+          return merged;
+        });
+        binsLoadedRef.current = true;
       }
       setLoading(false);
     });
@@ -273,7 +323,94 @@ export default function BinsPage() {
     return () => {
       cancelled = true;
     };
-  }, [isSubAdmin, userDistrict]);
+  }, [isSubAdmin, userDistrict, computeStatsFromBins]);
+
+  // Real-time WebSocket synchronization for bin status & telemetry.
+  // binsLoadedRef.current is false while ANY fetch is in-flight (initial load
+  // OR a manual refresh via loadData).  Events that arrive during an in-flight
+  // request are queued by binId; the fetch callback merges them into the HTTP
+  // snapshot using newer-wins (recordedAt) logic before committing state, so
+  // fresher telemetry is never overwritten by a stale HTTP response.
+  useEffect(() => {
+    const unsubscribe = websocketService.on(
+      "bin:updated",
+      (payload: BinUpdatedPayload) => {
+        if (!payload?.binId) return;
+
+        // Buffer events while a fetch is in-flight (initial load OR any reload).
+        if (!binsLoadedRef.current) {
+          queueSocketEvent(pendingSocketEvents.current, payload);
+          return;
+        }
+
+        setBins((prev) => {
+          const existing = prev.find((b) => b.id === payload.binId);
+          if (!existing) return prev;
+
+          // Newer-wins: ignore stale events that pre-date the current record.
+          const evtTime = payload.recordedAt
+            ? new Date(payload.recordedAt).getTime()
+            : Infinity;
+          const curTime = existing.status?.recordedAt
+            ? new Date(existing.status.recordedAt).getTime()
+            : 0;
+          if (evtTime < curTime) return prev;
+
+          const updated = prev.map((b) => {
+            if (b.id !== payload.binId) return b;
+            return {
+              ...b,
+              status: {
+                ...(b.status ?? {
+                  id: `status-${payload.binId}`,
+                  binId: payload.binId,
+                  fillLevelPct: 0,
+                  status: BinStatusEnum.AVAILABLE,
+                  recordedAt: null,
+                  batteryPct: null,
+                  rssi: null,
+                  snr: null,
+                  lastCollectedAt: null,
+                }),
+                binId: payload.binId,
+                fillLevelPct:
+                  typeof payload.fillLevelPct === "number"
+                    ? payload.fillLevelPct
+                    : (b.status?.fillLevelPct ?? 0),
+                batteryPct:
+                  payload.batteryPct !== undefined &&
+                  payload.batteryPct !== null
+                    ? payload.batteryPct
+                    : b.status?.batteryPct,
+                status: payload.status as BinStatusEnum,
+                recordedAt: payload.recordedAt || new Date().toISOString(),
+              },
+            };
+          });
+
+          setStats(computeStatsFromBins(updated));
+          return updated;
+        });
+      },
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [computeStatsFromBins]);
+
+  // Automatic periodic ticker to re-evaluate staleness transitions (15m warning, 30m offline)
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setBins((prev) => {
+        if (prev.length === 0) return prev;
+        setStats(computeStatsFromBins(prev));
+        return [...prev];
+      });
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, [computeStatsFromBins]);
 
   // Unique District List for Dropdown (Phnom Penh Municipal Districts)
   const districtsList = useMemo(() => {
